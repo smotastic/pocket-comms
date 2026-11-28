@@ -70,8 +70,10 @@ export const applyEvent = (
       const told = decidedHere.has(proposal.id) ? outcome(proposal) : undefined;
       return { ...state, proposals: others, ...(told === undefined ? {} : { notice: told }) };
     }
+    // Tools change nothing the buddy shows; comms never steers a turn, so no steered entry comes.
     case 'toolStarted':
     case 'toolFinished':
+    case 'steered':
       return state;
   }
 };

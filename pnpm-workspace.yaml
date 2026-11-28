@@ -34,7 +34,7 @@ catalog:
 
   # The brainstorm chat's agent framework, shared with pocket-learning (ADR 0014); a framework
   # change is a bump here.
-  '@smotastic/pocket-agent': 0.4.0
+  '@smotastic/pocket-agent': 0.5.1
 
   # Web Push to the owner's devices (spec 018).
   '@types/web-push': 3.6.4
@@ -111,4 +111,4 @@ minimumReleaseAgeExclude:
   - testcontainers@12.2.0
   - '@smotastic/pocket-ci@0.2.6'
   - '@smotastic/pocket-design@0.43.0'
-  - '@smotastic/pocket-agent@0.4.0'
+  - '@smotastic/pocket-agent@0.4.0 || 0.5.1'

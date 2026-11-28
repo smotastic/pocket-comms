@@ -272,6 +272,9 @@ const Thread = ({
               />
             );
           }
+          case 'steered':
+            // Comms never steers a brainstorm turn, so the stream holds no steered entry.
+            return null;
           case 'turnFailed':
             return <TurnError key={item.sequence} message={`Pi did not answer: ${item.reason}`} />;
           case 'proposal':
