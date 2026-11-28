@@ -1,14 +1,17 @@
 import {
   Alert,
   Button,
-  Card,
+  IconButton,
   Inline,
   Input,
+  ItemRow,
   Link,
   List,
   ListItem,
   NumberField,
   SectionHeader,
+  Sheet,
+  SheetHeader,
   Stack,
   Switch,
   Tag,
@@ -185,34 +188,73 @@ const WindowFacts = ({ night, open }: { readonly night: Night; readonly open: bo
   );
 };
 
-/** Autopilot in Mission Control (spec 038). */
+/**
+ * Autopilot in one line: on or off, the window, and what it sent of the budget, in the window
+ * while it is open, else in the last one (issue 156).
+ */
+export const autopilotLine = (view: AutopilotView): string =>
+  [
+    view.settings.enabled ? 'on' : 'off',
+    `${view.settings.start}–${view.settings.end}`,
+    ...(view.night === undefined && !view.open
+      ? []
+      : [
+          `${view.open ? '' : 'last window '}${view.night?.sent.length ?? 0}/${view.settings.budget} sent`,
+        ]),
+  ].join(' · ');
+
+/**
+ * Autopilot in Mission Control (spec 038): one line, and a tap opens a sheet with the switch, the
+ * window, the budget and the window's triage (issue 156).
+ */
 export const AutopilotSection = ({ client }: { readonly client: CommsClient }) => {
   const autopilot = useQuery(autopilotQuery(client));
+  const [open, setOpen] = useState(false);
   const data = autopilot.data;
+  const close = () => setOpen(false);
   return (
-    <Card>
-      <section aria-label="Autopilot">
-        <Stack gap="sm">
-          <SectionHeader title="Autopilot" />
-          {autopilot.error === null ? null : <Alert>{autopilot.error.message}</Alert>}
-          {data === undefined ? null : (
-            <>
-              <Text size="sm">
-                {[
-                  `Window ${data.settings.start}–${data.settings.end}, ${data.open ? 'open now' : 'closed now'}.`,
-                  data.planets.length === 0
-                    ? 'No planet is at autopilot.'
-                    : `At autopilot: ${data.planets.join(', ')}.`,
-                ].join(' ')}
-              </Text>
-              <Settings client={client} settings={data.settings} />
-              {data.night === undefined ? null : (
-                <WindowFacts night={data.night} open={data.open} />
-              )}
-            </>
-          )}
-        </Stack>
-      </section>
-    </Card>
+    <section aria-label="Autopilot">
+      <Stack gap="xs">
+        {autopilot.error === null ? null : <Alert>{autopilot.error.message}</Alert>}
+        {data === undefined ? null : (
+          <List aria-label="Autopilot">
+            <ItemRow onClick={() => setOpen(true)}>
+              <Inline gap="xs" wrap={false}>
+                <Text as="span">Autopilot</Text>
+                <Text as="span" size="sm" truncate>
+                  {autopilotLine(data)}
+                </Text>
+              </Inline>
+            </ItemRow>
+          </List>
+        )}
+      </Stack>
+      {data === undefined || !open ? null : (
+        <Sheet
+          open
+          label="Autopilot"
+          bodyLabel="Autopilot settings and window"
+          onClose={close}
+          header={
+            <SheetHeader title="Autopilot" subtitle={autopilotLine(data)}>
+              <IconButton icon="close" label="Close" onClick={close} />
+            </SheetHeader>
+          }
+        >
+          <Stack gap="sm">
+            <Text size="sm">
+              {[
+                `Window ${data.settings.start}–${data.settings.end}, ${data.open ? 'open now' : 'closed now'}.`,
+                data.planets.length === 0
+                  ? 'No planet is at autopilot.'
+                  : `At autopilot: ${data.planets.join(', ')}.`,
+              ].join(' ')}
+            </Text>
+            <Settings client={client} settings={data.settings} />
+            {data.night === undefined ? null : <WindowFacts night={data.night} open={data.open} />}
+          </Stack>
+        </Sheet>
+      )}
+    </section>
   );
 };

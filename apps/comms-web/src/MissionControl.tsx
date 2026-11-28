@@ -1,15 +1,17 @@
 import {
   Alert,
   AppBar,
+  Badge,
   Button,
-  Card,
   IconButton,
   Inline,
+  ItemRow,
   Link,
   List,
-  ListItem,
   Page,
   SectionHeader,
+  Sheet,
+  SheetHeader,
   Stack,
   Tag,
   Text,
@@ -19,7 +21,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CommsClient, MissionView } from './comms-client.js';
 import { missionsKey, missionsQuery } from './comms-queries.js';
 import { useNow } from './live.js';
-import { ago } from './since.js';
+import { ago, since } from './since.js';
 import { AutopilotSection } from './AutopilotSection.js';
 import { STATE_NAMES } from './mission-states.js';
 
@@ -126,54 +128,153 @@ const Action = ({
   );
 };
 
-const Running = ({
+/** The states and marks that ask the owner to act (issue 156). */
+export const needsOwner = (mission: MissionView): boolean =>
+  mission.state === 'waiting' ||
+  mission.state === 'awaiting-deploy' ||
+  mission.state === 'down' ||
+  mission.state === 'deploy-lost' ||
+  // A rolled-back mission whose fix issue keeps the planet paused.
+  (mission.state === 'rolled-back' && mission.fixIssue !== undefined);
+
+/** The state of a row: its name, and the versions of a deployed mission. */
+const rowState = (mission: MissionView): string => {
+  const versions = mission.state === 'deployed' ? shippedVersions(mission) : undefined;
+  return versions === undefined
+    ? STATE_NAMES[mission.state]
+    : `${STATE_NAMES[mission.state]} ${versions}`;
+};
+
+/** When a row's mission last moved: finished, started or sent. */
+const rowTime = (mission: MissionView): number =>
+  mission.finishedAt ?? mission.startedAt ?? mission.sentAt;
+
+/** One mission in one row; a tap opens its sheet (issue 156). */
+const MissionRow = ({
+  mission,
+  now,
+  onOpen,
+}: {
+  readonly mission: MissionView;
+  readonly now: number;
+  readonly onOpen: () => void;
+}) => (
+  <ItemRow onClick={onOpen}>
+    <Inline gap="xs" wrap={false}>
+      {needsOwner(mission) ? <Badge tone="danger">Needs you</Badge> : null}
+      {mission.isNew === true ? <Badge tone="neutral">New</Badge> : null}
+      <Text
+        as="span"
+        truncate
+      >{`${mission.planet} #${mission.issue.number} ${mission.issue.title}`}</Text>
+      <Text as="span" size="sm" truncate>
+        {rowState(mission)}
+      </Text>
+      <AutopilotTag mission={mission} />
+      <Text as="span" size="sm" tone="muted">
+        {since(rowTime(mission), now)}
+      </Text>
+    </Inline>
+  </ItemRow>
+);
+
+/** Everything about one mission, with its actions (issue 156: moved here from the rows). */
+const MissionSheet = ({
   client,
   mission,
+  running,
+  now,
+  onClose,
 }: {
   readonly client: CommsClient;
   readonly mission: MissionView;
+  /** It is the running mission, which Abort stops. */
+  readonly running: boolean;
+  readonly now: number;
+  readonly onClose: () => void;
 }) => (
-  <Card>
-    <section aria-label="Running mission">
-      <Stack gap="xs">
-        <SectionHeader title="Running" />
-        <IssueLink mission={mission} />
-        <Inline gap="xs">
-          <Tag>{STATE_NAMES[mission.state]}</Tag>
-          <Tag>{laneName(mission)}</Tag>
-          <AutopilotTag mission={mission} />
-          {mission.agent === undefined ? null : (
-            <Link href={`/agents/${encodeURIComponent(mission.agent)}`}>Open its agent</Link>
-          )}
-          {mission.pullRequest === undefined ? null : (
-            <Link external href={mission.pullRequest.url}>
-              {`Pull request #${mission.pullRequest.number}`}
-            </Link>
-          )}
-        </Inline>
-        {mission.reason === undefined ? null : <Text size="sm">{mission.reason}</Text>}
-        <DeployFacts mission={mission} />
-        <Inline gap="xs">
-          {mission.state === 'lost' ? (
-            <Action
-              label="Resume"
-              variant="secondary"
-              action={() => client.resumeMission(mission.id)}
-            />
-          ) : null}
-          {mission.state === 'releasing' || mission.state === 'deploying' ? null : (
-            <Action label="Abort" variant="danger" action={() => client.abortMission(mission.id)} />
-          )}
-        </Inline>
-      </Stack>
-    </section>
-  </Card>
+  <Sheet
+    open
+    label={`${mission.planet} #${mission.issue.number}`}
+    bodyLabel="Mission"
+    onClose={onClose}
+    header={
+      <SheetHeader
+        title={`${mission.planet} #${mission.issue.number}`}
+        subtitle={mission.issue.title}
+      >
+        <IconButton icon="close" label="Close" onClick={onClose} />
+      </SheetHeader>
+    }
+  >
+    <Stack gap="sm">
+      <IssueLink mission={mission} />
+      <Inline gap="xs">
+        {needsOwner(mission) ? <Badge tone="danger">Needs you</Badge> : null}
+        <Tag>{STATE_NAMES[mission.state]}</Tag>
+        <Tag>{laneName(mission)}</Tag>
+        <AutopilotTag mission={mission} />
+      </Inline>
+      <Inline gap="xs">
+        {mission.agent === undefined ? null : (
+          <Link href={`/agents/${encodeURIComponent(mission.agent)}`}>Open its agent</Link>
+        )}
+        {mission.pullRequest === undefined ? null : (
+          <Link external href={mission.pullRequest.url}>
+            {`Pull request #${mission.pullRequest.number}`}
+          </Link>
+        )}
+      </Inline>
+      <Text size="sm" tone="muted">
+        {[
+          `sent ${ago(mission.sentAt, now)}`,
+          ranFor(mission),
+          mission.finishedAt === undefined ? undefined : `finished ${ago(mission.finishedAt, now)}`,
+        ]
+          .filter((part) => part !== undefined)
+          .join(' · ')}
+      </Text>
+      {mission.outcome === undefined ? null : <Text size="sm">{mission.outcome}</Text>}
+      {mission.reason === undefined ? null : <Text size="sm">{mission.reason}</Text>}
+      <DeployFacts mission={mission} />
+      <Inline gap="xs">
+        {mission.state === 'queued' ? (
+          <Action
+            label="Remove"
+            variant="secondary"
+            action={() => client.removeMission(mission.id)}
+          />
+        ) : null}
+        {mission.state === 'lost' ? (
+          <Action
+            label="Resume"
+            variant="secondary"
+            action={() => client.resumeMission(mission.id)}
+          />
+        ) : null}
+        {running && mission.state !== 'releasing' && mission.state !== 'deploying' ? (
+          <Action label="Abort" variant="danger" action={() => client.abortMission(mission.id)} />
+        ) : null}
+        {mission.state === 'awaiting-deploy' && mission.deployWith === undefined ? (
+          <Action
+            label="Deploy"
+            variant="secondary"
+            action={() => client.deployMission(mission.id)}
+          />
+        ) : null}
+      </Inline>
+    </Stack>
+  </Sheet>
 );
 
+/** How many missions of the log show before Show all (issue 156). */
+const LOG_SHOWN = 10;
+
 /**
- * Mission Control (spec 035): the running mission with Abort and Resume, the mission queue with
- * Remove, the mission log with what finished since the owner last looked, and Autopilot (spec 038). Opening it marks the
- * log seen; the marks stay on this screen until it reads the missions again.
+ * Mission Control (spec 035): one row per mission (issue 156) for the running mission, the mission
+ * queue and the mission log, and Autopilot (spec 038) in one line. A tap opens a sheet with the
+ * mission's details and its actions: Abort, Resume, Remove and Deploy. Opening the screen marks
+ * the log seen; the marks stay on this screen until it reads the missions again.
  */
 export const MissionControl = ({
   client,
@@ -185,12 +286,25 @@ export const MissionControl = ({
   const missions = useQuery(missionsQuery(client));
   const now = useNow();
   const marked = useRef(false);
+  const [openId, setOpenId] = useState<string | undefined>(undefined);
+  const [showAll, setShowAll] = useState(false);
   const data = missions.data;
   useEffect(() => {
     if (data === undefined || marked.current) return;
     marked.current = true;
     if (data.newCount > 0) void client.missionsSeen().catch(() => undefined);
   }, [client, data]);
+
+  // Found again on every read, so the sheet follows the mission as its state changes.
+  const open =
+    data === undefined || openId === undefined
+      ? undefined
+      : [...(data.running === undefined ? [] : [data.running]), ...data.queue, ...data.log].find(
+          (mission) => mission.id === openId,
+        );
+  const shownLog = data === undefined ? [] : showAll ? data.log : data.log.slice(0, LOG_SHOWN);
+  const newInLog =
+    data === undefined ? 0 : data.log.filter((mission) => mission.isNew === true).length;
 
   return (
     <>
@@ -204,87 +318,35 @@ export const MissionControl = ({
           {missions.isPending ? <Text tone="muted">Reading the missions…</Text> : null}
           {data === undefined ? null : (
             <>
-              {data.running === undefined ? (
-                <Text tone="muted">No mission is running.</Text>
-              ) : (
-                <Running client={client} mission={data.running} />
-              )}
+              <section aria-label="Running mission">
+                <Stack gap="xs">
+                  <SectionHeader title="Running" />
+                  {data.running === undefined ? (
+                    <Text tone="muted">No mission is running.</Text>
+                  ) : (
+                    <List aria-label="Running">
+                      <MissionRow
+                        mission={data.running}
+                        now={now}
+                        onOpen={() => setOpenId(data.running?.id)}
+                      />
+                    </List>
+                  )}
+                </Stack>
+              </section>
               <Stack gap="xs">
-                <SectionHeader title="Mission queue" count={data.queue.length} />
+                <SectionHeader title="Queue" count={data.queue.length} />
                 {data.queue.length === 0 ? (
                   <Text tone="muted">No mission waits.</Text>
                 ) : (
                   <List aria-label="Mission queue">
                     {data.queue.map((mission) => (
-                      <ListItem key={mission.id}>
-                        <Stack gap="xs">
-                          <IssueLink mission={mission} />
-                          <Inline gap="xs">
-                            <Tag>{laneName(mission)}</Tag>
-                            <AutopilotTag mission={mission} />
-                            <Text as="span" size="sm" tone="muted">
-                              {`sent ${ago(mission.sentAt, now)}`}
-                            </Text>
-                            <Action
-                              label="Remove"
-                              variant="secondary"
-                              action={() => client.removeMission(mission.id)}
-                            />
-                          </Inline>
-                        </Stack>
-                      </ListItem>
-                    ))}
-                  </List>
-                )}
-              </Stack>
-              <Stack gap="xs">
-                <SectionHeader title="Mission log" count={data.log.length} />
-                {data.log.length === 0 ? (
-                  <Text tone="muted">No mission has finished yet.</Text>
-                ) : (
-                  <List aria-label="Mission log">
-                    {data.log.map((mission) => (
-                      <ListItem key={mission.id}>
-                        <Stack gap="xs">
-                          <IssueLink mission={mission} />
-                          <Inline gap="xs">
-                            {mission.isNew === true ? <Tag>New</Tag> : null}
-                            <Tag>{STATE_NAMES[mission.state]}</Tag>
-                            <Tag>{laneName(mission)}</Tag>
-                            <AutopilotTag mission={mission} />
-                            {mission.pullRequest === undefined ? null : (
-                              <Link external href={mission.pullRequest.url}>
-                                {`Pull request #${mission.pullRequest.number}`}
-                              </Link>
-                            )}
-                            <Text as="span" size="sm" tone="muted">
-                              {[
-                                ranFor(mission),
-                                mission.finishedAt === undefined
-                                  ? undefined
-                                  : `finished ${ago(mission.finishedAt, now)}`,
-                              ]
-                                .filter((part) => part !== undefined)
-                                .join(' · ')}
-                            </Text>
-                          </Inline>
-                          {mission.outcome === undefined && mission.reason === undefined ? null : (
-                            <Text size="sm">{mission.outcome ?? mission.reason}</Text>
-                          )}
-                          {mission.outcome === undefined || mission.reason === undefined ? null : (
-                            <Text size="sm">{mission.reason}</Text>
-                          )}
-                          <DeployFacts mission={mission} />
-                          {mission.state === 'awaiting-deploy' &&
-                          mission.deployWith === undefined ? (
-                            <Action
-                              label="Deploy"
-                              variant="secondary"
-                              action={() => client.deployMission(mission.id)}
-                            />
-                          ) : null}
-                        </Stack>
-                      </ListItem>
+                      <MissionRow
+                        key={mission.id}
+                        mission={mission}
+                        now={now}
+                        onOpen={() => setOpenId(mission.id)}
+                      />
                     ))}
                   </List>
                 )}
@@ -292,8 +354,46 @@ export const MissionControl = ({
             </>
           )}
           <AutopilotSection client={client} />
+          {data === undefined ? null : (
+            <Stack gap="xs">
+              <Inline gap="xs">
+                <SectionHeader title="Log" count={data.log.length} />
+                {newInLog === 0 ? null : <Badge tone="neutral">{`${newInLog} new`}</Badge>}
+              </Inline>
+              {data.log.length === 0 ? (
+                <Text tone="muted">No mission has finished yet.</Text>
+              ) : (
+                <List aria-label="Mission log">
+                  {shownLog.map((mission) => (
+                    <MissionRow
+                      key={mission.id}
+                      mission={mission}
+                      now={now}
+                      onOpen={() => setOpenId(mission.id)}
+                    />
+                  ))}
+                </List>
+              )}
+              {showAll || data.log.length <= LOG_SHOWN ? null : (
+                <Inline gap="xs">
+                  <Button size="sm" variant="secondary" onClick={() => setShowAll(true)}>
+                    Show all
+                  </Button>
+                </Inline>
+              )}
+            </Stack>
+          )}
         </Stack>
       </Page>
+      {open === undefined ? null : (
+        <MissionSheet
+          client={client}
+          mission={open}
+          running={open.id === data?.running?.id}
+          now={now}
+          onClose={() => setOpenId(undefined)}
+        />
+      )}
     </>
   );
 };
