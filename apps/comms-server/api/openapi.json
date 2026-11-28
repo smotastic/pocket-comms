@@ -943,8 +943,8 @@
                     "type": "boolean"
                   },
                   "window": {
-                    "description": "The window, by the date it opened (YYYY-MM-DD).",
-                    "examples": ["2026-11-27"],
+                    "description": "The window, by the date and time it opened (YYYY-MM-DDTHH:MM).",
+                    "examples": ["2026-11-27T23:00"],
                     "type": "string"
                   }
                 },
@@ -961,7 +961,7 @@
                 "sent": [],
                 "triage": [],
                 "triaged": true,
-                "window": "2026-11-27"
+                "window": "2026-11-27T23:00"
               }
             ]
           },

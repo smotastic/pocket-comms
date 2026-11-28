@@ -65,16 +65,20 @@ export interface LocalTime {
 }
 
 /**
- * The Autopilot window the local time is in, named by the date it opened; none outside it. A window
+ * The Autopilot window the local time is in, named by the date and time it opened; none outside it. A window
  * may cross midnight: 23:00 to 07:00 opened yesterday at 06:00.
  */
 export const windowOf = (settings: AutopilotSettings, local: LocalTime): string | undefined => {
   const start = minutesOf(settings.start);
   const end = minutesOf(settings.end);
   if (start === undefined || end === undefined || start === end) return undefined;
-  if (start < end) return local.minutes >= start && local.minutes < end ? local.date : undefined;
-  if (local.minutes >= start) return local.date;
-  return local.minutes < end ? local.yesterday : undefined;
+  // Named by its opening date and time, so a window set again later the same day is a new one,
+  // with its own triage, budget and summary.
+  const name = (date: string) => `${date}T${settings.start}`;
+  if (start < end)
+    return local.minutes >= start && local.minutes < end ? name(local.date) : undefined;
+  if (local.minutes >= start) return name(local.date);
+  return local.minutes < end ? name(local.yesterday) : undefined;
 };
 
 // ---- The triage ---------------------------------------------------------------------------------
@@ -256,7 +260,7 @@ export interface NightEnding {
 
 /** One Autopilot window: what it triaged and sent, and why it stopped. */
 export interface AutopilotNight {
-  /** The window, by the date it opened. */
+  /** The window, by the date and time it opened, such as `2026-11-27T23:00`. */
   readonly window: string;
   /** Whether the planets were triaged in this window. */
   readonly triaged: boolean;

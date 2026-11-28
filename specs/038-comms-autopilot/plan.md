@@ -11,7 +11,7 @@ Spec: [spec.md](spec.md). Decision: ADR 0021.
 - `autopilot.ts` (new), pure:
   - `AutopilotSettings` (`enabled`, `start`, `end` as `HH:MM`, `budget`), `DEFAULT_AUTOPILOT`,
     `parseAutopilotSettings` (valid times, start ≠ end, budget 0–50).
-  - `windowOf(settings, local)`: the window the local time is in, named by the date it opened
+  - `windowOf(settings, local)`: the window the local time is in, named by the date and time it opened (`2026-11-27T23:00`), so a window set again later the same day is a new one
     (`YYYY-MM-DD`), or none; `local` is `{ date, yesterday, minutes }`, computed by the caller.
   - Triage: `TriageVerdict` (`hop`, `full-flight`, `not-ready`), `AUTOPILOT_LABELS`,
     `issueHash(title, body)`, `namedByPullRequests(open)` (the issue numbers open pull requests

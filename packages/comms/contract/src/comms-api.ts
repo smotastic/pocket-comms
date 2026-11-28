@@ -2754,8 +2754,8 @@ const AutopilotTriage = Schema.Struct({
 
 const AutopilotNight = Schema.Struct({
   window: Schema.String.annotate({
-    description: 'The window, by the date it opened (YYYY-MM-DD).',
-    examples: ['2026-11-27'],
+    description: 'The window, by the date and time it opened (YYYY-MM-DDTHH:MM).',
+    examples: ['2026-11-27T23:00'],
   }),
   triaged: Schema.Boolean.annotate({
     description: 'Whether the planets were triaged in this window.',
@@ -2801,7 +2801,7 @@ export const Autopilot = Schema.Struct({
   }),
   night: optional(AutopilotNight, {
     description: 'The current or latest window; none before the first.',
-    examples: [{ window: '2026-11-27', triaged: true, triage: [], sent: [] }],
+    examples: [{ window: '2026-11-27T23:00', triaged: true, triage: [], sent: [] }],
   }),
 }).annotate({
   identifier: 'Autopilot',

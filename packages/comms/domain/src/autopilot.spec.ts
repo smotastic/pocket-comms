@@ -61,20 +61,27 @@ describe('the Autopilot settings (spec 038, requirement 3)', () => {
 });
 
 describe('the Autopilot window (spec 038, requirement 4)', () => {
-  it('names a window across midnight by the date it opened', () => {
+  it('names a window across midnight by the date and time it opened', () => {
     const night = DEFAULT_AUTOPILOT;
     expect(windowOf(night, at('2026-11-27', '2026-11-26', '22:59'))).toBeUndefined();
-    expect(windowOf(night, at('2026-11-27', '2026-11-26', '23:00'))).toBe('2026-11-27');
-    expect(windowOf(night, at('2026-11-28', '2026-11-27', '00:30'))).toBe('2026-11-27');
-    expect(windowOf(night, at('2026-11-28', '2026-11-27', '06:59'))).toBe('2026-11-27');
+    expect(windowOf(night, at('2026-11-27', '2026-11-26', '23:00'))).toBe('2026-11-27T23:00');
+    expect(windowOf(night, at('2026-11-28', '2026-11-27', '00:30'))).toBe('2026-11-27T23:00');
+    expect(windowOf(night, at('2026-11-28', '2026-11-27', '06:59'))).toBe('2026-11-27T23:00');
     expect(windowOf(night, at('2026-11-28', '2026-11-27', '07:00'))).toBeUndefined();
   });
 
   it('keeps a window within one day to that day', () => {
     const day = { ...DEFAULT_AUTOPILOT, start: '09:00', end: '17:00' };
     expect(windowOf(day, at('2026-11-27', '2026-11-26', '08:59'))).toBeUndefined();
-    expect(windowOf(day, at('2026-11-27', '2026-11-26', '09:00'))).toBe('2026-11-27');
+    expect(windowOf(day, at('2026-11-27', '2026-11-26', '09:00'))).toBe('2026-11-27T09:00');
     expect(windowOf(day, at('2026-11-27', '2026-11-26', '17:00'))).toBeUndefined();
+  });
+
+  it('makes a window set again later the same day a new window', () => {
+    const noon = { ...DEFAULT_AUTOPILOT, start: '12:00', end: '15:00' };
+    const evening = { ...DEFAULT_AUTOPILOT, start: '17:00', end: '21:00' };
+    expect(windowOf(noon, at('2026-11-28', '2026-11-27', '12:30'))).toBe('2026-11-28T12:00');
+    expect(windowOf(evening, at('2026-11-28', '2026-11-27', '17:30'))).toBe('2026-11-28T17:00');
   });
 });
 
