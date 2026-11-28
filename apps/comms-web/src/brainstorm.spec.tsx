@@ -191,6 +191,16 @@ describe('the brainstorm', () => {
     expect(within(sheet).queryByText('running')).toBeNull();
   });
 
+  it('shows nothing where the agent took steering messages', async () => {
+    const { sheet, emitBrainstorm } = await openBrainstorm(ready({ entries: [said('Hi')] }));
+    await within(sheet).findByText('Hi');
+
+    act(() => emitBrainstorm(entry(2, { kind: 'steered', ids: ['m1'] })));
+    act(() => emitBrainstorm(entry(3, { kind: 'agentMessage', text: 'Hello' })));
+    expect(await within(sheet).findByText('Hello')).toBeDefined();
+    expect(within(sheet).queryByText('m1')).toBeNull();
+  });
+
   it('follows on after the last entry it has when the stream comes back', async () => {
     const { sheet, calls } = await openBrainstorm(ready({ entries: [said('One'), said('Two')] }));
     await within(sheet).findByText('Two');
