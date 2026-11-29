@@ -40,8 +40,11 @@ catalogs:
       specifier: 0.2.6
       version: 0.2.6
     '@smotastic/pocket-design':
-      specifier: 0.43.0
-      version: 0.43.0
+      specifier: 0.50.0
+      version: 0.50.0
+    '@smotastic/pocket-push':
+      specifier: 0.1.0
+      version: 0.1.0
     '@tanstack/react-query':
       specifier: ~5.90.21
       version: 5.90.21
@@ -72,9 +75,6 @@ catalogs:
     '@types/react-dom':
       specifier: ~19.3.0
       version: 19.3.0
-    '@types/web-push':
-      specifier: 3.6.4
-      version: 3.6.4
     '@typescript-eslint/eslint-plugin':
       specifier: ^8.34.0
       version: 8.70.1
@@ -132,9 +132,6 @@ catalogs:
     vitest:
       specifier: ~5.0.2
       version: 5.0.2
-    web-push:
-      specifier: 3.6.7
-      version: 3.6.7
 
 importers:
 
@@ -252,6 +249,9 @@ importers:
       '@smotastic/pocket-agent':
         specifier: 'catalog:'
         version: 0.5.1(@smithy/signature-v4@5.7.5)(effect@4.0.0-rc.118)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(ws@8.22.0)(zod@4.6.7)
+      '@smotastic/pocket-push':
+        specifier: 'catalog:'
+        version: 0.1.0(@effect/vitest@4.0.0-rc.118(effect@4.0.0-rc.118)(vitest@5.0.2))(effect@4.0.0-rc.118)(supports-color@10.2.2)
       effect:
         specifier: 'catalog:'
         version: 4.0.0-rc.118
@@ -270,7 +270,10 @@ importers:
         version: 0.5.1(@smithy/signature-v4@5.7.5)(effect@4.0.0-rc.118)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(ws@8.22.0)(zod@4.6.7)
       '@smotastic/pocket-design':
         specifier: 'catalog:'
-        version: 0.43.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)
+        version: 0.50.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)
+      '@smotastic/pocket-push':
+        specifier: 'catalog:'
+        version: 0.1.0(@effect/vitest@4.0.0-rc.118(effect@4.0.0-rc.118)(vitest@5.0.2))(effect@4.0.0-rc.118)(supports-color@10.2.2)
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.90.21(react@19.3.1)
@@ -345,6 +348,9 @@ importers:
       '@pocket-comms/contracts-problem-details':
         specifier: workspace:*
         version: link:../../contracts/problem-details
+      '@smotastic/pocket-push':
+        specifier: 'catalog:'
+        version: 0.1.0(@effect/vitest@4.0.0-rc.118(effect@4.0.0-rc.118)(vitest@5.0.2))(effect@4.0.0-rc.118)(supports-color@10.2.2)
       effect:
         specifier: 'catalog:'
         version: 4.0.0-rc.118
@@ -364,6 +370,9 @@ importers:
       '@smotastic/pocket-agent':
         specifier: 'catalog:'
         version: 0.5.1(@smithy/signature-v4@5.7.5)(effect@4.0.0-rc.118)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(ws@8.22.0)(zod@4.6.7)
+      '@smotastic/pocket-push':
+        specifier: 'catalog:'
+        version: 0.1.0(@effect/vitest@4.0.0-rc.118(effect@4.0.0-rc.118)(vitest@5.0.2))(effect@4.0.0-rc.118)(supports-color@10.2.2)
       effect:
         specifier: 'catalog:'
         version: 4.0.0-rc.118
@@ -380,6 +389,9 @@ importers:
       '@smotastic/pocket-agent':
         specifier: 'catalog:'
         version: 0.5.1(@smithy/signature-v4@5.7.5)(effect@4.0.0-rc.118)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(ws@8.22.0)(zod@4.6.7)
+      '@smotastic/pocket-push':
+        specifier: 'catalog:'
+        version: 0.1.0(@effect/vitest@4.0.0-rc.118(effect@4.0.0-rc.118)(vitest@5.0.2))(effect@4.0.0-rc.118)(supports-color@10.2.2)
       effect:
         specifier: 'catalog:'
         version: 4.0.0-rc.118
@@ -415,16 +427,10 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.0.0-rc.118
-      web-push:
-        specifier: 'catalog:'
-        version: 3.6.7(supports-color@10.2.2)
     devDependencies:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.0.0-rc.118(effect@4.0.0-rc.118)(vitest@5.0.2)
-      '@types/web-push':
-        specifier: 'catalog:'
-        version: 3.6.4
 
   packages/contracts/problem-details:
     dependencies:
@@ -1839,11 +1845,20 @@ packages:
     peerDependencies:
       typescript: '>=5.9'
 
-  '@smotastic/pocket-design@0.43.0':
-    resolution: {integrity: sha512-O7VZPh4CHueRutCMQVTJzSPRUZmTwnCOJd2mFvnDGv2ummVFjci+AJGUi+wKfM/6oF1uCAsUTuyKShLPFGTGBw==}
+  '@smotastic/pocket-design@0.50.0':
+    resolution: {integrity: sha512-p5j3dfamdkxOrXtzUZUovGQLrid/HdL6sT9WhRJfoA9A1FtDpsGB4zOaq53wiJWvPI/qvEtd59BiTK2RFPo3hA==}
     peerDependencies:
       react: ^19.3.0
       react-dom: ^19.3.0
+
+  '@smotastic/pocket-push@0.1.0':
+    resolution: {integrity: sha512-7C7yeHBIt3Wyk4Dqu5wEIRxjsnktfilIr+SM/zbKClK0Y9KSFPKY8lgo/SBuy4N7hL/tOFiM4CkrRARYDodekQ==}
+    peerDependencies:
+      '@effect/vitest': 4.0.0-rc.118
+      effect: 4.0.0-rc.118
+    peerDependenciesMeta:
+      '@effect/vitest':
+        optional: true
 
   '@stablelib/base64@1.0.1':
     resolution: {integrity: sha512-1bnPQqSxSuc3Ii6MhBysoWCg58j97aUjuCSZrGSmDxNqtytIi0k8utUenAwTZN4V5mXXYGsVUI9zeBqy+jBOSQ==}
@@ -2109,9 +2124,6 @@ packages:
 
   '@types/unist@3.0.3':
     resolution: {integrity: sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q==}
-
-  '@types/web-push@3.6.4':
-    resolution: {integrity: sha512-GnJmSr40H3RAnj0s34FNTcJi1hmWFV5KXugE0mYWnYhgTAHLJ/dJKAwDmvPJYMke0RplY2XE9LnM4hqSqKIjhQ==}
 
   '@types/ws@8.18.1':
     resolution: {integrity: sha512-ThVF6DCVhA8kUGy+aazFQ4kXQ7E1Ty7A3ypFOe0IcJV8O/M511G99AW24irKrW56Wt44yG9+ij8FaqoBGkuBXg==}
@@ -6259,7 +6271,7 @@ snapshots:
     dependencies:
       typescript: 6.0.3
 
-  '@smotastic/pocket-design@0.43.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)':
+  '@smotastic/pocket-design@0.50.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)':
     dependencies:
       '@types/hast': 3.0.5
       '@types/mdast': 4.0.4
@@ -6290,6 +6302,15 @@ snapshots:
       unified: 11.0.5
     transitivePeerDependencies:
       - '@types/react'
+      - supports-color
+
+  '@smotastic/pocket-push@0.1.0(@effect/vitest@4.0.0-rc.118(effect@4.0.0-rc.118)(vitest@5.0.2))(effect@4.0.0-rc.118)(supports-color@10.2.2)':
+    dependencies:
+      effect: 4.0.0-rc.118
+      web-push: 3.6.7(supports-color@10.2.2)
+    optionalDependencies:
+      '@effect/vitest': 4.0.0-rc.118(effect@4.0.0-rc.118)(vitest@5.0.2)
+    transitivePeerDependencies:
       - supports-color
 
   '@stablelib/base64@1.0.1': {}
@@ -6554,10 +6575,6 @@ snapshots:
   '@types/unist@2.0.11': {}
 
   '@types/unist@3.0.3': {}
-
-  '@types/web-push@3.6.4':
-    dependencies:
-      '@types/node': 26.6.2
 
   '@types/ws@8.18.1':
     dependencies:

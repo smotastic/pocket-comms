@@ -10,6 +10,7 @@
     "@pocket-comms/comms-application": "workspace:*",
     "@pocket-comms/comms-infrastructure": "workspace:*",
     "@smotastic/pocket-agent": "catalog:",
+    "@smotastic/pocket-push": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {

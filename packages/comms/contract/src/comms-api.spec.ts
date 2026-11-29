@@ -1,4 +1,8 @@
 import { describe, expect, it } from '@effect/vitest';
+import {
+  PushSubscriptionPayload as PushSubscription,
+  PushUnsubscribeRequest,
+} from '@smotastic/pocket-push';
 import * as Schema from 'effect/Schema';
 import { OpenApi } from 'effect/http-api';
 import {
@@ -17,8 +21,6 @@ import {
   PlanetParam,
   ProposalDecisionRequest,
   ProposalParam,
-  PushSubscription,
-  PushUnsubscribeRequest,
   ConversationEntry,
 } from './index.js';
 
@@ -201,6 +203,8 @@ describe('CommsApi', () => {
   });
 });
 
+// The push group and its schemas are `@smotastic/pocket-push`'s (pocket-factory ADR 0019); these
+// tests hold spec 018's wire rules against them.
 describe('push wire schemas', () => {
   // Strict like the API's payloads, so an undeclared field fails here too.
   const decode = Schema.decodeUnknownSync(PushSubscription, { onExcessProperty: 'error' });
@@ -251,14 +255,23 @@ describe('push wire schemas', () => {
     expect(() => unsubscribe({ endpoint: 'http://web.push.apple.com/x' })).toThrow(/endpoint/u);
   });
 
-  it('answers 503 when the server cannot keep or read the devices', () => {
+  it("answers pocket-push's 503 when the server cannot keep or read the devices", () => {
     for (const [path, method] of [
       ['/api/v1/push/key', 'get'],
       ['/api/v1/push/subscriptions', 'post'],
       ['/api/v1/push/subscriptions/remove', 'post'],
     ] as const) {
       const item = document().paths[path] as Record<string, Operation> | undefined;
-      expect(Object.keys(item?.[method]?.responses ?? {}), path).toContain('503');
+      expect(JSON.stringify(item?.[method]?.responses?.['503']), path).toContain(
+        'PushUnavailableProblem',
+      );
+    }
+  });
+
+  it("answers comms' 422 for a request that does not decode", () => {
+    for (const path of ['/api/v1/push/subscriptions', '/api/v1/push/subscriptions/remove']) {
+      const item = document().paths[path] as Record<string, Operation> | undefined;
+      expect(Object.keys(item?.['post']?.responses ?? {}), path).toContain('422');
     }
   });
 });

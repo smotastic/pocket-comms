@@ -18,6 +18,7 @@
     "@pocket-comms/comms-contract": "workspace:*",
     "@pocket-comms/comms-domain": "workspace:*",
     "@pocket-comms/contracts-problem-details": "workspace:*",
+    "@smotastic/pocket-push": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {

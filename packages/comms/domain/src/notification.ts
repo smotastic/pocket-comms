@@ -129,9 +129,3 @@ export const notificationOf = ({
     url: `/agents/${encodeURIComponent(ref)}?from=push`,
   };
 };
-
-/** Where and how the server reaches one device's browser with a push. */
-export interface PushSubscription {
-  readonly endpoint: string;
-  readonly keys: { readonly p256dh: string; readonly auth: string };
-}

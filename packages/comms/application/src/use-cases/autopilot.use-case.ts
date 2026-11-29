@@ -33,7 +33,9 @@ import {
   type TriageResult,
 } from '@pocket-comms/comms-domain';
 import { AgentRuntime } from '@smotastic/pocket-agent';
+import { notifyAll, PushSender, PushSubscriptions } from '@smotastic/pocket-push';
 import * as Clock from 'effect/Clock';
+import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Ref from 'effect/Ref';
@@ -46,7 +48,6 @@ import { GiteaOutbound, type LinkedRepository } from '../ports/gitea.outbound.po
 import { MissionBotOutbound } from '../ports/mission-bot.outbound.port.js';
 import { MissionsInbound } from '../ports/missions.inbound.port.js';
 import { MissionsOutbound } from '../ports/missions.outbound.port.js';
-import { PushSenderOutbound, PushSubscriptionsOutbound } from '../ports/push.outbound.port.js';
 import { UsageLimitsOutbound } from '../ports/usage-limits.outbound.port.js';
 import {
   makeTriageTools,
@@ -109,8 +110,10 @@ export const makeAutopilot = Effect.gen(function* () {
   const bot = yield* MissionBotOutbound;
   const runtime = yield* AgentRuntime;
   const usageLimits = yield* UsageLimitsOutbound;
-  const subscriptions = yield* PushSubscriptionsOutbound;
-  const pushSender = yield* PushSenderOutbound;
+  // The devices and the sender, for `notifyAll`.
+  const push = Context.make(PushSubscriptions, yield* PushSubscriptions).pipe(
+    Context.add(PushSender, yield* PushSender),
+  );
   const issuePlanet = yield* makeIssuePlanet;
   const { registry } = yield* makePlanetRegistry;
   const planets = yield* makePlanets;
@@ -123,15 +126,10 @@ export const makeAutopilot = Effect.gen(function* () {
 
   /** Tells every device of the owner; a device that cannot be reached is skipped. */
   const notify = (body: string) =>
-    Effect.gen(function* () {
-      const devices = yield* subscriptions.list;
-      yield* Effect.forEach(
-        devices,
-        (device) =>
-          pushSender.send(device, { title: 'Autopilot', body, tag: 'autopilot', url: '/missions' }),
-        { concurrency: 'unbounded', discard: true },
-      );
-    }).pipe(Effect.catch(() => Effect.logWarning('The owner could not be told about Autopilot')));
+    notifyAll({ title: 'Autopilot', body, tag: 'autopilot', url: '/missions' }).pipe(
+      Effect.provideContext(push),
+      Effect.catch(() => Effect.logWarning('The owner could not be told about Autopilot')),
+    );
 
   /** Leaves a record on an issue; a failure only logs. */
   const record = (what: string, effect: Effect.Effect<void, { readonly reason: string }>) =>

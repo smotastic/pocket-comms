@@ -61,3 +61,8 @@ GET /api/v1/missions added the new `down` enum value to the `log/items/state` re
 GET /api/v1/missions added the new `down` enum value to the `queue/items/state` response property for the response status `200`
 GET /api/v1/missions added the new `down` enum value to the `running/anyOf[#/components/schemas/Mission_1]/state` response property for the response status `200`
 POST /api/v1/planets/{planet}/issues/{number}/mission added the new `down` enum value to the `state` response property for the response status `201`
+GET /api/v1/push/key added the new `urn:pocket-push:problem:unavailable` enum value to the `type` response property for the response status `503`
+POST /api/v1/push/subscriptions request property `expirationTime/anyOf[subschema #1]/` list-of-types was narrowed by removing types `integer and null` from media type `application/json`
+POST /api/v1/push/subscriptions added the new `urn:pocket-push:problem:unavailable` enum value to the `type` response property for the response status `503`
+POST /api/v1/push/subscriptions/remove added the new `urn:pocket-push:problem:unavailable` enum value to the `type` response property for the response status `503`
+POST /api/v1/push/subscriptions request property `expirationTime/anyOf[subschema #1]/` list-of-types was narrowed by removing types `null and integer` from media type `application/json`

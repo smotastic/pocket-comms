@@ -1,9 +1,9 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
+import { keyBytes, type DevicePushState } from '@smotastic/pocket-push/browser';
 import { RequestError } from './comms-client.js';
 import { agentQuery } from './comms-queries.js';
-import { keyBytes, type DevicePushState } from './notifications.js';
 import { fakeAgent, fakeClient, fakeDevicePush, renderApp } from './testing.js';
 
 afterEach(cleanup);
@@ -62,11 +62,11 @@ describe('the notifications row', () => {
     );
   });
 
-  it('asks to add comms to the home screen where the browser has no Web Push', async () => {
+  it('asks to add Comms to the home screen where the browser has no Web Push', async () => {
     const { sheet } = await openSheet({ _tag: 'Unsupported' });
 
     expect(
-      await within(sheet).findByText('Add comms to your home screen to get notifications.'),
+      await within(sheet).findByText('Add Comms to your home screen to get notifications.'),
     ).toBeTruthy();
     expect(within(sheet).queryByRole('switch')).toBeNull();
   });

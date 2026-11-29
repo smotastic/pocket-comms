@@ -35,13 +35,13 @@ import {
   type AgentToStart,
   type ConversationView,
 } from './comms-client.js';
+import type {
+  DevicePush,
+  DevicePushState,
+  PushSubscriptionView,
+} from '@smotastic/pocket-push/browser';
 import { ImageHandlingContext, UnreadableImageError, type ImageHandling } from './attachments.js';
-import {
-  DevicePushContext,
-  type DevicePush,
-  type DevicePushState,
-  type PushSubscriptionView,
-} from './notifications.js';
+import { DevicePushContext } from './notifications.js';
 import { createAppRouter } from './router.js';
 
 // The kit loads its Markdown renderer lazily; on a cold CI runner that first import alone can take

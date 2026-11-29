@@ -16,11 +16,9 @@
     "@pocket-comms/comms-application": "workspace:*",
     "@pocket-comms/comms-domain": "workspace:*",
     "@smotastic/pocket-agent": "catalog:",
-    "effect": "catalog:",
-    "web-push": "catalog:"
+    "effect": "catalog:"
   },
   "devDependencies": {
-    "@effect/vitest": "catalog:",
-    "@types/web-push": "catalog:"
+    "@effect/vitest": "catalog:"
   }
 }

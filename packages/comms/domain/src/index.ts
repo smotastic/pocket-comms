@@ -154,7 +154,6 @@ export {
   type NeedsYouReason,
   type Change,
   type Notification,
-  type PushSubscription,
   type Reading,
 } from './notification.js';
 export {

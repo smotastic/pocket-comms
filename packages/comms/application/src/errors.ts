@@ -197,11 +197,6 @@ export class ImageNotFoundError extends Data.TaggedError('ImageNotFoundError')<{
   readonly id: string;
 }> {}
 
-/** The server cannot keep or read its push devices or its push keys. */
-export class PushStoreError extends Data.TaggedError('PushStoreError')<{
-  readonly reason: string;
-}> {}
-
 /** The server cannot keep or read the owner's quick replies. */
 export class QuickRepliesStoreError extends Data.TaggedError('QuickRepliesStoreError')<{
   readonly reason: string;

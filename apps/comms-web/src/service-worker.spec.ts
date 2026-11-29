@@ -1,9 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 
-// `public/sw.js` runs in the browser as it is; here it runs against a stand-in for `self`.
+// `sw.ts` runs here against a stand-in for `self`, with `@smotastic/pocket-push`'s handlers.
 
 type Listener = (event: {
   readonly data?: unknown;
@@ -11,7 +8,7 @@ type Listener = (event: {
   waitUntil: (work: Promise<unknown>) => void;
 }) => void;
 
-const load = (
+const load = async (
   windows: ReadonlyArray<{
     url: string;
     focus: () => Promise<unknown>;
@@ -31,7 +28,13 @@ const load = (
     },
     addEventListener: (type: string, listener: Listener) => listeners.set(type, listener),
   };
-  runInNewContext(readFileSync(join(__dirname, '..', 'public', 'sw.js'), 'utf-8'), { self, URL });
+  vi.stubGlobal('self', self);
+  vi.resetModules();
+  try {
+    await import('./sw.js');
+  } finally {
+    vi.unstubAllGlobals();
+  }
   const dispatch = async (type: string, event: { data?: unknown; notification?: unknown }) => {
     const work: Array<Promise<unknown>> = [];
     listeners.get(type)?.({ ...event, waitUntil: (promise) => work.push(promise) });
@@ -44,7 +47,7 @@ const data = (value: unknown) => ({ json: () => value });
 
 describe('the service worker', () => {
   it('shows the notification a push carries', async () => {
-    const { self, dispatch } = load();
+    const { self, dispatch } = await load();
 
     await dispatch('push', {
       data: data({
@@ -65,7 +68,7 @@ describe('the service worker', () => {
   });
 
   it('shows a notification even for a push it cannot read', async () => {
-    const { self, dispatch } = load();
+    const { self, dispatch } = await load();
 
     await dispatch('push', { data: null });
     await dispatch('push', { data: { json: () => JSON.parse('{ broken') } });
@@ -79,7 +82,7 @@ describe('the service worker', () => {
   });
 
   it('takes over the open pages as soon as it is active', async () => {
-    const { self, dispatch } = load();
+    const { self, dispatch } = await load();
 
     await dispatch('activate', {});
 
@@ -94,7 +97,7 @@ describe('the service worker', () => {
       focus: vi.fn(async () => undefined),
       navigate: vi.fn(async () => undefined),
     };
-    const { self, dispatch } = load([open]);
+    const { self, dispatch } = await load([open]);
 
     await dispatch('notificationclick', tap('/agents/kirk?from=push'));
 
@@ -109,8 +112,8 @@ describe('the service worker', () => {
       focus: vi.fn(async () => Promise.reject(new Error('not allowed'))),
       navigate: vi.fn(async () => undefined),
     };
-    const none = load();
-    const failing = load([stuck]);
+    const none = await load();
+    const failing = await load([stuck]);
 
     await none.dispatch('notificationclick', tap('/agents/kirk?from=push'));
     await failing.dispatch('notificationclick', tap('/agents/kirk?from=push'));

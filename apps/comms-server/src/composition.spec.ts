@@ -4,7 +4,7 @@ import * as Layer from 'effect/Layer';
 import { HttpRouter, HttpServer } from 'effect/http';
 import * as Option from 'effect/Option';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Repositories } from '@pocket-comms/comms-infrastructure';
@@ -150,6 +150,42 @@ describe('the composed server', () => {
     expect(first.status).toBe(200);
     expect(await again.json()).toEqual({ publicKey });
     expect(existsSync(join(stateDir, 'push', 'vapid.json'))).toBe(true);
+  });
+
+  it('keeps the push keys and devices that comms kept in `push/` before pocket-push', async () => {
+    // The files of a server from before pocket-push, so a deploy keeps every device subscribed.
+    const stateDir = mkdtempSync(join(tmpdir(), 'state-'));
+    const publicKey =
+      'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U';
+    const privateKey = Buffer.alloc(32, 1).toString('base64url');
+    mkdirSync(join(stateDir, 'push'));
+    writeFileSync(
+      join(stateDir, 'push', 'vapid.json'),
+      JSON.stringify({ version: 1, publicKey, privateKey }),
+    );
+    const iphone = {
+      endpoint: 'https://web.push.apple.com/QGuQyavXutnMH',
+      keys: { p256dh: 'p', auth: 'a' },
+    };
+    writeFileSync(
+      join(stateDir, 'push', 'subscriptions.json'),
+      JSON.stringify({ version: 1, subscriptions: [iphone] }),
+    );
+    const call = serve(undefined, stateDir);
+
+    const key = await call('/api/v1/push/key');
+    const removed = await call('/api/v1/push/subscriptions/remove', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ endpoint: 'https://push.example/other' }),
+    });
+
+    expect(await key.json()).toEqual({ publicKey });
+    expect(removed.status).toBe(204);
+    expect(JSON.parse(readFileSync(join(stateDir, 'push', 'subscriptions.json'), 'utf-8'))).toEqual(
+      { version: 1, subscriptions: [iphone] },
+    );
+    expect(existsSync(join(stateDir, 'vapid.json'))).toBe(false);
   });
 
   it('is live while it runs', async () => {

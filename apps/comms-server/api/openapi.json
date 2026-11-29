@@ -3348,12 +3348,11 @@
               {
                 "anyOf": [
                   {
-                    "description": "A moment in epoch milliseconds.",
-                    "examples": [1793391381245],
-                    "type": "integer"
+                    "type": "number"
                   },
                   {
-                    "type": "null"
+                    "enum": ["Infinity", "-Infinity", "NaN"],
+                    "type": "string"
                   }
                 ]
               },
@@ -3361,7 +3360,7 @@
                 "type": "null"
               }
             ],
-            "description": "When the push service ends the subscription, if it says so. The server ignores it.",
+            "description": "When the push service ends the subscription, in milliseconds since the epoch, if it says so. The server ignores it.",
             "examples": [null]
           },
           "keys": {
@@ -3394,6 +3393,35 @@
           }
         },
         "required": ["endpoint", "keys"],
+        "type": "object"
+      },
+      "PushUnavailableProblemEncoded": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "description": "An explanation of this occurrence of the problem.",
+            "examples": ["The push devices cannot be read."],
+            "type": "string"
+          },
+          "status": {
+            "description": "The HTTP status code of this response.",
+            "enum": [503],
+            "examples": [503],
+            "type": "number"
+          },
+          "title": {
+            "description": "A short summary of the problem type. It is the same for every occurrence.",
+            "examples": ["Notifications unavailable"],
+            "type": "string"
+          },
+          "type": {
+            "description": "A URN that identifies the problem type. Clients branch on this value.",
+            "enum": ["urn:pocket-push:problem:unavailable"],
+            "examples": ["urn:pocket-push:problem:unavailable"],
+            "type": "string"
+          }
+        },
+        "required": ["type", "title", "status"],
         "type": "object"
       },
       "PushUnsubscribeRequest": {
@@ -8315,11 +8343,11 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                  "$ref": "#/components/schemas/PushUnavailableProblemEncoded"
                 }
               }
             },
-            "description": "A system the service depends on cannot be reached; try again later."
+            "description": "The server cannot keep or read its push devices or keys."
           }
         },
         "security": [],
@@ -8329,7 +8357,7 @@
     },
     "/api/v1/push/subscriptions": {
       "post": {
-        "description": "Notifies this device when an agent needs the owner. Subscribing the same endpoint again replaces its keys.",
+        "description": "Notifies this device from now on. Subscribing the same endpoint again replaces its keys.",
         "operationId": "push.subscribe",
         "parameters": [],
         "requestBody": {
@@ -8370,11 +8398,11 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                  "$ref": "#/components/schemas/PushUnavailableProblemEncoded"
                 }
               }
             },
-            "description": "A system the service depends on cannot be reached; try again later."
+            "description": "The server cannot keep or read its push devices or keys."
           }
         },
         "security": [],
@@ -8425,11 +8453,11 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                  "$ref": "#/components/schemas/PushUnavailableProblemEncoded"
                 }
               }
             },
-            "description": "A system the service depends on cannot be reached; try again later."
+            "description": "The server cannot keep or read its push devices or keys."
           }
         },
         "security": [],

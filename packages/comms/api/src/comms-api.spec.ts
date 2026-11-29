@@ -27,7 +27,6 @@ import {
   ProposalDecidedError,
   ProposalNotFoundError,
   PushInbound,
-  PushStoreError,
   PlanetExistsError,
   PlanetsInbound,
   MissionsInbound,
@@ -60,6 +59,7 @@ import {
 } from '@pocket-comms/comms-application';
 import { InvalidInputError } from '@pocket-comms/comms-domain';
 import { TranscriberNotSetUp, TranscriberUnavailable } from '@smotastic/pocket-agent';
+import { PushKeys, PushStoreError, PushSubscriptions } from '@smotastic/pocket-push';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Stream from 'effect/Stream';
@@ -119,7 +119,11 @@ const serve = (
   brainstorm: Partial<BrainstormInbound['Service']> = {},
   images: Partial<ImagesInbound['Service']> = {},
   activity: Partial<ActivityInbound['Service']> = {},
-  push: Partial<PushInbound['Service']> = {},
+  push: {
+    readonly watch?: PushInbound['Service']['watch'];
+    readonly keys?: Partial<PushKeys['Service']>;
+    readonly subscriptions?: Partial<PushSubscriptions['Service']>;
+  } = {},
   quickReplies: Partial<QuickRepliesInbound['Service']> = {},
   speech: Partial<SpeechInbound['Service']> = {},
   pullRequests: Partial<PullRequestsInbound['Service']> = {},
@@ -140,7 +144,9 @@ const serve = (
       Layer.provide(Layer.mock(BrainstormInbound, brainstorm)),
       Layer.provide(Layer.mock(ImagesInbound, { sweep: Effect.void, ...images })),
       Layer.provide(Layer.mock(ActivityInbound, activity)),
-      Layer.provide(Layer.mock(PushInbound, { watch: Effect.never, ...push })),
+      Layer.provide(Layer.mock(PushInbound, { watch: push.watch ?? Effect.never })),
+      Layer.provide(Layer.mock(PushKeys, push.keys ?? {})),
+      Layer.provide(Layer.mock(PushSubscriptions, push.subscriptions ?? {})),
       Layer.provide(Layer.mock(QuickRepliesInbound, quickReplies)),
       Layer.provide(Layer.mock(SpeechInbound, speech)),
       Layer.provide(Layer.mock(PullRequestsInbound, pullRequests)),
@@ -1549,11 +1555,12 @@ describe('the push routes', () => {
     expirationTime: null,
     keys: { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA', auth: 'tBHItJI5svbpez7KI4CCXg' },
   };
-  const pushOnly = (push: Partial<PushInbound['Service']>) =>
+  // The routes are `@smotastic/pocket-push`'s endpoints over the push ports.
+  const pushOnly = (push: Parameters<typeof serve>[7]) =>
     serve({}, undefined, {}, {}, {}, {}, {}, push);
 
   it("answers the server's public key", async () => {
-    const call = pushOnly({ key: Effect.succeed({ publicKey: 'BKey' }) });
+    const call = pushOnly({ keys: { publicKey: Effect.succeed('BKey') } });
 
     const response = await call('/api/v1/push/key');
 
@@ -1565,8 +1572,10 @@ describe('the push routes', () => {
     const subscribed: Array<unknown> = [];
     const unsubscribed: Array<string> = [];
     const call = pushOnly({
-      subscribe: (device) => Effect.sync(() => void subscribed.push(device)),
-      unsubscribe: (endpoint) => Effect.sync(() => void unsubscribed.push(endpoint)),
+      subscriptions: {
+        save: (device) => Effect.sync(() => void subscribed.push(device)),
+        remove: (endpoint) => Effect.sync(() => void unsubscribed.push(endpoint)),
+      },
     });
 
     const created = await call('/api/v1/push/subscriptions', json(subscription));
@@ -1576,13 +1585,13 @@ describe('the push routes', () => {
     );
 
     expect([created.status, removed.status]).toEqual([204, 204]);
-    // The handler passes on what the server keeps; the browser's expiry is not part of it.
+    // The server keeps what a push needs; the browser's expiry is not part of it.
     expect(subscribed).toEqual([{ endpoint: subscription.endpoint, keys: subscription.keys }]);
     expect(unsubscribed).toEqual([subscription.endpoint]);
   });
 
   it('answers 422 for an endpoint that is not https', async () => {
-    const call = pushOnly({ subscribe: () => Effect.void });
+    const call = pushOnly({ subscriptions: { save: () => Effect.void } });
 
     const response = await call(
       '/api/v1/push/subscriptions',
@@ -1594,8 +1603,8 @@ describe('the push routes', () => {
 
   it('answers 503 when the devices cannot be kept', async () => {
     const call = pushOnly({
-      key: Effect.fail(new PushStoreError({ reason: 'EACCES' })),
-      subscribe: () => Effect.fail(new PushStoreError({ reason: 'EACCES' })),
+      keys: { publicKey: Effect.fail(new PushStoreError({ reason: 'EACCES' })) },
+      subscriptions: { save: () => Effect.fail(new PushStoreError({ reason: 'EACCES' })) },
     });
 
     const key = await call('/api/v1/push/key');
@@ -1603,12 +1612,12 @@ describe('the push routes', () => {
 
     expect([key.status, subscribed.status]).toEqual([503, 503]);
     expect(await key.json()).toMatchObject({
-      type: 'urn:pocket-comms:problem:push-store-unavailable',
+      type: 'urn:pocket-push:problem:unavailable',
     });
   });
 
   it('rejects a request without the allowed login', async () => {
-    const call = pushOnly({ key: Effect.succeed({ publicKey: 'BKey' }) });
+    const call = pushOnly({ keys: { publicKey: Effect.succeed('BKey') } });
 
     const response = await call('/api/v1/push/key', { login: null });
 

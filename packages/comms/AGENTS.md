@@ -79,8 +79,8 @@ The older files still name a planet `project`, the word from before spec 034.
 | The activity recorder and timeline                                             | `application` (`src/use-cases/activity*`)                   |
 | The activity file                                                              | `infrastructure` (`src/activity`)                           |
 | When an agent notifies, the notification's text                                | `domain` (`src/notification.ts`)                            |
-| The push watcher, subscribe and unsubscribe                                    | `application` (`src/use-cases/notify*`, `push*`)            |
-| The push devices and keys, the Web Push sender                                 | `infrastructure` (`src/push`)                               |
+| The push watcher: when an agent notifies                                       | `application` (`src/use-cases/notify*`)                     |
+| The push devices and keys, the sender, the push endpoints, the service worker  | `@smotastic/pocket-push`, wired by the server and web app   |
 | Pi's tools and instructions, the brainstorm turns                              | `application` (`src/tools`, `src/use-cases/brainstorm*`)    |
 | Pi's runtime and login                                                         | `@smotastic/pocket-agent` (ADR 0014), wired by the server   |
 | The brainstorm file                                                            | `infrastructure` (`src/brainstorm`)                         |
@@ -230,13 +230,14 @@ The older files still name a planet `project`, the word from before spec 034.
   what the server observes: Herdr snapshots and the prompts, keys and typed text Herdr took from
   the app. The
   timeline keeps a prompt's first line, at most 80 characters, never the whole prompt.
-- Only `infrastructure/src/push` imports `web-push`. The VAPID private key stays between the push
-  store and the sender (`Push.layer` puts out the three ports only); never log it, put it in an
-  error or send it to the browser. A device's endpoint is its address: keep it out of logs too.
-  A broken `push/` file is reported, never replaced, because new keys end every subscription.
+- Web Push is `@smotastic/pocket-push` (pocket-factory ADR 0019): its ports, `notifyAll`, its
+  `push` group and endpoints, its file store and sender, and the browser's and service worker's
+  side. Comms decides only when and what to notify; a push change is a catalog bump, never a copy
+  here. The server passes `folder: <stateDir>/push`, where comms kept its keys and devices
+  before the package: another folder means new keys, and new keys end every subscription.
 - A notification carries only the agent's name, its planet and at most 120 characters of its question
-  or last message. Every Web Push message must show a notification on the device (the service worker in
-  `apps/comms-web/public/sw.js` never skips one), or the browser drops the subscription.
+  or last message. Every Web Push message must show a notification on the device (the service worker
+  `apps/comms-web/src/sw.ts`, which the build bundles on its own into `/sw.js`, never skips one), or the browser drops the subscription.
 - After a contract change run `pnpm nx run comms-server:openapi` and commit the document.
 
 ## Run and test

@@ -10,13 +10,14 @@ import {
   type Change,
   type Reading,
 } from '@pocket-comms/comms-domain';
+import { notifyAll, PushSender, PushSubscriptions } from '@smotastic/pocket-push';
+import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as FiberMap from 'effect/FiberMap';
 import * as Option from 'effect/Option';
 import * as Stream from 'effect/Stream';
 import { MultiplexerOutbound } from '../ports/multiplexer.outbound.port.js';
 import { SeenOutbound } from '../ports/memory.outbound.port.js';
-import { PushSenderOutbound, PushSubscriptionsOutbound } from '../ports/push.outbound.port.js';
 import { ConversationOutbound } from '../ports/conversation.outbound.port.js';
 import { makeBackgroundOf } from './agents.js';
 
@@ -30,8 +31,10 @@ export const makeNotify = Effect.gen(function* () {
   const herdrOutbound = yield* MultiplexerOutbound;
   const seenOutbound = yield* SeenOutbound;
   const conversationOutbound = yield* ConversationOutbound;
-  const pushSubscriptionsOutbound = yield* PushSubscriptionsOutbound;
-  const pushSenderOutbound = yield* PushSenderOutbound;
+  // The devices and the sender, for `notifyAll`, which sends to every device at once.
+  const push = Context.make(PushSubscriptions, yield* PushSubscriptions).pipe(
+    Context.add(PushSender, yield* PushSender),
+  );
   const backgroundOf = yield* makeBackgroundOf;
 
   const excerpt = (agent: Agent, reason: NeedsYouReason) => {
@@ -52,25 +55,7 @@ export const makeNotify = Effect.gen(function* () {
       planet,
       excerpt: yield* excerpt(agent, change.reason),
     });
-    const subscriptions = yield* pushSubscriptionsOutbound.list;
-    yield* Effect.forEach(
-      subscriptions,
-      (subscription) =>
-        pushSenderOutbound.send(subscription, notification).pipe(
-          Effect.flatMap((outcome) =>
-            outcome === 'gone'
-              ? pushSubscriptionsOutbound.remove(subscription.endpoint)
-              : Effect.void,
-          ),
-          // One device that cannot be forgotten must not stop the push to the others.
-          Effect.catchTag('PushStoreError', (error) =>
-            Effect.logWarning('A gone push device could not be forgotten').pipe(
-              Effect.annotateLogs({ reason: error.reason }),
-            ),
-          ),
-        ),
-      { concurrency: 'unbounded', discard: true },
-    );
+    yield* notifyAll(notification).pipe(Effect.provideContext(push));
   });
 
   // Waits, then reads Herdr again: the agent and its planet while the change still holds.

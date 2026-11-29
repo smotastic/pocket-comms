@@ -33,13 +33,13 @@ import {
   Repositories,
   PullRequests,
   TaskStarts,
-  Push,
   QuickReplies,
   Seen,
   StatusHistory,
   Conversation,
 } from '@pocket-comms/comms-infrastructure';
 import { layerPiRuntime } from '@smotastic/pocket-agent/pi';
+import * as Push from '@smotastic/pocket-push/web-push';
 import {
   layerOpenAiTranscriber,
   layerTranscriberNotSetUp,
@@ -135,7 +135,9 @@ export const services = ({
     layerPiRuntime({ prefix: 'COMMS_BRAINSTORM', required: false, attribution: ATTRIBUTION }),
     Brainstorm.layerFile({ folder: stateDir }),
     Images.layerFolder({ stateDir }),
-    Push.layer({ stateDir, subject: PUSH_SUBJECT }),
+    // Comms kept its push files in `push/` before pocket-push; the same folder keeps the keys and
+    // with them every device's subscription.
+    Push.layer({ folder: join(stateDir, 'push'), subject: PUSH_SUBJECT }),
     Activity.layerFile({ folder: stateDir }),
     QuickReplies.layerFile({ folder: stateDir }),
     PullRequests.layerFile({ folder: stateDir }),

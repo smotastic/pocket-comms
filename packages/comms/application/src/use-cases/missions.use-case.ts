@@ -39,7 +39,9 @@ import {
   type MissionWorktree,
   type Repository,
 } from '@pocket-comms/comms-domain';
+import { notifyAll, PushSender, PushSubscriptions } from '@smotastic/pocket-push';
 import * as Clock from 'effect/Clock';
+import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as PubSub from 'effect/PubSub';
@@ -50,7 +52,6 @@ import type { MissionDto, MissionOutcomeInput, MissionsDto } from '../dto/missio
 import { MissionNotFoundError, MissionRefusedError, NoGiteaRemoteError } from '../errors.js';
 import { DeployOutbound } from '../ports/deploy.outbound.port.js';
 import { GiteaOutbound } from '../ports/gitea.outbound.port.js';
-import { PushSenderOutbound, PushSubscriptionsOutbound } from '../ports/push.outbound.port.js';
 import { MissionBotOutbound } from '../ports/mission-bot.outbound.port.js';
 import { MissionsOutbound } from '../ports/missions.outbound.port.js';
 import { PlanetsOutbound } from '../ports/planets.outbound.port.js';
@@ -145,8 +146,10 @@ export const makeMissions = Effect.gen(function* () {
   const attached = yield* PullRequestsOutbound;
   const deployer = yield* DeployOutbound;
   const planetsStore = yield* PlanetsOutbound;
-  const subscriptions = yield* PushSubscriptionsOutbound;
-  const pushSender = yield* PushSenderOutbound;
+  // The devices and the sender, for `notifyAll`.
+  const push = Context.make(PushSubscriptions, yield* PushSubscriptions).pipe(
+    Context.add(PushSender, yield* PushSender),
+  );
   const usageLimits = yield* UsageLimitsOutbound;
   const issuePlanet = yield* makeIssuePlanet;
   const planets = yield* makePlanets;
@@ -254,15 +257,10 @@ export const makeMissions = Effect.gen(function* () {
 
   /** Tells every device of the owner; a device that cannot be reached is skipped. */
   const notify = (mission: Mission, title: string, body: string) =>
-    Effect.gen(function* () {
-      const devices = yield* subscriptions.list;
-      yield* Effect.forEach(
-        devices,
-        (device) =>
-          pushSender.send(device, { title, body, tag: `mission-${mission.id}`, url: '/missions' }),
-        { concurrency: 'unbounded', discard: true },
-      );
-    }).pipe(Effect.catch(() => Effect.logWarning('The owner could not be told about a mission')));
+    notifyAll({ title, body, tag: `mission-${mission.id}`, url: '/missions' }).pipe(
+      Effect.provideContext(push),
+      Effect.catch(() => Effect.logWarning('The owner could not be told about a mission')),
+    );
 
   /**
    * The planet's release plan at the default branch's head, from its AGENTS.md and git. It starts

@@ -1,4 +1,11 @@
 import {
+  PushKeys,
+  PushSender,
+  PushStoreError,
+  PushSubscriptions,
+  type PushSubscription,
+} from '@smotastic/pocket-push';
+import {
   type ActivityEvent,
   IN_PROGRESS_LABEL,
   OTHER_GROUP,
@@ -12,7 +19,6 @@ import {
   type Issue,
   type Notification,
   type Repository,
-  type PushSubscription,
   type ConversationEntry,
   type Workspace,
   type Multiplexer,
@@ -47,7 +53,6 @@ import {
   PullRequestNotFoundError,
   MultiplexerUnavailableError,
   RepositoryGitError,
-  PushStoreError,
   QuickRepliesStoreError,
   PullRequestsStoreError,
   TaskStartsStoreError,
@@ -84,11 +89,6 @@ import { RepositoriesOutbound } from '../ports/repositories.outbound.port.js';
 import { QuickRepliesOutbound } from '../ports/quick-replies.outbound.port.js';
 import { PullRequestsOutbound, type AttachedLists } from '../ports/pull-requests.outbound.port.js';
 import { TaskStartsOutbound } from '../ports/task-starts.outbound.port.js';
-import {
-  PushKeysOutbound,
-  PushSenderOutbound,
-  PushSubscriptionsOutbound,
-} from '../ports/push.outbound.port.js';
 import {
   ConversationOutbound,
   type SubagentMeta,
@@ -601,7 +601,7 @@ const taskStartsStore = <A>(state: FakeState['Service'], result: () => A) =>
     ? Effect.sync(result)
     : Effect.fail(new TaskStartsStoreError({ reason: state.taskStartsFailure }));
 
-const pushSubscriptions = (state: FakeState['Service']): PushSubscriptionsOutbound['Service'] => ({
+const pushSubscriptions = (state: FakeState['Service']): PushSubscriptions['Service'] => ({
   list: Effect.suspend(() => pushStore(state, () => [...state.pushSubscriptions])),
   save: (subscription) =>
     Effect.suspend(() =>
@@ -1083,11 +1083,11 @@ export const fakeLayer = () => {
               }).pipe(Effect.asVoid),
             changes: Stream.fromPubSub(fake.activityChanges),
           }),
-          Context.add(PushSubscriptionsOutbound, pushSubscriptions(fake)),
-          Context.add(PushKeysOutbound, {
+          Context.add(PushSubscriptions, pushSubscriptions(fake)),
+          Context.add(PushKeys, {
             publicKey: Effect.suspend(() => pushStore(fake, () => fake.pushPublicKey)),
           }),
-          Context.add(PushSenderOutbound, {
+          Context.add(PushSender, {
             send: (subscription, notification) =>
               Effect.gen(function* () {
                 if (fake.goneEndpoints.has(subscription.endpoint)) return 'gone' as const;

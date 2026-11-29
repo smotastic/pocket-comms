@@ -37,7 +37,7 @@ import * as Exit from 'effect/Exit';
 import * as Schema from 'effect/Schema';
 import { FetchHttpClient } from 'effect/http';
 import { HttpApiClient } from 'effect/http-api';
-import type { PushSubscriptionView } from './notifications.js';
+import type { PushSubscriptionView } from '@smotastic/pocket-push/browser';
 
 export type AgentView = typeof Agent.Type;
 export type ActivityView = typeof Activity.Type;
