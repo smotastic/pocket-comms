@@ -4,7 +4,6 @@ import {
   IconButton,
   Inline,
   Input,
-  ItemRow,
   Link,
   List,
   ListItem,
@@ -189,8 +188,8 @@ const WindowFacts = ({ night, open }: { readonly night: Night; readonly open: bo
 };
 
 /**
- * Autopilot in one line: on or off, the window, and what it sent of the budget, in the window
- * while it is open, else in the last one (issue 156).
+ * Autopilot in one line, under the title of its sheet: on or off, the window, and what it sent of
+ * the budget, in the window while it is open, else in the last one.
  */
 export const autopilotLine = (view: AutopilotView): string =>
   [
@@ -204,32 +203,21 @@ export const autopilotLine = (view: AutopilotView): string =>
   ].join(' · ');
 
 /**
- * Autopilot in Mission Control (spec 038): one line, and a tap opens a sheet with the switch, the
- * window, the budget and the window's triage (issue 156).
+ * Autopilot in Mission Control's header: a chip that says whether it is on; a tap opens a sheet
+ * with the switch, the window, the budget and the window's triage.
  */
-export const AutopilotSection = ({ client }: { readonly client: CommsClient }) => {
+export const AutopilotChip = ({ client }: { readonly client: CommsClient }) => {
   const autopilot = useQuery(autopilotQuery(client));
   const [open, setOpen] = useState(false);
   const data = autopilot.data;
   const close = () => setOpen(false);
+  if (data === undefined) return null;
   return (
-    <section aria-label="Autopilot">
-      <Stack gap="xs">
-        {autopilot.error === null ? null : <Alert>{autopilot.error.message}</Alert>}
-        {data === undefined ? null : (
-          <List aria-label="Autopilot">
-            <ItemRow onClick={() => setOpen(true)}>
-              <Inline gap="xs" wrap={false}>
-                <Text as="span">Autopilot</Text>
-                <Text as="span" size="sm" truncate>
-                  {autopilotLine(data)}
-                </Text>
-              </Inline>
-            </ItemRow>
-          </List>
-        )}
-      </Stack>
-      {data === undefined || !open ? null : (
+    <>
+      <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+        {data.settings.enabled ? 'Autopilot on' : 'Autopilot off'}
+      </Button>
+      {open ? (
         <Sheet
           open
           label="Autopilot"
@@ -254,7 +242,7 @@ export const AutopilotSection = ({ client }: { readonly client: CommsClient }) =
             {data.night === undefined ? null : <WindowFacts night={data.night} open={data.open} />}
           </Stack>
         </Sheet>
-      )}
-    </section>
+      ) : null}
+    </>
   );
 };

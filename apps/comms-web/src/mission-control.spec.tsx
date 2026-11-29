@@ -6,6 +6,8 @@ import { fakeClient, renderApp } from './testing.js';
 
 afterEach(cleanup);
 
+const DAY = 24 * 3_600_000;
+
 const mission = (overrides: Partial<MissionView> & Pick<MissionView, 'id'>): MissionView => ({
   planet: 'pocket-home',
   issue: { number: 7, title: 'Fix the header', url: 'http://gitea.test/7' },
@@ -14,6 +16,12 @@ const mission = (overrides: Partial<MissionView> & Pick<MissionView, 'id'>): Mis
   sentAt: Date.now() - 3_600_000,
   ...overrides,
 });
+
+const issue = (number: number, title: string) => ({ number, title, url: `http://g/${number}` });
+
+/** The names of the page's sections, in their order. */
+const sectionOrder = () =>
+  screen.getAllByRole('region').map((region) => region.getAttribute('aria-label'));
 
 describe('Mission Control (spec 035)', () => {
   it('counts the new missions on the start screen and opens Mission Control', async () => {
@@ -28,21 +36,36 @@ describe('Mission Control (spec 035)', () => {
     expect(router.state.location.pathname).toBe('/missions');
   });
 
-  it('shows one row per mission and marks the log seen', async () => {
+  it('orders the page by what needs the owner: Needs you, Now, Today (issue 160)', async () => {
     const now = Date.now();
     const fake = fakeClient({
       missions: {
-        running: mission({ id: 'r', state: 'deploying', startedAt: now - 12 * 60_000 }),
-        queue: [mission({ id: 'q', issue: { number: 8, title: 'Albums', url: 'http://g/8' } })],
+        running: mission({
+          id: 'r',
+          state: 'working',
+          autopilot: true,
+          startedAt: now - 34 * 60_000,
+          issue: issue(46, 'Show ingest errors'),
+          planet: 'pocket-lens',
+        }),
+        queue: [mission({ id: 'q', issue: issue(8, 'Albums') })],
         log: [
           mission({
             id: 'm',
             state: 'deployed',
             isNew: true,
-            issue: { number: 5, title: 'Search', url: 'http://g/5' },
-            finishedAt: now - 2 * 3_600_000,
+            autopilot: true,
+            issue: issue(5, 'Search'),
+            finishedAt: now - 60_000,
             versions: ['home-v0.7.0'],
             outcome: 'Added search and merged #12.',
+          }),
+          mission({
+            id: 'w',
+            state: 'awaiting-deploy',
+            finishedAt: now - 2 * DAY,
+            issue: issue(1, 'Back up only for a migration'),
+            reason: 'home-v0.5.0 holds a database migration.',
           }),
         ],
         newCount: 1,
@@ -50,99 +73,164 @@ describe('Mission Control (spec 035)', () => {
     });
     renderApp({ client: fake.client, path: '/missions' });
 
-    const running = await screen.findByRole('region', { name: 'Running mission' });
+    await screen.findByRole('region', { name: 'Needs you' });
+    expect(sectionOrder()).toEqual(['Needs you', 'Now', 'Today']);
+
+    // A mission that waits for the owner, however old, is a card with its reason and action.
+    const needs = screen.getByRole('region', { name: 'Needs you' });
+    expect(within(needs).getByText('Back up only for a migration')).toBeDefined();
     expect(
-      within(running).getByRole('button', { name: /pocket-home #7 Fix the header/u }),
+      within(needs).getByText('home-v0.5.0 holds a database migration. It waits for your Deploy.'),
     ).toBeDefined();
-    expect(within(running).getByText('Deploying')).toBeDefined();
-    expect(within(running).getByText('12m')).toBeDefined();
-    const queue = screen.getByRole('list', { name: 'Mission queue' });
-    expect(within(queue).getByText('pocket-home #8 Albums')).toBeDefined();
+    expect(within(needs).getByRole('button', { name: 'Deploy' })).toBeDefined();
+
+    // The running mission is a card; the queue are rows.
+    const running = screen.getByRole('region', { name: 'Now' });
+    expect(within(running).getByText('lens #46')).toBeDefined();
+    expect(within(running).getByText('Show ingest errors')).toBeDefined();
+    expect(within(running).getByText('Working')).toBeDefined();
+    expect(within(running).getByText('34m')).toBeDefined();
+    const queue = within(running).getByRole('list', { name: 'Mission queue' });
+    expect(within(queue).getByRole('button', { name: 'Albums' })).toBeDefined();
+
+    // Today's log as two-line rows: the planet without "pocket-", the state, new and Autopilot.
     const log = screen.getByRole('list', { name: 'Mission log' });
-    expect(within(log).getByText('New')).toBeDefined();
-    expect(within(log).getByText('Deployed home-v0.7.0')).toBeDefined();
-    expect(within(log).getByText('2h')).toBeDefined();
+    const row = within(log).getByRole('button', { name: 'Search' });
+    expect(within(row).getByText('home #5')).toBeDefined();
+    expect(within(row).getByText('deployed home-v0.7.0')).toBeDefined();
+    expect(within(row).getByText('new')).toBeDefined();
+    expect(within(row).getByText('autopilot')).toBeDefined();
+    expect(within(row).getByText('1m')).toBeDefined();
+    // The mission that needs the owner is not repeated in the log.
+    expect(within(log).queryByRole('button', { name: 'Back up only for a migration' })).toBeNull();
     // The details wait in the sheet.
     expect(within(log).queryByText('Added search and merged #12.')).toBeNull();
     await waitFor(() => expect(fake.calls.missionsSeen).toBe(1));
   });
 
-  it('marks the rows that need the owner', async () => {
+  it('says so in one line when nothing waits, nothing runs and nothing finished today', async () => {
     const fake = fakeClient({
       missions: {
-        running: mission({ id: 'r', state: 'waiting' }),
+        queue: [],
+        log: [mission({ id: 'o', state: 'deployed', finishedAt: Date.now() - 3 * DAY })],
+        newCount: 0,
+      },
+      autopilot: {
+        settings: { enabled: true, start: '21:00', end: '05:00', budget: 2 },
+        open: false,
+        planets: [],
+      },
+    });
+    renderApp({ client: fake.client, path: '/missions' });
+
+    expect(await screen.findByText('Nothing waits for you.')).toBeDefined();
+    expect(await screen.findByText('No mission runs. Autopilot starts at 21:00.')).toBeDefined();
+    expect(screen.getByText('Nothing finished today.')).toBeDefined();
+  });
+
+  it('names no Autopilot start in the empty Now while Autopilot is off', async () => {
+    const fake = fakeClient({
+      autopilot: {
+        settings: { enabled: false, start: '21:00', end: '05:00', budget: 2 },
+        open: false,
+        planets: [],
+      },
+    });
+    renderApp({ client: fake.client, path: '/missions' });
+
+    await screen.findByRole('button', { name: 'Autopilot off' });
+    expect(screen.getByText('No mission runs.')).toBeDefined();
+  });
+
+  it('puts every mission that needs the owner in Needs you, with why it waits', async () => {
+    const fake = fakeClient({
+      missions: {
+        running: mission({ id: 'r', state: 'waiting', agent: 'fix-7', issue: issue(7, 'G') }),
         queue: [],
         log: [
-          mission({
-            id: 'w',
-            state: 'awaiting-deploy',
-            issue: { number: 1, title: 'A', url: 'http://g/1' },
-          }),
-          mission({ id: 'd', state: 'down', issue: { number: 2, title: 'B', url: 'http://g/2' } }),
+          mission({ id: 'd', state: 'down', issue: issue(2, 'B'), versions: ['home-v0.2.0'] }),
           mission({
             id: 'l',
             state: 'deploy-lost',
-            issue: { number: 3, title: 'C', url: 'http://g/3' },
+            issue: issue(3, 'C'),
+            releases: [{ tag: 'home-v0.3.0', outcome: 'deploy-lost' }],
           }),
-          mission({
-            id: 'p',
-            state: 'rolled-back',
-            fixIssue: 9,
-            issue: { number: 4, title: 'D', url: 'http://g/4' },
-          }),
-          mission({
-            id: 'b',
-            state: 'rolled-back',
-            issue: { number: 5, title: 'E', url: 'http://g/5' },
-          }),
-          mission({
-            id: 'f',
-            state: 'deployed',
-            issue: { number: 6, title: 'F', url: 'http://g/6' },
-          }),
+          mission({ id: 'p', state: 'rolled-back', fixIssue: 9, issue: issue(4, 'D') }),
+          mission({ id: 'b', state: 'rolled-back', issue: issue(5, 'E') }),
+          mission({ id: 'f', state: 'deployed', issue: issue(6, 'F') }),
         ],
         newCount: 0,
       },
     });
     renderApp({ client: fake.client, path: '/missions' });
 
-    const running = await screen.findByRole('region', { name: 'Running mission' });
-    expect(within(running).getByRole('button', { name: /^Needs you/u })).toBeDefined();
-    const log = screen.getByRole('list', { name: 'Mission log' });
-    const marked = within(log)
-      .getAllByRole('button')
-      .filter((row) => row.textContent?.startsWith('Needs you'))
-      .map((row) => within(row).getByText(/^pocket-home #/u).textContent);
-    expect(marked).toEqual([
-      'pocket-home #1 A',
-      'pocket-home #2 B',
-      'pocket-home #3 C',
-      'pocket-home #4 D',
-    ]);
+    const needs = await screen.findByRole('region', { name: 'Needs you' });
+    expect(within(needs).getAllByRole('button', { name: 'Details' })).toHaveLength(4);
+    // A waiting mission still runs, so Now shows it too.
+    expect(
+      within(screen.getByRole('region', { name: 'Now' })).getByText('Waiting on you'),
+    ).toBeDefined();
+    expect(within(needs).getByText('Its agent asks you questions; the queue waits.')).toBeDefined();
+    expect(within(needs).getByRole('link', { name: 'Answer' }).getAttribute('href')).toBe(
+      '/agents/fix-7',
+    );
+    expect(within(needs).getByText('The deploy of home-v0.2.0 is down.')).toBeDefined();
+    expect(within(needs).getByText('The deploy of home-v0.3.0 was lost.')).toBeDefined();
+    expect(
+      within(needs).getByText('Rolled back; the planet is paused until fix issue #9 is closed.'),
+    ).toBeDefined();
+    expect(within(needs).queryByText('E')).toBeNull();
+
+    await userEvent.click(within(needs).getAllByRole('button', { name: 'Details' })[1] as Element);
+    expect(screen.getByRole('dialog', { name: 'pocket-home #2' })).toBeDefined();
   });
 
-  it('shows the last 10 of the log, and all on Show all', async () => {
+  it("shows only today's log, and the whole log on Show the whole log", async () => {
+    const now = Date.now();
     const fake = fakeClient({
       missions: {
         queue: [],
-        log: Array.from({ length: 12 }, (_, index) =>
-          mission({
-            id: `m${index}`,
-            state: 'deployed',
-            issue: { number: index + 1, title: `Mission ${index + 1}`, url: 'http://g' },
-          }),
-        ),
+        log: [
+          mission({ id: 't', state: 'deployed', finishedAt: now, issue: issue(1, 'Today') }),
+          ...Array.from({ length: 3 }, (_, index) =>
+            mission({
+              id: `o${index}`,
+              state: 'failed',
+              finishedAt: now - (index + 2) * DAY,
+              issue: issue(index + 2, `Older ${index + 2}`),
+            }),
+          ),
+        ],
         newCount: 0,
       },
     });
     renderApp({ client: fake.client, path: '/missions' });
 
     const log = await screen.findByRole('list', { name: 'Mission log' });
-    expect(within(log).getAllByRole('button')).toHaveLength(10);
-    expect(within(log).queryByText('pocket-home #11 Mission 11')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Show all' }));
-    expect(within(log).getAllByRole('button')).toHaveLength(12);
-    expect(screen.queryByRole('button', { name: 'Show all' })).toBeNull();
+    expect(
+      within(log)
+        .getAllByRole('button')
+        .map((row) => row.textContent),
+    ).toHaveLength(1);
+    expect(within(log).getByRole('button', { name: 'Today' })).toBeDefined();
+    await userEvent.click(screen.getByRole('button', { name: 'Show the whole log' }));
+    expect(within(log).getAllByRole('button')).toHaveLength(4);
+    expect(within(log).getAllByText('failed')).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: 'Show the whole log' })).toBeNull();
+  });
+
+  it('offers no Show the whole log when the log holds only today', async () => {
+    const fake = fakeClient({
+      missions: {
+        queue: [],
+        log: [mission({ id: 't', state: 'deployed', finishedAt: Date.now() })],
+        newCount: 0,
+      },
+    });
+    renderApp({ client: fake.client, path: '/missions' });
+
+    await screen.findByRole('list', { name: 'Mission log' });
+    expect(screen.queryByRole('button', { name: 'Show the whole log' })).toBeNull();
   });
 
   it('opens a running mission in a sheet with its details, Abort and Resume', async () => {
@@ -155,15 +243,15 @@ describe('Mission Control (spec 035)', () => {
           pullRequest: { number: 12, url: 'http://g/pulls/12' },
           reason: 'Its agent is gone.',
         }),
-        queue: [mission({ id: 'q', issue: { number: 8, title: 'Albums', url: 'http://g/8' } })],
+        queue: [mission({ id: 'q', issue: issue(8, 'Albums') })],
         log: [],
         newCount: 0,
       },
     });
     renderApp({ client: fake.client, path: '/missions' });
 
-    const running = await screen.findByRole('region', { name: 'Running mission' });
-    await userEvent.click(within(running).getByRole('button', { name: /#7 Fix the header/u }));
+    const running = await screen.findByRole('region', { name: 'Now' });
+    await userEvent.click(within(running).getByRole('button', { name: 'Details' }));
     const sheet = screen.getByRole('dialog', { name: 'pocket-home #7' });
     expect(
       within(sheet).getByRole('link', { name: 'pocket-home #7 Fix the header' }),
@@ -179,7 +267,7 @@ describe('Mission Control (spec 035)', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     const queue = screen.getByRole('list', { name: 'Mission queue' });
-    await userEvent.click(within(queue).getByRole('button', { name: /#8 Albums/u }));
+    await userEvent.click(within(queue).getByRole('button', { name: 'Albums' }));
     const queued = screen.getByRole('dialog', { name: 'pocket-home #8' });
     await userEvent.click(within(queued).getByRole('button', { name: 'Remove' }));
     await waitFor(() =>
@@ -198,8 +286,8 @@ describe('Mission Control (spec 035)', () => {
     });
     renderApp({ client: fake.client, path: '/missions' });
 
-    const running = await screen.findByRole('region', { name: 'Running mission' });
-    await userEvent.click(within(running).getByRole('button', { name: /#7 Fix the header/u }));
+    const running = await screen.findByRole('region', { name: 'Now' });
+    await userEvent.click(within(running).getByRole('button', { name: 'Details' }));
     const sheet = screen.getByRole('dialog', { name: 'pocket-home #7' });
     expect(within(sheet).getByText('Deploying')).toBeDefined();
     expect(within(sheet).queryByRole('button', { name: 'Abort' })).toBeNull();
@@ -215,7 +303,7 @@ describe('Mission Control (spec 035)', () => {
             id: 'w',
             state: 'awaiting-deploy',
             finishedAt: now,
-            issue: { number: 1, title: 'Waits', url: 'http://g/1' },
+            issue: issue(1, 'Waits'),
             outcome: 'Merged #12; waits for the deploy.',
             reason: 'home-server-v0.10.0 holds a database migration.',
             pullRequest: { number: 12, url: 'http://g/pulls/12' },
@@ -225,7 +313,7 @@ describe('Mission Control (spec 035)', () => {
             state: 'rolled-back',
             finishedAt: now,
             startedAt: now - 30 * 60_000,
-            issue: { number: 2, title: 'Rolled', url: 'http://g/2' },
+            issue: issue(2, 'Rolled'),
             versions: ['home-server-v0.9.1'],
             fixIssue: 42,
             output: 'health check failed: 503',
@@ -236,8 +324,9 @@ describe('Mission Control (spec 035)', () => {
     });
     renderApp({ client: fake.client, path: '/missions' });
 
-    const log = await screen.findByRole('list', { name: 'Mission log' });
-    await userEvent.click(within(log).getByRole('button', { name: /#2 Rolled/u }));
+    const needs = await screen.findByRole('region', { name: 'Needs you' });
+    const [waitsDetails, rolledDetails] = within(needs).getAllByRole('button', { name: 'Details' });
+    await userEvent.click(rolledDetails as Element);
     const rolled = screen.getByRole('dialog', { name: 'pocket-home #2' });
     expect(within(rolled).getByText('Rolled back')).toBeDefined();
     expect(within(rolled).getByText('home-server-v0.9.1')).toBeDefined();
@@ -249,7 +338,7 @@ describe('Mission Control (spec 035)', () => {
     expect(within(rolled).queryByRole('button', { name: 'Deploy' })).toBeNull();
     await userEvent.click(within(rolled).getByRole('button', { name: 'Close' }));
 
-    await userEvent.click(within(log).getByRole('button', { name: /#1 Waits/u }));
+    await userEvent.click(waitsDetails as Element);
     const waits = screen.getByRole('dialog', { name: 'pocket-home #1' });
     expect(within(waits).getByText('Merged, waiting for you to deploy')).toBeDefined();
     expect(within(waits).getByText('Merged #12; waits for the deploy.')).toBeDefined();
@@ -261,6 +350,29 @@ describe('Mission Control (spec 035)', () => {
     await waitFor(() => expect(fake.calls.missionRequests).toEqual(['deploy w']));
   });
 
+  it('deploys a waiting mission from its card, and names the Deploy another ships with', async () => {
+    const fake = fakeClient({
+      missions: {
+        queue: [],
+        log: [
+          mission({ id: 'w', state: 'awaiting-deploy', issue: issue(1, 'Waits') }),
+          mission({ id: 'x', state: 'awaiting-deploy', deployWith: 'w', issue: issue(2, 'With') }),
+        ],
+        newCount: 0,
+      },
+    });
+    renderApp({ client: fake.client, path: '/missions' });
+
+    const needs = await screen.findByRole('region', { name: 'Needs you' });
+    expect(
+      within(needs).getByText('A breaking change or migration waits for your Deploy.'),
+    ).toBeDefined();
+    expect(within(needs).getByText('It ships with the Deploy of home #1.')).toBeDefined();
+    expect(within(needs).getAllByRole('button', { name: 'Deploy' })).toHaveLength(1);
+    await userEvent.click(within(needs).getByRole('button', { name: 'Deploy' }));
+    await waitFor(() => expect(fake.calls.missionRequests).toEqual(['deploy w']));
+  });
+
   it('shows how each release of a mission with several releases ended (issue 144)', async () => {
     const fake = fakeClient({
       missions: {
@@ -268,20 +380,20 @@ describe('Mission Control (spec 035)', () => {
         log: [
           mission({
             id: 'r',
-            state: 'rolled-back',
+            state: 'failed',
             finishedAt: Date.now(),
-            issue: { number: 1, title: 'Two', url: 'http://g/1' },
+            issue: issue(1, 'Two'),
             versions: ['app-v0.3.1', 'web-v0.1.1'],
             releases: [
               { tag: 'app-v0.3.1', outcome: 'deployed' },
-              { tag: 'web-v0.1.1', outcome: 'rolled-back' },
+              { tag: 'web-v0.1.1', outcome: 'failed' },
             ],
           }),
           mission({
             id: 'd',
             state: 'deployed',
             finishedAt: Date.now(),
-            issue: { number: 2, title: 'Both', url: 'http://g/2' },
+            issue: issue(2, 'Both'),
             versions: ['app-v0.3.0', 'web-v0.1.0'],
             releases: [
               { tag: 'app-v0.3.0', outcome: 'deployed' },
@@ -295,10 +407,10 @@ describe('Mission Control (spec 035)', () => {
     renderApp({ client: fake.client, path: '/missions' });
 
     const log = await screen.findByRole('list', { name: 'Mission log' });
-    expect(within(log).getByText('Deployed app-v0.3.0, web-v0.1.0')).toBeDefined();
-    await userEvent.click(within(log).getByRole('button', { name: /#1 Two/u }));
+    expect(within(log).getByText('deployed app-v0.3.0, web-v0.1.0')).toBeDefined();
+    await userEvent.click(within(log).getByRole('button', { name: 'Two' }));
     const sheet = screen.getByRole('dialog', { name: 'pocket-home #1' });
-    expect(within(sheet).getByText('app-v0.3.1 deployed, web-v0.1.1 rolled back')).toBeDefined();
+    expect(within(sheet).getByText('app-v0.3.1 deployed, web-v0.1.1 failed')).toBeDefined();
   });
 });
 
@@ -339,13 +451,9 @@ describe('Autopilot in Mission Control (spec 038)', () => {
     stopped: 'two missions in a row failed.',
   };
 
-  it('shows the window, the planets, the triage and what it sent, and marks its missions', async () => {
+  it('opens the window, the planets, the triage and what it sent from the header chip', async () => {
     const fake = fakeClient({
-      missions: {
-        queue: [],
-        log: [mission({ id: 'a1', state: 'deployed', autopilot: true, finishedAt: Date.now() })],
-        newCount: 0,
-      },
+      missions: { queue: [], log: [], newCount: 0 },
       autopilot: {
         settings: { enabled: true, start: '23:00', end: '07:00', budget: 5 },
         open: false,
@@ -355,14 +463,13 @@ describe('Autopilot in Mission Control (spec 038)', () => {
     });
     renderApp({ client: fake.client, path: '/missions' });
 
-    const row = await screen.findByRole('button', { name: /^Autopilot/u });
-    expect(within(row).getByText('on · 23:00–07:00 · last window 1/5 sent')).toBeDefined();
-    const log = screen.getByRole('list', { name: 'Mission log' });
-    expect(within(log).getByText('Autopilot')).toBeDefined();
-    // The triage waits in the sheet.
+    const chip = await screen.findByRole('button', { name: 'Autopilot on' });
+    // No Autopilot line in the page body, and the triage waits in the sheet.
+    expect(screen.queryByRole('list', { name: 'Autopilot' })).toBeNull();
     expect(screen.queryByRole('list', { name: 'Ready for your grilling' })).toBeNull();
-    await userEvent.click(row);
+    await userEvent.click(chip);
     const section = screen.getByRole('dialog', { name: 'Autopilot' });
+    expect(within(section).getByText('on · 23:00–07:00 · last window 1/5 sent')).toBeDefined();
     expect(
       await within(section).findByText(
         'Window 23:00–07:00, closed now. At autopilot: pocket-lens.',
@@ -390,14 +497,15 @@ describe('Autopilot in Mission Control (spec 038)', () => {
     });
     renderApp({ client: fake.client, path: '/missions' });
 
-    const row = await screen.findByRole('button', { name: /^Autopilot/u });
-    expect(within(row).getByText('off · 23:00–07:00 · 1/5 sent')).toBeDefined();
+    await userEvent.click(await screen.findByRole('button', { name: 'Autopilot off' }));
+    const section = screen.getByRole('dialog', { name: 'Autopilot' });
+    expect(within(section).getByText('off · 23:00–07:00 · 1/5 sent')).toBeDefined();
   });
 
   it('switches Autopilot off at once, and saves the window and budget', async () => {
     const fake = fakeClient();
     renderApp({ client: fake.client, path: '/missions' });
-    await userEvent.click(await screen.findByRole('button', { name: /^Autopilot/u }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Autopilot on' }));
     const section = screen.getByRole('dialog', { name: 'Autopilot' });
 
     await userEvent.click(await within(section).findByRole('switch', { name: /Autopilot/u }));
