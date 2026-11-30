@@ -1,0 +1,11 @@
+<!-- The Comms mark for masking (spec 039): the drawing of icon.svg scaled into the safe zone of a full-bleed Dusk tile, as the phone rounds it itself. After an edit, run render-icons.sh. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#130b26" data-part="tile"/>
+  <g transform="translate(256 256) scale(0.8) translate(-256 -256)" data-part="mark">
+    <circle cx="256" cy="256" r="196" fill="#2a1350" data-part="disc"/>
+    <path d="M90.6 351.5A191 191 0 0 0 421.4 351.5" fill="none" stroke="#ff4f8b" stroke-opacity="0.5" stroke-width="10" stroke-linecap="round" data-part="rim"/>
+    <path d="M152 196h208M152 256h160M152 316h112" fill="none" stroke="#ffb36b" stroke-width="36" stroke-linecap="round" data-part="lines"/>
+    <circle cx="364" cy="316" r="54" fill="#ffc98a" fill-opacity="0.22" data-part="halo"/>
+    <circle cx="364" cy="316" r="26" fill="#ffc98a" data-part="star"/>
+  </g>
+</svg>
