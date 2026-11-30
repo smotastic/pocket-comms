@@ -1,11 +1,9 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { fitWithin, keepsAsIs } from './attachments.js';
 import type { ConversationView } from './comms-client.js';
 import { fakeAgent, fakeClient, renderApp } from './testing.js';
-
-afterEach(cleanup);
 
 // Images in the conversation and the New task form (spec 014).
 

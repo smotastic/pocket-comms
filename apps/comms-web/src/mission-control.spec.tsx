@@ -1,10 +1,8 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { MissionView } from './comms-client.js';
 import { fakeClient, renderApp } from './testing.js';
-
-afterEach(cleanup);
 
 const DAY = 24 * 3_600_000;
 

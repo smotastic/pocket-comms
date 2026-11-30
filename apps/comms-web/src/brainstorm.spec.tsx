@@ -1,14 +1,12 @@
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   RequestError,
   type BrainstormEventView,
   type BrainstormStateView,
 } from './comms-client.js';
 import { fakeAgent, fakeClient, renderApp } from './testing.js';
-
-afterEach(cleanup);
 
 type Entry = Extract<BrainstormEventView, { readonly kind: 'entry' }>['entry'];
 type Ready = Extract<BrainstormStateView, { _tag: 'Ready' }>;
