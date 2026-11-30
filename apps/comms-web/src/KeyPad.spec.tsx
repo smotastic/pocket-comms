@@ -1,11 +1,10 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { axeViolations } from '@smotastic/pocket-design/testing';
 import { HOLD_MS, KeyPad, type KeyPadProps } from './KeyPad.js';
 
 afterEach(() => {
-  cleanup();
   vi.useRealTimers();
 });
 

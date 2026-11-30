@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { focusManager } from '@tanstack/react-query';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -11,7 +11,6 @@ import {
 import { fakeAgent, fakeClient, renderApp } from './testing.js';
 
 afterEach(() => {
-  cleanup();
   focusManager.setFocused(undefined);
 });
 

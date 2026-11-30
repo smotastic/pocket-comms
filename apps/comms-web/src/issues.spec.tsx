@@ -1,10 +1,8 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { RequestError, type IssueListView, type IssueView } from './comms-client.js';
 import { fakeAgent, fakeClient, renderApp } from './testing.js';
-
-afterEach(cleanup);
 
 const issue = (overrides: Partial<IssueView> & Pick<IssueView, 'number'>): IssueView => ({
   title: `Issue ${overrides.number}`,

@@ -76,6 +76,8 @@ export default defineConfig({
     name: 'comms-web',
     environment: 'jsdom',
     include: ['src/**/*.spec.{ts,tsx}'],
+    // Ends every test the same way: see `endTest` in src/testing.tsx.
+    setupFiles: ['src/test-setup.ts'],
     // Longer than the five seconds a `findBy` waits (see testing.tsx), so a slow first render on a
     // busy runner fails on what it waited for, not on the test's own timeout.
     testTimeout: 15_000,

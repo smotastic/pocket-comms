@@ -1,10 +1,8 @@
-import { act, cleanup, screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { SubagentView } from './comms-client.js';
 import { fakeAgent, fakeClient, renderApp } from './testing.js';
-
-afterEach(cleanup);
 
 const review: SubagentView = {
   id: 'a1',

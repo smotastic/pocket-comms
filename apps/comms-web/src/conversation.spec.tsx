@@ -1,12 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { TerminalScreen } from '@smotastic/pocket-design';
 import { axeViolations } from '@smotastic/pocket-design/testing';
 import { RequestError, type AgentView, type ConversationView } from './comms-client.js';
 import { fakeAgent, fakeClient, renderApp } from './testing.js';
-
-afterEach(cleanup);
 
 const conversation: ConversationView = {
   entries: [

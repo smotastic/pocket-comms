@@ -7,7 +7,6 @@ import { RequestError } from './comms-client.js';
 import { fakeAgent, fakeClient, renderApp } from './testing.js';
 
 afterEach(() => {
-  cleanup();
   localStorage.clear();
   document.documentElement.removeAttribute('data-theme');
 });

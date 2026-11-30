@@ -1,10 +1,8 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { axeViolations } from '@smotastic/pocket-design/testing';
 import { IssueEditCard, type IssueEditCardProps } from './IssueEditCard.js';
-
-afterEach(cleanup);
 
 const props = (overrides: Partial<IssueEditCardProps> = {}): IssueEditCardProps => ({
   planet: 'pocket-comms',

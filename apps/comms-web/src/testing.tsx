@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
-import { configure, render } from '@testing-library/react';
+import { cleanup, configure, render } from '@testing-library/react';
 import { MicrophoneProvider, type Microphone } from '@smotastic/pocket-design';
 import { fakeMicrophone } from '@smotastic/pocket-design/testing';
 import {
@@ -608,4 +608,15 @@ export const renderApp = ({
     </QueryClientProvider>,
   );
   return { router, queryClient };
+};
+
+/**
+ * Ends a test (`src/test-setup.ts` runs it after each): unmounts what it rendered, then waits one
+ * timer turn. TanStack Query delivers its batched notifications on a zero-delay timer; one still
+ * to come after the last test would reach React once the test file's page is gone, and fail the
+ * run with "window is not defined" though every test passed.
+ */
+export const endTest = async () => {
+  cleanup();
+  await new Promise((resolve) => setTimeout(resolve, 0));
 };

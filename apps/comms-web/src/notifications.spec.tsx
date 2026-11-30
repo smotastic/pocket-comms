@@ -1,12 +1,10 @@
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { keyBytes, type DevicePushState } from '@smotastic/pocket-push/browser';
 import { RequestError } from './comms-client.js';
 import { agentQuery } from './comms-queries.js';
 import { fakeAgent, fakeClient, fakeDevicePush, renderApp } from './testing.js';
-
-afterEach(cleanup);
 
 const openSheet = async (state: DevicePushState) => {
   const fake = fakeClient({ planets: [{ name: 'alpha', open: true }] });
