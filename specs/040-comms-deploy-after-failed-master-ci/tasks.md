@@ -20,7 +20,7 @@ in the task's own commit.
   - Gate: `http.spec.ts` (link read from `statuses[]`, none without one), `file-store.spec.ts`
     (round trip), `missions.use-case.spec.ts` (link kept and cleared); `pnpm verify:local`.
 
-- [ ] **T03** — The mission sheet in Mission Control links to the master CI run when `ciRun` is
+- [x] **T03** — The mission sheet in Mission Control links to the master CI run when `ciRun` is
   there.
   - Serves: 6
   - Gate: `mission-control.spec.tsx`; `pnpm verify:local`.

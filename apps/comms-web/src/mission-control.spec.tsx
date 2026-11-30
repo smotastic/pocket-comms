@@ -413,6 +413,39 @@ describe('Mission Control (spec 035)', () => {
     await waitFor(() => expect(fake.calls.missionRequests).toEqual(['deploy w']));
   });
 
+  it('links the failed master CI run of a waiting mission, on its card and in its sheet (spec 040)', async () => {
+    const run = 'http://g/owner/app/actions/runs/1689';
+    const fake = fakeClient({
+      missions: {
+        queue: [],
+        log: [
+          mission({
+            id: 'w',
+            state: 'awaiting-deploy',
+            issue: issue(1, 'Waits'),
+            reason: 'master CI failed on c1.',
+            ciRun: run,
+          }),
+        ],
+        newCount: 0,
+      },
+    });
+    renderApp({ client: fake.client, path: '/missions' });
+
+    const needs = await screen.findByRole('region', { name: 'Needs you' });
+    expect(
+      within(needs).getByText('master CI failed on c1. It waits for your Deploy.'),
+    ).toBeDefined();
+    expect(within(needs).getByRole('link', { name: 'Master CI run' }).getAttribute('href')).toBe(
+      run,
+    );
+    await userEvent.click(within(needs).getByRole('button', { name: 'Details' }));
+    const sheet = screen.getByRole('dialog', { name: 'pocket-home #1' });
+    expect(within(sheet).getByRole('link', { name: 'Master CI run' }).getAttribute('href')).toBe(
+      run,
+    );
+  });
+
   it('deploys a waiting mission from its card, and names the Deploy another ships with', async () => {
     const fake = fakeClient({
       missions: {
