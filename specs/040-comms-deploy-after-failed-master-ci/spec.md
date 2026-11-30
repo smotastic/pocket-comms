@@ -1,6 +1,6 @@
 # Spec 040 — pocket-comms: deploy after a failed master CI
 
-- **Status:** `Approved` — grilling of 2026-11-30, verified
+- **Status:** `Done` — grilling of 2026-11-30, verified; built in this pull request
 - **Grilling:** confirmed by the owner on 2026-11-30 (issue #165)
 - **Changes:** [spec 037](../037-comms-harden-autonomous-deploy/spec.md) (requirement 17)
 
@@ -63,7 +63,8 @@ would hide flaky tests.
 ## 5. Notes
 
 - The failed run's link is the `target_url` of a failing status in Gitea's combined status of the
-  commit; when no failing status has one, the mission has no link.
+  commit, resolved against Gitea's address (Gitea Actions links it relative); when no failing
+  status has one, the mission has no link.
 - A mission gains an optional `ciRun`, the link to its failed master CI run, in the missions file
   and in `GET /api/v1/missions`. An optional response field is an additive change.
 - While master's newest finished run is red, the planet's preflight check `ci-green` keeps it

@@ -5,11 +5,11 @@ the grilling confirmed on 2026-11-30 (issue #165).
 
 ## Round 1
 
-| Id  | Severity | Where                    | Finding                                                                                                                                                                  | Fix                                                                                       |
-| --- | -------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| V1  | HIGH     | spec.md §4, plan.md §4   | "The planet stays go" after a red master CI contradicts the `ci-green` preflight check, which makes the planet no-go until master is green; the criterion is untestable. | Say instead that the last-deploy check still passes (no pause, spec requirement 3).      |
-| V2  | HIGH     | spec.md §4               | "A later merge waits too" holds only on a go planet; on a no-go planet a merge ends as today (spec 037), an ambiguity that changes behaviour.                              | The criterion names a go planet (master green again); §5 explains the no-go case.         |
-| V3  | LOW      | spec.md §3.6, plan.md §1 | The spec says the mission's card, the plan its sheet in Mission Control.                                                                                                  | Kept: the sheet is the card's open view; the plan names the component.                   |
+| Id  | Severity | Where                    | Finding                                                                                                                                                                  | Fix                                                                                 |
+| --- | -------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| V1  | HIGH     | spec.md §4, plan.md §4   | "The planet stays go" after a red master CI contradicts the `ci-green` preflight check, which makes the planet no-go until master is green; the criterion is untestable. | Say instead that the last-deploy check still passes (no pause, spec requirement 3). |
+| V2  | HIGH     | spec.md §4               | "A later merge waits too" holds only on a go planet; on a no-go planet a merge ends as today (spec 037), an ambiguity that changes behaviour.                            | The criterion names a go planet (master green again); §5 explains the no-go case.   |
+| V3  | LOW      | spec.md §3.6, plan.md §1 | The spec says the mission's card, the plan its sheet in Mission Control.                                                                                                 | Kept: the sheet is the card's open view; the plan names the component.              |
 
 ## Round 2
 

@@ -77,8 +77,9 @@ The first live deploys and an independent review changed two parts of this decis
   in its settings.
 - **A release waits for master's CI on the commit it releases.** The merge commit's own run on
   master may still be going when the mission merges; preflight reads only the newest finished
-  run. A red or late run ends the mission merged, not deployed, without a fix issue: the planet's
-  ci-green check already keeps it no-go.
+  run. A red or late run makes the mission wait for the owner's Deploy (spec 040; spec 037 ended
+  it merged, not deployed), without a fix issue and never re-running CI: the planet's ci-green
+  check already keeps it no-go until a re-run or a fix turns master green.
 
 The same spec makes every failed release or deploy pause the planet until its fix issue is closed
 or the owner resumes it, with the states **deploy lost** (no result, the outcome unknown) and
