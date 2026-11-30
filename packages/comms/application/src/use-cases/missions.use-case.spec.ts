@@ -4,6 +4,7 @@ import * as Fiber from 'effect/Fiber';
 import { TestClock } from 'effect/testing';
 import { MissionNotFoundError, MissionRefusedError } from '../errors.js';
 import { fakeAgent, fakeIssue, fakeLayer, FakeState } from '../testing/fakes.js';
+import type { Mission } from '@pocket-comms/comms-domain';
 import { makeMissions } from './missions.use-case.js';
 
 const layer = () => fakeLayer();
@@ -1352,6 +1353,71 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
         versions: ['design-v0.49.0'],
       });
       expect(state.deploy.started).toHaveLength(0);
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+});
+
+describe('the mission that pauses its planet (issue 162)', () => {
+  const finished = (overrides: Partial<Mission> & Pick<Mission, 'id' | 'state'>): Mission => ({
+    planet: 'app',
+    repository: { owner: 'owner', name: 'app' },
+    issue: { number: 7, title: 'Fix the header', url: 'http://gitea.test/owner/app/issues/7' },
+    lane: 'hop',
+    sentAt: 1,
+    finishedAt: 2,
+    ...overrides,
+  });
+  const rolledBack = finished({ id: 'a', state: 'rolled-back', fixIssue: 40 });
+  const pausingOf = (log: ReadonlyArray<{ readonly id: string; readonly pausing?: boolean }>) =>
+    log.filter((mission) => mission.pausing === true).map((mission) => mission.id);
+
+  it.effect(
+    'marks the lead of the latest failed deploy while its fix issue is open, read once',
+    () =>
+      Effect.gen(function* () {
+        const state = yield* FakeState;
+        state.issues.set('owner/app', [fakeIssue({ number: 40 })]);
+        const older = finished({ id: 'b', state: 'rolled-back', fixIssue: 39, finishedAt: 1 });
+        // A companion shipped with the lead's Deploy ends as the lead did.
+        const companion = finished({
+          id: 'c',
+          state: 'rolled-back',
+          fixIssue: 40,
+          deployWith: 'a',
+        });
+        state.missions = { missions: [older, companion, rolledBack], seenAt: 0 };
+        const service = yield* missions;
+        expect(pausingOf((yield* service.list).log)).toEqual(['a']);
+        expect(state.giteaCalls.filter((call) => call.startsWith('issue '))).toEqual([
+          'issue owner/app 40',
+        ]);
+      }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
+  it.effect('counts a fix issue Gitea cannot read as open', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      state.missions = { missions: [rolledBack], seenAt: 0 };
+      const service = yield* missions;
+      expect(pausingOf((yield* service.list).log)).toEqual(['a']);
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
+  it.effect('marks none once the fix issue is closed, the planet resumed or deployed again', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      const service = yield* missions;
+      state.issues.set('owner/app', [fakeIssue({ number: 40, state: 'closed' })]);
+      state.missions = { missions: [rolledBack], seenAt: 0 };
+      expect(pausingOf((yield* service.list).log)).toEqual([]);
+
+      state.issues.set('owner/app', [fakeIssue({ number: 40 })]);
+      state.missions = { missions: [{ ...rolledBack, resumedAt: 3 }], seenAt: 0 };
+      expect(pausingOf((yield* service.list).log)).toEqual([]);
+
+      const later = finished({ id: 'c', state: 'deployed', finishedAt: 5 });
+      state.missions = { missions: [rolledBack, later], seenAt: 0 };
+      expect(pausingOf((yield* service.list).log)).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(layer())),
   );
 });

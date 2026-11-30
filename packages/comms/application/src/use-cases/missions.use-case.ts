@@ -61,6 +61,7 @@ import { RepositoriesOutbound } from '../ports/repositories.outbound.port.js';
 import { UsageLimitsOutbound } from '../ports/usage-limits.outbound.port.js';
 import { makeAgentLaunch, type StartBase } from './agent-launch.js';
 import { makeIssuePlanet } from './issue-planet.js';
+import { makePausingMission } from './pausing-deploy.js';
 import { makePlanets } from './planets.use-case.js';
 
 // Missions (spec 035, ADR 0019): sending an issue on a mission, the mission queue, and the loop
@@ -88,7 +89,11 @@ export const localClock = (at: number): string => {
 const limitReason = (until: number) =>
   `Claude's usage limit is reached; it resets at ${localClock(until)}.`;
 
-const viewOf = (file: MissionsFile, mission: Mission): MissionDto => ({
+const viewOf = (
+  file: MissionsFile,
+  mission: Mission,
+  pausing: ReadonlySet<string> = new Set(),
+): MissionDto => ({
   id: mission.id,
   planet: mission.planet,
   issue: mission.issue,
@@ -108,6 +113,7 @@ const viewOf = (file: MissionsFile, mission: Mission): MissionDto => ({
   deployWith: mission.deployWith,
   autopilot: mission.autopilot,
   isNew: isNewInLog(file, mission) ? true : undefined,
+  pausing: pausing.has(mission.id) ? true : undefined,
 });
 
 /** How long a release run may take to appear, and to finish (spec 036, requirement 9). */
@@ -153,6 +159,7 @@ export const makeMissions = Effect.gen(function* () {
   const usageLimits = yield* UsageLimitsOutbound;
   const issuePlanet = yield* makeIssuePlanet;
   const planets = yield* makePlanets;
+  const pausingMission = yield* makePausingMission;
   const { deliver, keep } = yield* makeAgentLaunch;
   const lock = yield* Semaphore.make(1);
   const trigger = yield* PubSub.unbounded<void>();
@@ -1005,10 +1012,18 @@ export const makeMissions = Effect.gen(function* () {
   const list = Effect.gen(function* () {
     const file = yield* store.load;
     const running = runningMission(file);
+    // One pausing mission per planet, so each fix issue is read at most once (issue 162).
+    const pausing = new Set(
+      (yield* Effect.forEach(
+        new Set(file.missions.map((mission) => mission.planet)),
+        (planet) => pausingMission(file, planet),
+        { concurrency: 'unbounded' },
+      )).flatMap((mission) => (mission === undefined ? [] : [mission.id])),
+    );
     return {
       running: running === undefined ? undefined : viewOf(file, running),
       queue: missionQueue(file).map((mission) => viewOf(file, mission)),
-      log: missionLog(file).map((mission) => viewOf(file, mission)),
+      log: missionLog(file).map((mission) => viewOf(file, mission, pausing)),
       newCount: newInLog(file),
     } satisfies MissionsDto;
   }).pipe(Effect.withSpan('Missions.list'));

@@ -985,6 +985,11 @@ export const Mission = Schema.Struct({
     description: 'Whether Autopilot sent it (spec 038).',
     examples: [true],
   }),
+  pausing: optional(Schema.Boolean, {
+    description:
+      'In the log: true only for the deploy failure that pauses its planet now, its latest deploy, failed, not resumed, and its fix issue still open (issue 162).',
+    examples: [true],
+  }),
 }).annotate({ identifier: 'Mission', description: 'One issue an agent carries out on its own.' });
 
 export const Missions = Schema.Struct({

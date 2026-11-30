@@ -4,7 +4,6 @@ import {
   allowApps,
   lastDeploy,
   notLiveTags,
-  pausingDeploy,
   releaseSettingsOf,
   type DeployFacts,
   type LastDeployFacts,
@@ -30,6 +29,7 @@ import { MissionsOutbound } from '../ports/missions.outbound.port.js';
 import { MultiplexerOutbound } from '../ports/multiplexer.outbound.port.js';
 import { RepositoriesOutbound } from '../ports/repositories.outbound.port.js';
 import { PlanetsOutbound } from '../ports/planets.outbound.port.js';
+import { makePausingMission } from './pausing-deploy.js';
 import { makePlanetRegistry } from './planet-registry.js';
 
 /** How long a planet's preflight is reused before Gitea is read again (spec 034). */
@@ -51,6 +51,7 @@ export const makePlanets = Effect.gen(function* () {
   const deployOutbound = yield* DeployOutbound;
   const missionsOutbound = yield* MissionsOutbound;
   const { split, registry, find } = yield* makePlanetRegistry;
+  const pausingMission = yield* makePausingMission;
   const reused = yield* Ref.make(
     new Map<
       string,
@@ -103,7 +104,7 @@ export const makePlanets = Effect.gen(function* () {
    */
   const lastDeployFacts = (planet: string, repository: LinkedRepository) =>
     Effect.gen(function* () {
-      const latest = pausingDeploy(yield* missionsOutbound.load, planet);
+      const latest = yield* pausingMission(yield* missionsOutbound.load, planet, repository);
       if (latest === undefined) return { _tag: 'Fine' } satisfies LastDeployFacts;
       const what = notLiveTags(latest).join(', ') || `#${latest.issue.number}`;
       const how =
@@ -114,14 +115,7 @@ export const makePlanets = Effect.gen(function* () {
             : latest.state === 'failed'
               ? 'failed'
               : 'rolled back';
-      const fixIssue = latest.fixIssue;
-      if (fixIssue !== undefined) {
-        const issue = yield* giteaOutbound.issue(repository, fixIssue).pipe(Effect.option);
-        if (Option.isSome(issue) && issue.value.state !== 'open') {
-          return { _tag: 'Fine' } satisfies LastDeployFacts;
-        }
-      }
-      return { _tag: 'RolledBack', what, fixIssue, how } satisfies LastDeployFacts;
+      return { _tag: 'RolledBack', what, fixIssue: latest.fixIssue, how } satisfies LastDeployFacts;
     });
 
   const factsOf = (planet: string, repository: LinkedRepository) =>

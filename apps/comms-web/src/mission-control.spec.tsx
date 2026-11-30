@@ -148,15 +148,30 @@ describe('Mission Control (spec 035)', () => {
         running: mission({ id: 'r', state: 'waiting', agent: 'fix-7', issue: issue(7, 'G') }),
         queue: [],
         log: [
-          mission({ id: 'd', state: 'down', issue: issue(2, 'B'), versions: ['home-v0.2.0'] }),
+          mission({
+            id: 'd',
+            state: 'down',
+            pausing: true,
+            issue: issue(2, 'B'),
+            versions: ['home-v0.2.0'],
+          }),
           mission({
             id: 'l',
             state: 'deploy-lost',
+            planet: 'pocket-lens',
+            pausing: true,
+            fixIssue: 11,
             issue: issue(3, 'C'),
-            releases: [{ tag: 'home-v0.3.0', outcome: 'deploy-lost' }],
+            releases: [{ tag: 'lens-v0.3.0', outcome: 'deploy-lost' }],
           }),
-          mission({ id: 'p', state: 'rolled-back', fixIssue: 9, issue: issue(4, 'D') }),
-          mission({ id: 'b', state: 'rolled-back', issue: issue(5, 'E') }),
+          mission({
+            id: 'p',
+            state: 'rolled-back',
+            planet: 'pocket-comms',
+            pausing: true,
+            fixIssue: 9,
+            issue: issue(4, 'D'),
+          }),
           mission({ id: 'f', state: 'deployed', issue: issue(6, 'F') }),
         ],
         newCount: 0,
@@ -174,15 +189,64 @@ describe('Mission Control (spec 035)', () => {
     expect(within(needs).getByRole('link', { name: 'Answer' }).getAttribute('href')).toBe(
       '/agents/fix-7',
     );
-    expect(within(needs).getByText('The deploy of home-v0.2.0 is down.')).toBeDefined();
-    expect(within(needs).getByText('The deploy of home-v0.3.0 was lost.')).toBeDefined();
+    expect(
+      within(needs).getByText('The deploy of home-v0.2.0 is down; the planet is paused.'),
+    ).toBeDefined();
+    expect(
+      within(needs).getByText(
+        'The deploy of lens-v0.3.0 was lost; the planet is paused until fix issue #11 is closed.',
+      ),
+    ).toBeDefined();
     expect(
       within(needs).getByText('Rolled back; the planet is paused until fix issue #9 is closed.'),
     ).toBeDefined();
-    expect(within(needs).queryByText('E')).toBeNull();
 
     await userEvent.click(within(needs).getAllByRole('button', { name: 'Details' })[1] as Element);
     expect(screen.getByRole('dialog', { name: 'pocket-home #2' })).toBeDefined();
+  });
+
+  it('resumes a pausing planet from its card, and logs a failed deploy that no longer pauses (issue 162)', async () => {
+    const now = Date.now();
+    const fake = fakeClient({
+      missions: {
+        queue: [],
+        log: [
+          mission({
+            id: 'p',
+            state: 'rolled-back',
+            planet: 'pocket-lens',
+            pausing: true,
+            fixIssue: 42,
+            finishedAt: now,
+            issue: issue(39, 'Paused'),
+          }),
+          mission({
+            id: 'o',
+            state: 'rolled-back',
+            planet: 'pocket-comms',
+            fixIssue: 140,
+            finishedAt: now,
+            issue: issue(137, 'Old rollback'),
+          }),
+        ],
+        newCount: 0,
+      },
+    });
+    renderApp({ client: fake.client, path: '/missions' });
+
+    const needs = await screen.findByRole('region', { name: 'Needs you' });
+    expect(within(needs).getByText('Paused')).toBeDefined();
+    expect(within(needs).queryByText('Old rollback')).toBeNull();
+    const log = screen.getByRole('list', { name: 'Mission log' });
+    expect(within(log).getByRole('button', { name: 'Old rollback' })).toBeDefined();
+
+    await userEvent.click(within(needs).getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(fake.calls.missionRequests).toEqual(['resume planet pocket-lens']));
+
+    await userEvent.click(within(log).getByRole('button', { name: 'Old rollback' }));
+    const old = screen.getByRole('dialog', { name: 'pocket-comms #137' });
+    expect(within(old).queryByText('Needs you')).toBeNull();
+    expect(within(old).getByText('Fix issue #140.')).toBeDefined();
   });
 
   it("shows only today's log, and the whole log on Show the whole log", async () => {
@@ -316,6 +380,7 @@ describe('Mission Control (spec 035)', () => {
             issue: issue(2, 'Rolled'),
             versions: ['home-server-v0.9.1'],
             fixIssue: 42,
+            pausing: true,
             output: 'health check failed: 503',
           }),
         ],

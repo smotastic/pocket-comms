@@ -65,7 +65,11 @@ const DeployFacts = ({ mission }: { readonly mission: MissionView }) => (
       <Text size="sm">{shippedVersions(mission)}</Text>
     )}
     {mission.fixIssue === undefined ? null : (
-      <Text size="sm">{`Fix issue #${mission.fixIssue}; the planet is paused until it is closed.`}</Text>
+      <Text size="sm">
+        {mission.pausing === true
+          ? `Fix issue #${mission.fixIssue}; the planet is paused until it is closed.`
+          : `Fix issue #${mission.fixIssue}.`}
+      </Text>
     )}
     {mission.output === undefined || mission.output === '' ? null : (
       <Text size="sm" tone="muted">
@@ -131,14 +135,12 @@ const Action = ({
   );
 };
 
-/** The states and marks that ask the owner to act (issue 156). */
+/**
+ * The states and marks that ask the owner to act (issue 156): a deploy failure only while the
+ * server says it pauses its planet (issue 162).
+ */
 export const needsOwner = (mission: MissionView): boolean =>
-  mission.state === 'waiting' ||
-  mission.state === 'awaiting-deploy' ||
-  mission.state === 'down' ||
-  mission.state === 'deploy-lost' ||
-  // A rolled-back mission whose fix issue keeps the planet paused.
-  (mission.state === 'rolled-back' && mission.fixIssue !== undefined);
+  mission.state === 'waiting' || mission.state === 'awaiting-deploy' || mission.pausing === true;
 
 /** The tone of a row's dot and of its state. */
 const STATE_TONES: Readonly<Record<MissionView['state'], ListRowTone>> = {
@@ -209,6 +211,12 @@ const MissionRow = ({
   />
 );
 
+/** Until when a pausing mission's planet stays paused: its open fix issue, if it has one. */
+const pausedUntil = (mission: MissionView): string =>
+  mission.fixIssue === undefined
+    ? 'the planet is paused.'
+    : `the planet is paused until fix issue #${mission.fixIssue} is closed.`;
+
 /** One sentence on why a mission waits for the owner. */
 const whyItWaits = (mission: MissionView, missions: readonly MissionView[]): string => {
   // The tags alone: the state already says how the release ended.
@@ -229,13 +237,11 @@ const whyItWaits = (mission: MissionView, missions: readonly MissionView[]): str
         : `${mission.reason} It waits for your Deploy.`;
     }
     case 'down':
-      return `The deploy of ${release} is down.`;
+      return `The deploy of ${release} is down; ${pausedUntil(mission)}`;
     case 'deploy-lost':
-      return `The deploy of ${release} was lost.`;
+      return `The deploy of ${release} was lost; ${pausedUntil(mission)}`;
     default:
-      return mission.fixIssue === undefined
-        ? STATE_NAMES[mission.state]
-        : `${STATE_NAMES[mission.state]}; the planet is paused until fix issue #${mission.fixIssue} is closed.`;
+      return `${STATE_NAMES[mission.state]}; ${pausedUntil(mission)}`;
   }
 };
 
@@ -274,6 +280,13 @@ const NeedsYouCard = ({
             label="Deploy"
             variant="primary"
             action={() => client.deployMission(mission.id)}
+          />
+        ) : null}
+        {mission.pausing === true ? (
+          <Action
+            label="Resume"
+            variant="primary"
+            action={() => client.resumePlanet(mission.planet)}
           />
         ) : null}
         {mission.state === 'waiting' && mission.agent !== undefined ? (

@@ -27,6 +27,8 @@ export interface MissionDto {
   readonly deployWith?: string | undefined;
   /** Whether Autopilot sent it (spec 038). */
   readonly autopilot?: boolean | undefined;
+  /** In the log: the deploy failure that pauses its planet now (issue 162). */
+  readonly pausing?: boolean | undefined;
   /** In the log: finished since the owner last opened it. */
   readonly isNew?: boolean | undefined;
 }
