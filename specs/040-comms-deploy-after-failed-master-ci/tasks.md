@@ -5,7 +5,7 @@
 Each task is small and independently testable, a vertical slice where possible. Tick its checkbox
 in the task's own commit.
 
-- [ ] **T01** — A failed or unfinished master CI after a merge waits for the owner's Deploy
+- [x] **T01** — A failed or unfinished master CI after a merge waits for the owner's Deploy
   instead of ending `not-deployed`; a later merge ships with it; the owner's Deploy then plans
   from master's head and deploys once its CI is green.
   - Serves: 1, 2, 3, 4, 5

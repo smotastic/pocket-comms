@@ -609,10 +609,11 @@ export const makeMissions = Effect.gen(function* () {
             : ci === 'pending' && now - deploy.since > MASTER_CI_MS
               ? 'master CI did not finish within 60 minutes.'
               : undefined;
+        // A red or late master CI waits for the owner's Deploy; it never re-runs CI (spec 040).
         if (stopped !== undefined) {
           return deploy.byOwner === true
             ? waitAgain(mission, stopped, now)
-            : finished(mission, 'not-deployed', stopped, now);
+            : finished(mission, 'awaiting-deploy', stopped, now);
         }
         if (ci === 'pending') return mission;
         deploy = { ...deploy, phase: 'tag', since: now };
