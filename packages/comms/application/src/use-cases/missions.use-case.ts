@@ -51,7 +51,7 @@ import * as Stream from 'effect/Stream';
 import type { MissionDto, MissionOutcomeInput, MissionsDto } from '../dto/mission.dto.js';
 import { MissionNotFoundError, MissionRefusedError, NoGiteaRemoteError } from '../errors.js';
 import { DeployOutbound } from '../ports/deploy.outbound.port.js';
-import { GiteaOutbound } from '../ports/gitea.outbound.port.js';
+import { type CommitStatus, GiteaOutbound } from '../ports/gitea.outbound.port.js';
 import { MissionBotOutbound } from '../ports/mission-bot.outbound.port.js';
 import { MissionsOutbound } from '../ports/missions.outbound.port.js';
 import { PlanetsOutbound } from '../ports/planets.outbound.port.js';
@@ -110,6 +110,7 @@ const viewOf = (
   releases: mission.releases,
   output: mission.output,
   fixIssue: mission.fixIssue,
+  ciRun: mission.ciRun,
   deployWith: mission.deployWith,
   autopilot: mission.autopilot,
   isNew: isNewInLog(file, mission) ? true : undefined,
@@ -600,8 +601,11 @@ export const makeMissions = Effect.gen(function* () {
         // Master's CI on the commit it releases, before any tag (spec 037, requirements 16, 17).
         const status = yield* gitea
           .commitStatus(mission.repository, deploy.target)
-          .pipe(Effect.orElseSucceed(() => Option.none()));
-        const ci = Option.getOrElse(status, () => 'pending' as const);
+          .pipe(Effect.orElseSucceed(() => Option.none<CommitStatus>()));
+        const ci = Option.match(status, {
+          onNone: () => 'pending' as const,
+          onSome: (s) => s.state,
+        });
         const short = deploy.target.slice(0, 7);
         const stopped =
           ci === 'failure'
@@ -609,10 +613,16 @@ export const makeMissions = Effect.gen(function* () {
             : ci === 'pending' && now - deploy.since > MASTER_CI_MS
               ? 'master CI did not finish within 60 minutes.'
               : undefined;
+        // A red or late master CI waits for the owner's Deploy, with the failed run when Gitea
+        // links one; it never re-runs CI (spec 040).
         if (stopped !== undefined) {
-          return deploy.byOwner === true
-            ? waitAgain(mission, stopped, now)
-            : finished(mission, 'not-deployed', stopped, now);
+          const ciRun = ci === 'failure' ? Option.getOrUndefined(status)?.failedRun : undefined;
+          return {
+            ...(deploy.byOwner === true
+              ? waitAgain(mission, stopped, now)
+              : finished(mission, 'awaiting-deploy', stopped, now)),
+            ciRun,
+          } satisfies Mission;
         }
         if (ci === 'pending') return mission;
         deploy = { ...deploy, phase: 'tag', since: now };
@@ -894,6 +904,7 @@ export const makeMissions = Effect.gen(function* () {
           sentAt: now,
           finishedAt: undefined,
           reason: undefined,
+          ciRun: undefined,
           deploy: {
             releases: [],
             step: 0,
@@ -912,7 +923,7 @@ export const makeMissions = Effect.gen(function* () {
               each.id === lead.id
                 ? queued
                 : companions.has(each.id)
-                  ? { ...each, deployWith: lead.id }
+                  ? { ...each, deployWith: lead.id, ciRun: undefined }
                   : each,
             ),
           },

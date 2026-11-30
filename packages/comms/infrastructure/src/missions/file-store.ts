@@ -98,6 +98,7 @@ const StoredMission = Schema.Struct({
   ),
   output: optional(Schema.String),
   fixIssue: optional(Schema.Number),
+  ciRun: optional(Schema.String),
   deployWith: optional(Schema.String),
   resumedAt: optional(Schema.Number),
   autopilot: optional(Schema.Boolean),

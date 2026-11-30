@@ -23,6 +23,8 @@ export interface MissionDto {
   readonly output?: string | undefined;
   /** The issue a failed release or deploy opened. */
   readonly fixIssue?: number | undefined;
+  /** The failed master CI run it waits for the owner's Deploy after (spec 040). */
+  readonly ciRun?: string | undefined;
   /** The mission whose Deploy it ships with. */
   readonly deployWith?: string | undefined;
   /** Whether Autopilot sent it (spec 038). */

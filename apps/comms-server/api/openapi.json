@@ -2123,6 +2123,18 @@
             "description": "Whether Autopilot sent it (spec 038).",
             "examples": [true]
           },
+          "ciRun": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The failed master CI run it waits for the Deploy after (spec 040); re-run or fix it, then Deploy.",
+            "examples": ["http://localhost:3000/smotastic/pocket-comms/actions/runs/1689"]
+          },
           "deployWith": {
             "anyOf": [
               {
@@ -2459,6 +2471,18 @@
             ],
             "description": "Whether Autopilot sent it (spec 038).",
             "examples": [true]
+          },
+          "ciRun": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The failed master CI run it waits for the Deploy after (spec 040); re-run or fix it, then Deploy.",
+            "examples": ["http://localhost:3000/smotastic/pocket-comms/actions/runs/1689"]
           },
           "deployWith": {
             "anyOf": [

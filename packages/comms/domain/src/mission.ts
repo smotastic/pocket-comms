@@ -205,6 +205,8 @@ export interface Mission {
   readonly output?: string | undefined;
   /** The "fix the failed deploy" issue a rolled-back deploy opened. */
   readonly fixIssue?: number | undefined;
+  /** The failed master CI run it waits for the owner's Deploy after (spec 040). */
+  readonly ciRun?: string | undefined;
   /** The mission whose owner's Deploy this waiting mission ships with. */
   readonly deployWith?: string | undefined;
   /** When the owner resumed the planet this failed deploy paused (spec 037). */

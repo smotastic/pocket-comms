@@ -282,6 +282,11 @@ const NeedsYouCard = ({
             action={() => client.deployMission(mission.id)}
           />
         ) : null}
+        {mission.ciRun === undefined ? null : (
+          <LinkButton size="sm" variant="secondary" external href={mission.ciRun}>
+            Master CI run
+          </LinkButton>
+        )}
         {mission.pausing === true ? (
           <Action
             label="Resume"
@@ -383,6 +388,11 @@ const MissionSheet = ({
         {mission.pullRequest === undefined ? null : (
           <Link external href={mission.pullRequest.url}>
             {`Pull request #${mission.pullRequest.number}`}
+          </Link>
+        )}
+        {mission.ciRun === undefined ? null : (
+          <Link external href={mission.ciRun}>
+            Master CI run
           </Link>
         )}
       </Inline>

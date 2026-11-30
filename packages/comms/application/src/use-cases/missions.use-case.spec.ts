@@ -1214,37 +1214,98 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
     }).pipe(Effect.scoped, Effect.provide(layer())),
   );
 
-  it.effect('ends not deployed on a red or late master CI, without a pause', () =>
+  it.effect("waits for the owner's Deploy on a red master CI, without a pause (spec 040)", () =>
     Effect.gen(function* () {
       const state = yield* FakeState;
       deploys(state, [{ subject: 'fix: a', files: ['apps/a.ts'] }]);
       state.commitStatuses.set('owner/app c1', 'failure');
-      const { service, id } = yield* merged;
+      state.failedRuns.set('owner/app c1', 'http://gitea/runs/1689');
+      const { service, id } = yield* mergedWith(true);
       yield* service.advance;
       expect((yield* service.list).log[0]).toMatchObject({
         id,
-        state: 'not-deployed',
+        state: 'awaiting-deploy',
         reason: 'master CI failed on c1.',
+        ciRun: 'http://gitea/runs/1689',
       });
       expect(state.bot.calls.some((call) => call.startsWith('openIssue'))).toBe(false);
       expect(state.bot.calls.some((call) => call.startsWith('pushTag'))).toBe(false);
+      expect((yield* service.list).log[0]?.pausing).not.toBe(true);
     }).pipe(Effect.scoped, Effect.provide(layer())),
   );
 
-  it.effect('gives up on a master CI that does not finish within 60 minutes', () =>
-    Effect.gen(function* () {
-      const state = yield* FakeState;
-      deploys(state, [{ subject: 'fix: a', files: ['apps/a.ts'] }]);
-      state.commitStatuses.set('owner/app c1', 'pending');
-      const { service, id } = yield* merged;
-      yield* TestClock.adjust('61 minutes');
-      yield* service.advance;
-      expect((yield* service.list).log[0]).toMatchObject({
-        id,
-        state: 'not-deployed',
-        reason: 'master CI did not finish within 60 minutes.',
-      });
-    }).pipe(Effect.scoped, Effect.provide(layer())),
+  it.effect(
+    "waits for the owner's Deploy on a master CI that does not finish within 60 minutes",
+    () =>
+      Effect.gen(function* () {
+        const state = yield* FakeState;
+        deploys(state, [{ subject: 'fix: a', files: ['apps/a.ts'] }]);
+        state.commitStatuses.set('owner/app c1', 'pending');
+        const { service, id } = yield* mergedWith(true);
+        yield* TestClock.adjust('61 minutes');
+        yield* service.advance;
+        expect((yield* service.list).log[0]).toMatchObject({
+          id,
+          state: 'awaiting-deploy',
+          reason: 'master CI did not finish within 60 minutes.',
+        });
+      }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
+  it.effect(
+    'ships a later merge with the mission whose master CI failed, from the head (spec 040)',
+    () =>
+      Effect.gen(function* () {
+        const state = yield* FakeState;
+        deploys(state, [{ subject: 'fix: a', files: ['apps/a.ts'] }]);
+        state.commitStatuses.set('owner/app c1', 'failure');
+        const { service, id } = yield* mergedWith(true);
+        yield* service.advance;
+        expect((yield* service.list).log[0]).toMatchObject({ id, state: 'awaiting-deploy' });
+
+        const git = state.releaseGit.get('app');
+        if (git === undefined) return yield* Effect.die('no release git');
+        git.commits.push({ sha: 'c2', subject: 'fix: b', body: '', files: ['apps/b.ts'] });
+        git.refs.set('origin/master', 'c2');
+        yield* service.send('app', 8, 'hop');
+        yield* service.advance;
+        const running = (yield* service.list).running;
+        if (running?.agent === undefined) return yield* Effect.die('#8 did not start.');
+        agentOf(state, running.agent);
+        state.attachedLists = {
+          s1: [{ owner: 'owner', name: 'app', number: 13, url: 'http://pr/13', attachedAt: 2 }],
+        };
+        state.pullRequests.set('owner/app#13', {
+          title: 'fix: b',
+          state: 'merged',
+          url: 'http://pr/13',
+          diff: '',
+          files: [],
+        });
+        yield* service.advance;
+        expect((yield* service.list).log.find((each) => each.id === running.id)).toMatchObject({
+          state: 'awaiting-deploy',
+          reason: 'It ships with an earlier change of app that waits for your Deploy.',
+        });
+
+        // A companion's own failed run does not outlive the Deploy it ships with.
+        state.missions = {
+          ...state.missions,
+          missions: state.missions.missions.map((each) =>
+            each.id === running.id ? { ...each, ciRun: 'http://gitea/runs/1690' } : each,
+          ),
+        };
+        yield* service.deploy(running.id);
+        // Queued, the lead and its companion leave the failed runs behind (spec 040).
+        expect(state.missions.missions.find((each) => each.id === id)?.ciRun).toBeUndefined();
+        expect(
+          state.missions.missions.find((each) => each.id === running.id)?.ciRun,
+        ).toBeUndefined();
+        yield* service.advance;
+        yield* service.advance;
+        expect(state.bot.calls).toContain('pushTag owner/app app-v0.3.1 c2');
+        expect(state.missions.missions.find((each) => each.id === running.id)?.deployWith).toBe(id);
+      }).pipe(Effect.scoped, Effect.provide(layer())),
   );
 
   it.effect('does not release an app the planet does not allow', () =>
@@ -1320,12 +1381,14 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
       const { state, service, id } = yield* waitingForDeploy;
       yield* service.deploy(id);
       state.commitStatuses.set('owner/app c1', 'failure');
+      state.failedRuns.set('owner/app c1', 'http://gitea/runs/1689');
       yield* service.advance;
       yield* service.advance;
       expect((yield* service.list).log[0]).toMatchObject({
         id,
         state: 'awaiting-deploy',
         reason: 'Your Deploy could not go on: master CI failed on c1.',
+        ciRun: 'http://gitea/runs/1689',
       });
     }).pipe(Effect.scoped, Effect.provide(layer())),
   );

@@ -96,7 +96,8 @@ the apps the owner allowed, and release only a merge that master's CI passed.
 17. When that CI fails, the mission ends **merged, not deployed** with "master CI failed on
     <commit>."; when it does not finish within 60 minutes, with "master CI did not finish within
     60 minutes." Neither opens a fix issue nor pauses the planet. An owner's Deploy waits for the
-    owner again instead (requirement 11).
+    owner again instead (requirement 11). _Changed by [spec 040](../040-comms-deploy-after-failed-master-ci/spec.md):
+    the mission waits for the owner's Deploy instead, with a link to the failed run._
 
 ### The cockpit
 
