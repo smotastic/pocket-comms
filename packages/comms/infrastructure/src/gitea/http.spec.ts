@@ -871,6 +871,20 @@ describe('Gitea.layerHttp, the reads of preflight (spec 034)', () => {
         return { status: 200, body: { state: 'success', total_count: 2 } };
       case '/api/v1/repos/owner/app/commits/c-red/status':
         return { status: 200, body: { state: 'error', total_count: 2 } };
+      case '/api/v1/repos/owner/app/commits/c-red-run/status':
+        return {
+          status: 200,
+          body: {
+            state: 'failure',
+            total_count: 2,
+            statuses: [
+              { status: 'success', target_url: 'http://gitea/owner/app/actions/runs/1688' },
+              { status: 'failure', target_url: '' },
+              { status: null, target_url: null },
+              { status: 'failure', target_url: '/owner/app/actions/runs/1689/jobs/4917' },
+            ],
+          },
+        };
       case '/api/v1/repos/owner/app/commits/c-new/status':
         return { status: 200, body: { state: '', total_count: 0 } };
       case '/api/v1/repos/owner/app/commits/c-going/status':
@@ -1026,10 +1040,25 @@ describe('Gitea.layerHttp, the reads of preflight (spec 034)', () => {
       const { url } = yield* fakeGitea(route);
       yield* withGitea(url, (gitea) =>
         Effect.gen(function* () {
-          expect(yield* gitea.commitStatus(repository, 'c-green')).toEqual(Option.some('success'));
-          expect(yield* gitea.commitStatus(repository, 'c-red')).toEqual(Option.some('failure'));
-          expect(yield* gitea.commitStatus(repository, 'c-new')).toEqual(Option.some('pending'));
-          expect(yield* gitea.commitStatus(repository, 'c-going')).toEqual(Option.some('pending'));
+          expect(yield* gitea.commitStatus(repository, 'c-green')).toEqual(
+            Option.some({ state: 'success' }),
+          );
+          expect(yield* gitea.commitStatus(repository, 'c-red')).toEqual(
+            Option.some({ state: 'failure' }),
+          );
+          expect(yield* gitea.commitStatus(repository, 'c-new')).toEqual(
+            Option.some({ state: 'pending' }),
+          );
+          expect(yield* gitea.commitStatus(repository, 'c-going')).toEqual(
+            Option.some({ state: 'pending' }),
+          );
+          // The first failing status with a link is the failed run (spec 040).
+          expect(yield* gitea.commitStatus(repository, 'c-red-run')).toEqual(
+            Option.some({
+              state: 'failure',
+              failedRun: `${url}/owner/app/actions/runs/1689/jobs/4917`,
+            }),
+          );
           expect(yield* gitea.commitStatus({ owner: 'owner', name: 'gone' }, 'c')).toEqual(
             Option.none(),
           );

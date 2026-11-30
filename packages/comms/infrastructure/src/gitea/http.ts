@@ -1,4 +1,5 @@
 import {
+  type CommitStatus,
   GiteaNotConfiguredError,
   GiteaOutbound,
   GiteaUnavailableError,
@@ -156,8 +157,24 @@ const decodeRuns = Schema.decodeUnknownEffect(
 );
 
 const decodeCommitStatus = Schema.decodeUnknownEffect(
-  Schema.Struct({ state: Schema.optional(Schema.String) }),
+  Schema.Struct({
+    state: Schema.optional(Schema.String),
+    // Each status on the commit; Gitea names its state `status`, older answers `state`.
+    statuses: Schema.optional(
+      Schema.NullOr(
+        Schema.Array(
+          Schema.Struct({
+            status: Schema.optional(Schema.NullOr(Schema.String)),
+            state: Schema.optional(Schema.NullOr(Schema.String)),
+            target_url: Schema.optional(Schema.NullOr(Schema.String)),
+          }),
+        ),
+      ),
+    ),
+  }),
 );
+
+const FAILED_STATES: ReadonlySet<string> = new Set(['failure', 'error']);
 
 const decodeTag = Schema.decodeUnknownEffect(
   Schema.Struct({ commit: Schema.Struct({ sha: Schema.String }) }),
@@ -368,20 +385,25 @@ export const layerHttp = ({
 
   // The combined state of every status on the commit: Gitea says `success` once all passed, and
   // `failure` or `error` once one failed; `pending` or nothing while it is going or not started.
+  // A failed one's run is the first failing status that links a page (spec 040); Gitea Actions
+  // links it relative to Gitea, such as `/owner/app/actions/runs/1689/jobs/4917`.
   const commitStatus = (repository: GiteaRepository, sha: string) =>
     Effect.gen(function* () {
       const answer = yield* get(
         `${repositoryPath(repository)}/commits/${encodeURIComponent(sha)}/status`,
       );
-      type State = 'pending' | 'success' | 'failure';
-      if (answer === undefined) return Option.none<State>();
+      if (answer === undefined) return Option.none<CommitStatus>();
       const decoded = yield* decodeCommitStatus(answer).pipe(Effect.mapError(unknownShape));
-      return Option.some<State>(
-        decoded.state === 'success'
-          ? 'success'
-          : decoded.state === 'failure' || decoded.state === 'error'
-            ? 'failure'
-            : 'pending',
+      if (decoded.state === 'success') return Option.some<CommitStatus>({ state: 'success' });
+      if (!FAILED_STATES.has(decoded.state ?? '')) {
+        return Option.some<CommitStatus>({ state: 'pending' });
+      }
+      const failedRun = (decoded.statuses ?? [])
+        .filter((status) => FAILED_STATES.has(status.status ?? status.state ?? ''))
+        .map((status) => runPage(status.target_url ?? ''))
+        .find((url) => url !== undefined);
+      return Option.some<CommitStatus>(
+        failedRun === undefined ? { state: 'failure' } : { state: 'failure', failedRun },
       );
     }).pipe(Effect.withSpan('Gitea.commitStatus'));
 
@@ -566,6 +588,13 @@ export const layerHttp = ({
 
   const pullRequestPath = ({ owner, name, number }: PullRequestRef) =>
     `${repositoryPath({ owner, name })}/pulls/${number}`;
+  /** A status's page as an absolute http(s) address, resolved against Gitea; none when it is not one. */
+  const runPage = (target: string): string | undefined => {
+    if (target === '' || !URL.canParse(target, `${base}/`)) return undefined;
+    const page = new URL(target, `${base}/`);
+    return page.protocol === 'http:' || page.protocol === 'https:' ? page.href : undefined;
+  };
+
   const pullRequestSpan = (span: string, ref: PullRequestRef) =>
     Effect.withSpan(`Gitea.${span}`, {
       attributes: { owner: ref.owner, repository: ref.name, number: ref.number },

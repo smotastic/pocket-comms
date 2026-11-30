@@ -13,7 +13,7 @@ in the task's own commit.
     planet go; 60 minutes → `awaiting-deploy`; later merge waits too and one Deploy ships both;
     Deploy with a green head tags and deploys); `pnpm verify:local`.
 
-- [ ] **T02** — The failed master CI run's link: Gitea's commit status answers the failing
+- [x] **T02** — The failed master CI run's link: Gitea's commit status answers the failing
   status's `target_url`; the mission keeps it as `ciRun` (missions file, DTO, contract) after a
   merge and after an owner's Deploy that waits again, and loses it when it is queued.
   - Serves: 6

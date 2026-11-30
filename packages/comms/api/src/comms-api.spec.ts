@@ -741,6 +741,29 @@ describe('the tasks API', () => {
     expect((await refused.json()).detail).toBe('#8 is closed.');
   });
 
+  it('names the failed master CI run of a mission that waits for the Deploy (spec 040)', async () => {
+    const waiting = {
+      id: '3f2a1c9e-8b7d-4e6f-9a0b-1c2d3e4f5a6b',
+      planet: 'app',
+      issue: { number: 7, title: 'Fix the header', url: 'http://gitea/7' },
+      lane: 'hop' as const,
+      state: 'awaiting-deploy' as const,
+      sentAt: 1,
+      finishedAt: 2,
+      reason: 'master CI failed on c1.',
+      ciRun: 'http://gitea/owner/app/actions/runs/1689',
+    };
+    const call = serveMissions({
+      list: Effect.succeed({ queue: [], log: [waiting], newCount: 0 }),
+    });
+
+    expect(await (await call('/api/v1/missions')).json()).toEqual({
+      queue: [],
+      log: [waiting],
+      newCount: 0,
+    });
+  });
+
   it('reads Mission Control and takes the owner and the agent requests', async () => {
     const asked: Array<string> = [];
     const call = serveMissions({

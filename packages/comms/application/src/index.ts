@@ -113,6 +113,7 @@ export {
 } from './ports/multiplexer.outbound.port.js';
 export {
   GiteaOutbound,
+  type CommitStatus,
   type CreatedIssue,
   type IssueImage,
   type LinkedRepository,

@@ -973,6 +973,11 @@ export const Mission = Schema.Struct({
       'The issue a failed release or deploy opened; the planet is paused until it is closed.',
     examples: [42],
   }),
+  ciRun: optional(Schema.String, {
+    description:
+      'The failed master CI run it waits for the Deploy after (spec 040); re-run or fix it, then Deploy.',
+    examples: ['http://localhost:3000/smotastic/pocket-comms/actions/runs/1689'],
+  }),
   deployWith: optional(Schema.String, {
     description: 'The id of the waiting mission whose Deploy this one ships with.',
     examples: ['0b9f4c2e-5d2a-4c1e-9a52-3f7c1f0d1e6a'],

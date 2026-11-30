@@ -300,6 +300,8 @@ export class FakeState extends Context.Service<
     };
     /** The combined CI state of commits, by `<owner>/<name> <sha>`; a missing one succeeded. */
     readonly commitStatuses: Map<string, 'pending' | 'success' | 'failure'>;
+    /** The failed run Gitea links on a commit's status, by `<owner>/<name> <sha>` (spec 040). */
+    readonly failedRuns: Map<string, string>;
     /**
      * The git facts of each planet's checkout for releases (spec 036), by planet name: its tags,
      * the commit of each ref, and its commits, oldest first, each with its sha.
@@ -734,7 +736,10 @@ const gitea = (state: FakeState['Service']) => {
     commitStatus: ({ owner, name }, sha) =>
       request(`commitStatus ${owner}/${name} ${sha}`, () =>
         Effect.succeed(
-          Option.some(state.commitStatuses.get(`${owner}/${name} ${sha}`) ?? 'success'),
+          Option.some({
+            state: state.commitStatuses.get(`${owner}/${name} ${sha}`) ?? 'success',
+            failedRun: state.failedRuns.get(`${owner}/${name} ${sha}`),
+          }),
         ),
       ),
     openIssues: ({ owner, name }) =>
@@ -1016,6 +1021,7 @@ export const fakeLayer = () => {
           ended: new Set(),
         },
         commitStatuses: new Map(),
+        failedRuns: new Map(),
         releaseGit: new Map(),
         tagRuns: new Map(),
         tagRunFailure: undefined,

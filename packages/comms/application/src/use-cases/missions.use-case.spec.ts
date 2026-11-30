@@ -1219,12 +1219,14 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
       const state = yield* FakeState;
       deploys(state, [{ subject: 'fix: a', files: ['apps/a.ts'] }]);
       state.commitStatuses.set('owner/app c1', 'failure');
+      state.failedRuns.set('owner/app c1', 'http://gitea/runs/1689');
       const { service, id } = yield* mergedWith(true);
       yield* service.advance;
       expect((yield* service.list).log[0]).toMatchObject({
         id,
         state: 'awaiting-deploy',
         reason: 'master CI failed on c1.',
+        ciRun: 'http://gitea/runs/1689',
       });
       expect(state.bot.calls.some((call) => call.startsWith('openIssue'))).toBe(false);
       expect(state.bot.calls.some((call) => call.startsWith('pushTag'))).toBe(false);
@@ -1286,7 +1288,19 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
           reason: 'It ships with an earlier change of app that waits for your Deploy.',
         });
 
+        // A companion's own failed run does not outlive the Deploy it ships with.
+        state.missions = {
+          ...state.missions,
+          missions: state.missions.missions.map((each) =>
+            each.id === running.id ? { ...each, ciRun: 'http://gitea/runs/1690' } : each,
+          ),
+        };
         yield* service.deploy(running.id);
+        // Queued, the lead and its companion leave the failed runs behind (spec 040).
+        expect(state.missions.missions.find((each) => each.id === id)?.ciRun).toBeUndefined();
+        expect(
+          state.missions.missions.find((each) => each.id === running.id)?.ciRun,
+        ).toBeUndefined();
         yield* service.advance;
         yield* service.advance;
         expect(state.bot.calls).toContain('pushTag owner/app app-v0.3.1 c2');
@@ -1367,12 +1381,14 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
       const { state, service, id } = yield* waitingForDeploy;
       yield* service.deploy(id);
       state.commitStatuses.set('owner/app c1', 'failure');
+      state.failedRuns.set('owner/app c1', 'http://gitea/runs/1689');
       yield* service.advance;
       yield* service.advance;
       expect((yield* service.list).log[0]).toMatchObject({
         id,
         state: 'awaiting-deploy',
         reason: 'Your Deploy could not go on: master CI failed on c1.',
+        ciRun: 'http://gitea/runs/1689',
       });
     }).pipe(Effect.scoped, Effect.provide(layer())),
   );

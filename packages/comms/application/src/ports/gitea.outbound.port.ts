@@ -25,6 +25,12 @@ export interface LinkedRepository extends GiteaRepository {
 
 type Failure = GiteaNotConfiguredError | GiteaUnavailableError;
 
+/** A commit's combined CI state, with the page of a failed run when Gitea links one (spec 040). */
+export interface CommitStatus {
+  readonly state: 'pending' | 'success' | 'failure';
+  readonly failedRun?: string | undefined;
+}
+
 /** A new issue: its number and its page in Gitea. */
 export interface CreatedIssue {
   readonly number: number;
@@ -105,7 +111,7 @@ export class GiteaOutbound extends Context.Service<
     readonly commitStatus: (
       repository: GiteaRepository,
       sha: string,
-    ) => Effect.Effect<Option.Option<'pending' | 'success' | 'failure'>, Failure>;
+    ) => Effect.Effect<Option.Option<CommitStatus>, Failure>;
     /** The open issues and pull requests, in Gitea's order, up to 500. */
     readonly openIssues: (
       repository: GiteaRepository,
