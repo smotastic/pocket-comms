@@ -209,7 +209,11 @@ export interface PlannedRelease {
 }
 
 export type ReleasePlan =
-  | { readonly _tag: 'Nothing' }
+  | {
+      readonly _tag: 'Nothing';
+      /** Why: no releasable commit, or none that touches the paths of a release. */
+      readonly reason: string;
+    }
   | { readonly _tag: 'Ship'; readonly releases: ReadonlyArray<PlannedRelease> }
   | {
       readonly _tag: 'Stop';
@@ -219,6 +223,20 @@ export type ReleasePlan =
       /** What the owner's Deploy ships: a breaking change bumped as requirement 15 says. */
       readonly releases: ReadonlyArray<PlannedRelease>;
     };
+
+const listed = (names: ReadonlyArray<string>): string =>
+  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
+
+/**
+ * Why nothing ships: a releasable commit that touches no release's paths points at the releases
+ * AGENTS.md names, such as a planet still naming its template's.
+ */
+const nothingReason = (histories: ReadonlyArray<ReleaseHistory>): string =>
+  histories.some(({ commits }) => bumpOfAll(commits) !== 'none')
+    ? `No feat, fix or perf commit touches the paths of ${listed(
+        histories.map(({ release }) => release.tag),
+      )}, the releases AGENTS.md names.`
+    : 'No feat, fix or perf commit to release.';
 
 /**
  * The releases a merge ships (spec 036, requirements 6 and 7): each release whose commits since
@@ -258,7 +276,7 @@ export const releasePlan = (
       migration = true;
     }
   }
-  if (releases.length === 0) return { _tag: 'Nothing' };
+  if (releases.length === 0) return { _tag: 'Nothing', reason: nothingReason(histories) };
   return reasons.length === 0
     ? { _tag: 'Ship', releases }
     : { _tag: 'Stop', reason: reasons.join(' '), migration, releases };

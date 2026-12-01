@@ -423,12 +423,7 @@ export const makeMissions = Effect.gen(function* () {
       }
       switch (planned.plan._tag) {
         case 'Nothing':
-          return finished(
-            mission,
-            'nothing-to-release',
-            'No feat, fix or perf commit to release.',
-            now,
-          );
+          return finished(mission, 'nothing-to-release', planned.plan.reason, now);
         case 'Stop':
           return finished(mission, 'awaiting-deploy', planned.plan.reason, now);
         case 'Ship':
@@ -948,12 +943,7 @@ export const makeMissions = Effect.gen(function* () {
       );
       if (planned._tag === 'Unsettled') return waitAgain(mission, planned.reason, now);
       if (planned.plan._tag === 'Nothing') {
-        return finished(
-          mission,
-          'nothing-to-release',
-          'No feat, fix or perf commit to release.',
-          now,
-        );
+        return finished(mission, 'nothing-to-release', planned.plan.reason, now);
       }
       return {
         ...releasing(
