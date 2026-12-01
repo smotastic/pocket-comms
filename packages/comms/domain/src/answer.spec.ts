@@ -163,6 +163,75 @@ describe('showsQuestion', () => {
 
     expect(showsQuestion(screen, [color, size])).toBe(false);
   });
+
+  describe('with a question taller than the screen', () => {
+    const summary = single(
+      'Is this summary correct?\n\nDECISIONS\n1. Pick several photos at once.\n2. The editor opens for each photo in turn.\n\nDONE WHEN: tests cover picking 1 and 3 photos. No ADR is needed.',
+      'Yes, correct',
+    );
+    // The tabs and the question's start are above the screen.
+    const cut = (...end: ReadonlyArray<string>) =>
+      [
+        '│ 2. The editor opens for each photo',
+        '│ in turn.',
+        '│',
+        '│ DONE WHEN: tests cover picking 1 and 3 photos. No ADR is needed.',
+        '',
+        ...end,
+        'Enter to select · ↑/↓ to navigate · Esc to cancel',
+      ].join('\n');
+
+    it('finds the end of the question above its options', () => {
+      const screen = cut('❯ 1. Yes, correct', '  2. No, needs changes', '  3. Type something.');
+
+      expect(showsQuestion(screen, [summary])).toBe(true);
+    });
+
+    it('refuses the end of another question', () => {
+      const other = single('Is this plan correct?\n\nNo ADR is needed.', 'Yes, correct');
+      const screen = cut('❯ 1. Yes, correct', '  2. No, needs changes');
+
+      expect(showsQuestion(screen, [other])).toBe(false);
+    });
+
+    it('refuses a screen without the options', () => {
+      expect(showsQuestion(cut(), [summary])).toBe(false);
+    });
+
+    it('finds the options below a question with its own numbered lines', () => {
+      const screen = [
+        '│ DECISIONS',
+        '│ 1. Pick several photos at once.',
+        '│ 2. The editor opens for each photo in turn.',
+        '│',
+        '│ DONE WHEN: tests cover picking 1 and 3 photos. No ADR is needed.',
+        '❯ 1. Yes, correct',
+      ].join('\n');
+
+      expect(showsQuestion(screen, [summary])).toBe(true);
+    });
+
+    it('refuses a short dialog below a blank screen top', () => {
+      const proceed = single('Is the summary correct? Then proceed?', 'Yes');
+      const screen = ['', '', 'proceed?', '❯ 1. Yes', '  2. No'].join('\n');
+
+      expect(showsQuestion(screen, [proceed])).toBe(false);
+    });
+
+    it('refuses an end that another question of the call shares', () => {
+      const first = single('Pick a colour. Which one?', 'Red');
+      const second = single('Pick a size. Which one?', 'Small');
+      const screen = ['│ Which one?', '❯ 1. Small'].join('\n');
+
+      expect(showsQuestion(screen, [first, second])).toBe(false);
+    });
+
+    it('refuses the options alone', () => {
+      const screen = ['❯ 1. Yes, correct', '  2. No, needs changes', 'Enter to select'].join('\n');
+
+      expect(showsQuestion(screen, [summary])).toBe(false);
+    });
+  });
 });
 
 describe('answerExcerpt', () => {
