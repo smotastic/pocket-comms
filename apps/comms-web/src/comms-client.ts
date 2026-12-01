@@ -133,7 +133,7 @@ export interface CommsClient {
   readonly keys: (ref: string, keys: ReadonlyArray<Key>) => Promise<void>;
   /**
    * Answers the waiting question call `call` with the chosen options' indexes, one list per
-   * question; a `question-not-waiting` problem means the question was answered or moved on.
+   * question; a `question-not-waiting` problem says why the dialog cannot take the answer.
    */
   readonly answer: (
     ref: string,
