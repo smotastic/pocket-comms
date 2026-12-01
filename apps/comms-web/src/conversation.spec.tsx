@@ -1283,7 +1283,9 @@ describe("answering an agent's question in the conversation", () => {
     await userEvent.click(screen.getByRole('button', { name: 'Send answers' }));
 
     expect(
-      await screen.findByText('This question was answered or moved on. Check the Screen view.'),
+      await screen.findByText(
+        "The agent's screen does not show this question. Check the Screen view.",
+      ),
     ).toBeDefined();
     expect((screen.getByRole('radio', { name: 'No undo' }) as HTMLInputElement).checked).toBe(true);
   });

@@ -75,17 +75,37 @@ const ESCAPES =
   // eslint-disable-next-line no-control-regex -- the escape sequences are what is removed.
   /\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b[@-_]/gu;
 
+const FIRST_OPTION = /^\s*(?:❯\s*)?1\.\s/u;
+
+// The index of the last line that matches, or -1.
+const lastIndexOf = (lines: ReadonlyArray<string>, pattern: RegExp) => {
+  const fromEnd = [...lines].reverse().findIndex((line) => pattern.test(line));
+  return fromEnd === -1 ? -1 : lines.length - 1 - fromEnd;
+};
+
+// A question taller than the screen pushes the tabs and its start off the top, and Claude keeps no
+// history of its dialog: the question then fills the screen from its first row and shows its end
+// above the options. Without the tabs the shown question is told apart only by that end, so an end
+// another question of the call shares does not count.
+const showsEndOf = (lines: ReadonlyArray<string>, questions: ReadonlyArray<Question>): boolean => {
+  const options = lastIndexOf(lines, FIRST_OPTION);
+  if (options <= 0 || withoutSpace(lines[0] ?? '') === '') return false;
+  const shown = withoutSpace(lines.slice(0, options).join(''));
+  const ends = questions.map((question) => withoutSpace(question.text).endsWith(shown));
+  return ends[0] === true && ends.filter(Boolean).length === 1;
+};
+
 /**
  * Whether the screen ends in the dialog of these questions, still fresh: no tab answered, not the
- * review, and the first question shown. The dialog wraps its text, so spaces and box drawing do
- * not count.
+ * review, and the first question shown, or its end when it does not fit on the screen. The dialog
+ * wraps its text, so spaces and box drawing do not count.
  */
 export const showsQuestion = (screen: string, questions: ReadonlyArray<Question>): boolean => {
   const first = questions[0];
   if (first === undefined) return false;
   const lines = screen.replace(ESCAPES, '').split('\n');
-  const tabRow = lines.length - 1 - [...lines].reverse().findIndex((line) => TAB_ROW.test(line));
-  if (tabRow === lines.length) return false;
+  const tabRow = lastIndexOf(lines, TAB_ROW);
+  if (tabRow === -1) return showsEndOf(lines, questions);
   const dialog = lines.slice(tabRow).join('\n');
   return (
     !(lines[tabRow] ?? '').includes('☒') &&

@@ -373,7 +373,7 @@ export const Conversation = ({
     asking === undefined || answer.error === null || answer.variables?.call !== asking.call
       ? undefined
       : answer.error instanceof RequestError && answer.error.problem === 'question-not-waiting'
-        ? 'This question was answered or moved on. Check the Screen view.'
+        ? `${answer.error.message} Check the Screen view.`
         : answer.error.message;
   const answering =
     asking === undefined || !answerable
