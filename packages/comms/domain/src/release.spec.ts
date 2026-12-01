@@ -139,7 +139,24 @@ describe('releasePlan', () => {
           },
         ],
       ),
-    ).toEqual({ _tag: 'Nothing' });
+    ).toEqual({ _tag: 'Nothing', reason: 'No feat, fix or perf commit to release.' });
+  });
+
+  it('says which releases a bumping commit misses when it touches none of their paths', () => {
+    const commits = [commit('feat!: a', 'apps/ephemeris/a.ts')];
+    expect(
+      releasePlan(
+        [],
+        [
+          { release: server, last, newest: last, commits },
+          { release: web, last, newest: last, commits },
+        ],
+      ),
+    ).toEqual({
+      _tag: 'Nothing',
+      reason:
+        'No feat, fix or perf commit touches the paths of home-server-v or home-web-v, the releases AGENTS.md names.',
+    });
   });
 
   it('starts from 0.0.0 before the first tag', () => {
