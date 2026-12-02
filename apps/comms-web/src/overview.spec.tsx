@@ -85,6 +85,23 @@ describe('the overview', () => {
     expect(header?.querySelector('[data-landmark]')).toBeNull();
   });
 
+  it('draws the Starfield behind the page, a canvas hidden from assistive technology', async () => {
+    renderApp({ client: fakeClient({ overview }).client });
+
+    await screen.findByRole('heading', { level: 1, name: 'Agents' });
+    const field = document.querySelector('[data-sky] canvas');
+    expect(field).not.toBeNull();
+    expect(field?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('keeps the still sky on every other screen, such as Settings', async () => {
+    renderApp({ client: fakeClient({ overview }).client, path: '/settings' });
+
+    await screen.findByRole('heading', { level: 1, name: 'Settings' });
+    expect(document.querySelector('[data-sky]')).not.toBeNull();
+    expect(document.querySelector('[data-sky] canvas')).toBeNull();
+  });
+
   it('marks a row whose agent has background work running', async () => {
     const waiting = fakeAgent({
       status: 'done',
