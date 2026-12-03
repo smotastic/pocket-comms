@@ -145,6 +145,9 @@ ${environment}
 \t<true/>
 \t<key>KeepAlive</key>
 \t<true/>
+\t<!-- Without it launchd throttles the agent's CPU and disk; the first start then takes a minute. -->
+\t<key>ProcessType</key>
+\t<string>Interactive</string>
 \t<key>ThrottleInterval</key>
 \t<integer>30</integer>
 \t<key>StandardOutPath</key>

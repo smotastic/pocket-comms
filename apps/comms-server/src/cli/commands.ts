@@ -62,8 +62,9 @@ export interface System {
 const DEFAULT_PORT = 4410;
 /** The server answers 403 to a request without the Tailscale login: it is up and checks it. */
 const UP = 403;
-const PROBES = 20;
+const PROBES = 120;
 const PROBE_INTERVAL = 500;
+const BOOTOUT_CHECKS = 20;
 /** The command's unpacked copy of a tarball, inside the install folder. */
 export const UNPACK_PREFIX = '.unpack-';
 const PARTIAL_SUFFIX = '.partial';
@@ -178,7 +179,7 @@ const startService = async (
     if (isLoaded(system, service)) {
       system.run('launchctl', ['bootout', `${domainOf(system)}/${service.label}`]);
       // bootout returns before the service is gone; bootstrap fails until it is.
-      for (let probe = 0; probe < PROBES && isLoaded(system, service); probe++) {
+      for (let probe = 0; probe < BOOTOUT_CHECKS && isLoaded(system, service); probe++) {
         await system.sleep(PROBE_INTERVAL);
       }
     }
@@ -196,7 +197,7 @@ const startService = async (
   return undefined;
 };
 
-/** Waits up to 10 seconds for the server to answer 403. */
+/** Waits up to 60 seconds for the server to answer 403: a first start on a cold disk is slow. */
 const serverAnswers = async (system: System, port: number) => {
   for (let probe = 0; probe < PROBES; probe++) {
     if ((await system.probe(port)) === UP) return true;

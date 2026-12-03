@@ -182,13 +182,13 @@ describe.each(['darwin', 'linux'] as const)('install on %s', (platform) => {
     expect(machine.folders.has(`${RELEASES}/0.12.0`)).toBe(false);
   });
 
-  it('fails and names the log when the server does not answer 403 within 10 seconds', async () => {
+  it('fails and names the log when the server does not answer 403 within 60 seconds', async () => {
     const machine = ready(platform);
     machine.probes = [0];
 
     expect(await install(machine.system, SOURCE)).toBe(1);
 
-    expect(machine.probedReleases).toHaveLength(20);
+    expect(machine.probedReleases).toHaveLength(120);
     expect(machine.err[0]).toMatch(
       /does not answer 403 on 127\.0\.0\.1:4500; see .*server\.log\./u,
     );
@@ -430,8 +430,8 @@ describe.each(['darwin', 'linux'] as const)('upgrade on %s', (platform) => {
 
   it('rolls back to the earlier release when the new server does not answer', async () => {
     const machine = await installed(platform);
-    // 20 probes for 0.13.0 fail, then 0.12.0 answers again.
-    machine.probes = [...Array.from({ length: 20 }, () => 0), 403];
+    // 120 probes for 0.13.0 fail, then 0.12.0 answers again.
+    machine.probes = [...Array.from({ length: 120 }, () => 0), 403];
 
     expect(await upgrade(machine.system, '/tmp/pocket-comms-0.13.0.tar.gz')).toBe(1);
 

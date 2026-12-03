@@ -108,6 +108,7 @@ describe('launchdPlist', () => {
     expect(plist).toContain(`<key>PATH</key>\n\t\t<string>${settings.path}</string>`);
     expect(plist).toContain('<key>RunAtLoad</key>\n\t<true/>');
     expect(plist).toContain('<key>KeepAlive</key>\n\t<true/>');
+    expect(plist).toContain('<key>ProcessType</key>\n\t<string>Interactive</string>');
     expect(plist).toContain(`<key>StandardOutPath</key>\n\t<string>${settings.log}</string>`);
     expect(plist).toContain(`<key>StandardErrorPath</key>\n\t<string>${settings.log}</string>`);
   });
