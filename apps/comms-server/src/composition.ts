@@ -84,7 +84,8 @@ export interface ServerOptions {
   /** Extra arguments for every agent the app starts. */
   readonly agentArgs: ReadonlyArray<string>;
   /** The Gitea server whose issues the app reads (spec 006). */
-  readonly gitea: Gitea.HttpOptions;
+  /** The app's Gitea; no URL means the instance has no forge (spec 044). */
+  readonly gitea: Omit<Gitea.HttpOptions, 'url'> & { readonly url: Option.Option<string> };
   /** The mission bot's token on that Gitea; none leaves missions off (spec 035). */
   readonly missionToken: Option.Option<Redacted.Redacted<string>>;
   /** The Claude settings of a mission's agent: auto mode and the deny list (ADR 0019). */
@@ -141,7 +142,10 @@ export const services = ({
       ? Hc.layerSocket({ path: hcSocketPath, agentArgs })
       : Herdr.layerSocket({ path: socketPath, agentArgs }),
     Repositories.layerGit({ root: repositoriesRoot, worktreesRoot }),
-    Gitea.layerHttp(gitea),
+    Option.match(gitea.url, {
+      onNone: () => Gitea.layerNone,
+      onSome: (url) => Gitea.layerHttp({ ...gitea, url }),
+    }),
     // The Claude hook (`claude-hook.ts`) keeps the waiting questions in the same state folder.
     Conversation.layerFiles({ home, questions: join(stateDir, 'questions') }),
     // Optional: without a model the server starts and the brainstorm says what is missing.
@@ -158,8 +162,9 @@ export const services = ({
     Planets.layerFile({ folder: stateDir }),
     Missions.layerFile({ folder: stateDir }),
     MissionBot.layer({
-      url: gitea.url,
-      token: missionToken,
+      // Without a forge there is no Gitea to work on, so the mission bot has no token.
+      url: Option.getOrElse(gitea.url, () => ''),
+      token: Option.isSome(gitea.url) ? missionToken : Option.none(),
       stateDir,
       settingsPath: missionSettings,
       statusLine:

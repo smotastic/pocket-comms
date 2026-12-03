@@ -44,7 +44,8 @@ export const serverConfig = Config.all({
     Config.withDefault(''),
     Config.map((args) => args.split(/\s+/u).filter((arg) => arg !== '')),
   ),
-  giteaUrl: Config.String('COMMS_GITEA_URL').pipe(Config.withDefault('http://localhost:3000')),
+  // The app's Gitea; none means the instance has no forge (spec 044, ADR 0025).
+  giteaUrl: optionalString('COMMS_GITEA_URL'),
   // A secret: it stays redacted, and an empty value counts as none (spec 006, requirement 2).
   giteaToken: Config.option(Config.Redacted('COMMS_GITEA_TOKEN')).pipe(
     Config.map(Option.filter((token) => Redacted.value(token).trim() !== '')),

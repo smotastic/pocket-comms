@@ -30,7 +30,7 @@ const serve = (configFile: string | undefined) =>
         url: `http://${HOST}:${config.port}`,
         multiplexer: config.multiplexer,
         socket: config.multiplexer === 'hc' ? config.hcSocketPath : config.socketPath,
-        gitea: config.giteaUrl,
+        gitea: Option.getOrElse(config.giteaUrl, () => 'none'),
         giteaToken: Option.isSome(config.giteaToken) ? 'set' : 'not set',
         missionToken: Option.isSome(config.missionToken) ? 'set' : 'not set',
         deployScript: Option.getOrElse(config.deployScript, () => 'not set'),

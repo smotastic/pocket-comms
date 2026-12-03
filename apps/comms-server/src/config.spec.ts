@@ -29,7 +29,7 @@ describe('serverConfig', () => {
         repositoriesRoot: `${homedir()}/Development/projects`,
         worktreesRoot: `${homedir()}/.herdr/worktrees`,
         agentArgs: [],
-        giteaUrl: 'http://localhost:3000',
+        giteaUrl: Option.none(),
         giteaHosts: ['gitea'],
         seedExclude: [],
         stateDir: `${homedir()}/.pocket-comms`,
@@ -61,7 +61,7 @@ describe('serverConfig', () => {
         repositoriesRoot: '/srv/planets',
         worktreesRoot: '/srv/worktrees',
         agentArgs: ['--model', 'opus'],
-        giteaUrl: 'https://git.example.com',
+        giteaUrl: Option.some('https://git.example.com'),
         giteaHosts: ['gitea', 'git.example.com'],
         seedExclude: ['pocket-cloud', 'pocket-mission'],
         stateDir: '/srv/state',
@@ -96,6 +96,18 @@ describe('serverConfig', () => {
         COMMS_SPEECH_MODEL: 'Systran/faster-whisper-small',
       }),
     ),
+  );
+
+  it.effect('has no forge without a Gitea URL, or with an empty one (spec 044)', () =>
+    Effect.gen(function* () {
+      const none = yield* serverConfig.pipe(withEnv({ COMMS_ALLOWED_LOGIN: 'someone@' }));
+      const empty = yield* serverConfig.pipe(
+        withEnv({ COMMS_ALLOWED_LOGIN: 'someone@', COMMS_GITEA_URL: '  ' }),
+      );
+
+      expect(Option.isNone(none.giteaUrl)).toBe(true);
+      expect(Option.isNone(empty.giteaUrl)).toBe(true);
+    }),
   );
 
   it.effect('treats an empty Gitea token as none and never shows it', () =>
