@@ -116,7 +116,8 @@ Each step is a full flight with its own issue, spec and ADR, in this order.
    GitHub, registers at **manual**: task starts, agents, conversations, the logbook and the specs
    repository work; preflight says the forge is not supported, so no missions and no Autopilot.
    ADR: what a planet declares, what an instance configures, and what no forge means for each
-   autonomy level.
+   autonomy level. _Done:_ spec 041, ADR 0022; the other pocket planets still declare their
+   `verify` (and `deploy`) in a hop each.
 7. **Specs repository.** One repository per instance holds every planet's specs, plans and
    tasks, as `<planet>/NNN-slug/{spec,plan,tasks}.md`, numbered per planet; it is never a planet.
    ADRs, the glossary, `AGENTS.md` and the constitution stay in the planet. A full flight's

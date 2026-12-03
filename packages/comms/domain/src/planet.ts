@@ -1,4 +1,5 @@
 import { OTHER_GROUP, type Workspace } from './workspace.js';
+import { DEPLOY_RECIPES, type PlanetProfileResult } from './profile.js';
 import type { ReleaseSettingsResult } from './release.js';
 
 // The rules of planets and preflight (spec 034, ADR 0018): which repositories are planets, their
@@ -24,23 +25,22 @@ export interface PlanetRegistry {
   readonly appsSeeded?: boolean | undefined;
 }
 
-/** The repositories the one-time seed never registers. */
-export const LEFT_OUT_OF_SEED: ReadonlySet<string> = new Set(['pocket-cloud', 'pocket-mission']);
-
 const sorted = (planets: ReadonlyArray<PlanetSettings>): PlanetRegistry => ({
   planets: [...planets].sort((a, b) => a.name.localeCompare(b.name)),
 });
 
 /**
  * The registry the server starts with when it has none: every repository whose `origin` is on the
- * app's Gitea, except the ones left out, at `manual`.
+ * app's Gitea, except the ones the instance leaves out (`COMMS_SEED_EXCLUDE`, spec 041), at
+ * `manual`.
  */
 export const seedPlanets = (
   repositories: ReadonlyArray<{ readonly name: string; readonly onGitea: boolean }>,
+  excluded: ReadonlySet<string>,
 ): PlanetRegistry =>
   sorted(
     repositories
-      .filter((repository) => repository.onGitea && !LEFT_OUT_OF_SEED.has(repository.name))
+      .filter((repository) => repository.onGitea && !excluded.has(repository.name))
       .map((repository) => ({ name: repository.name, autonomy: 'manual' })),
   );
 
@@ -69,6 +69,13 @@ export const CHOOSABLE_LEVELS: ReadonlySet<AutonomyLevel> = new Set([
   'autopilot',
 ]);
 
+/**
+ * Whether the owner may choose `level` on a planet: on a forge Pocket Comms does not support only
+ * manual, since missions and Autopilot need its issues, pull requests and CI (spec 041).
+ */
+export const levelAllowed = (level: AutonomyLevel, forgeSupported: boolean): boolean =>
+  forgeSupported || level === 'manual';
+
 /** The registry with the planet's chosen level set to `level`; none when it is not a planet. */
 export const chooseAutonomy = (
   registry: PlanetRegistry,
@@ -85,19 +92,10 @@ export const chooseAutonomy = (
     : undefined;
 
 /**
- * The apps today's planets may deploy, seeded once (spec 037, requirement 13): each deploys the
- * app of its own name, pocket-home its server and web app; every other planet none.
+ * The registry with the allowed apps seeded, once; none when they were seeded already. Every planet
+ * without allowed apps gets none, until the owner allows one (spec 037; no seeded app since spec
+ * 041).
  */
-export const SEEDED_APPS: Readonly<Record<string, ReadonlyArray<string>>> = {
-  'pocket-comms': ['pocket-comms'],
-  'pocket-lens': ['pocket-lens'],
-  'pocket-coach': ['pocket-coach'],
-  'pocket-galaxy': ['pocket-galaxy'],
-  'pocket-learning': ['pocket-learning'],
-  'pocket-home': ['pocket-home-server', 'pocket-home-web'],
-};
-
-/** The registry with the allowed apps seeded, once; none when they were seeded already. */
 export const seedAllowedApps = (registry: PlanetRegistry): PlanetRegistry | undefined =>
   registry.appsSeeded === true
     ? undefined
@@ -105,7 +103,7 @@ export const seedAllowedApps = (registry: PlanetRegistry): PlanetRegistry | unde
         appsSeeded: true,
         planets: registry.planets.map((planet) => ({
           ...planet,
-          apps: planet.apps ?? SEEDED_APPS[planet.name] ?? [],
+          apps: planet.apps ?? [],
         })),
       };
 
@@ -145,7 +143,8 @@ export interface CiRun {
 
 /** What preflight is computed from, read from the planet's default branch on Gitea. */
 export type PreflightFacts =
-  | { readonly _tag: 'NotOnGitea' }
+  /** The origin is on another forge, or none: `host` is the origin's host, when it has one. */
+  | { readonly _tag: 'NotOnGitea'; readonly host: string | undefined }
   | { readonly _tag: 'Unreadable'; readonly reason: string }
   | {
       readonly _tag: 'Read';
@@ -154,8 +153,8 @@ export type PreflightFacts =
       readonly workflows: boolean;
       /** The push runs on the default branch, newest first; none when Gitea does not list them. */
       readonly runs: ReadonlyArray<CiRun> | undefined;
-      /** The text of the top-level `package.json`; none when there is none. */
-      readonly packageJson: string | undefined;
+      /** The planet's profile from its AGENTS.md, or why it has none (spec 041). */
+      readonly profile: PlanetProfileResult;
       /** What the mission bot may do on the repository (spec 035). */
       readonly bot: BotFacts;
       /** What the deploy checks read (spec 036). */
@@ -168,6 +167,8 @@ export type PreflightFacts =
 export interface DeployFacts {
   /** The releases of the AGENTS.md block, or why there are none. */
   readonly settings: ReleaseSettingsResult;
+  /** The deploy recipe the planet's profile names (spec 041). */
+  readonly recipe: string | undefined;
   /** Whether the server knows pocket-cloud's deploy script (`COMMS_DEPLOY_SCRIPT`). */
   readonly script: boolean;
   /** What the deploy script says of each app the releases name. */
@@ -204,17 +205,22 @@ export type BotFacts =
     };
 
 export const PREFLIGHT_CHECKS = [
-  'gitea',
+  'forge',
   'agents-md',
   'ci-workflow',
   'ci-green',
-  'verify-script',
+  'verify-command',
   'mission-bot',
   'last-deploy',
 ] as const;
 
 /** The checks that decide whether a planet deploys; they never change go or no-go (spec 036). */
-export const DEPLOY_CHECKS = ['release-settings', 'deploy-script', 'deploy-apps'] as const;
+export const DEPLOY_CHECKS = [
+  'deploy-recipe',
+  'release-settings',
+  'deploy-script',
+  'deploy-apps',
+] as const;
 
 export type DeployCheckName = (typeof DEPLOY_CHECKS)[number];
 
@@ -253,7 +259,20 @@ const lastDeploy = (facts: LastDeployFacts): Omit<PreflightCheck, 'check'> => {
   };
 };
 
-/** The deploy checks of a planet (spec 036, requirement 3). */
+/** Whether the planet names a deploy recipe Pocket Comms knows, when a release names an app. */
+const deployRecipe = (
+  recipe: string | undefined,
+  apps: ReadonlyArray<string>,
+): Omit<PreflightCheck, 'check'> =>
+  recipe === undefined
+    ? apps.length === 0
+      ? { passed: true, reason: 'No release names an app; no deploy recipe is needed.' }
+      : { passed: false, reason: 'AGENTS.md names no deploy recipe.' }
+    : DEPLOY_RECIPES.has(recipe)
+      ? { passed: true, reason: `The profile names the deploy recipe ${recipe}.` }
+      : { passed: false, reason: `${recipe} is not a deploy recipe Pocket Comms knows.` };
+
+/** The deploy checks of a planet (spec 036, requirement 3; the recipe since spec 041). */
 export const deployChecksOf = (facts: DeployFacts): Preflight['deploy'] => {
   const settings = facts.settings;
   const apps =
@@ -265,6 +284,7 @@ export const deployChecksOf = (facts: DeployFacts): Preflight['deploy'] => {
   const notReady = facts.apps.filter((each) => apps.includes(each.app) && !each.ready);
   const notAllowed = [...new Set(apps)].filter((app) => !facts.allowed.includes(app));
   const checks: ReadonlyArray<PreflightCheck> = [
+    { check: 'deploy-recipe', ...deployRecipe(facts.recipe, apps) },
     {
       check: 'release-settings',
       ...(settings._tag === 'Settings'
@@ -315,6 +335,18 @@ export const deployChecksOf = (facts: DeployFacts): Preflight['deploy'] => {
   };
 };
 
+const ON_GITEA = "The repository is on the app's Gitea.";
+
+const URL_ORIGIN = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]*@)?(\[[^\]]+\]|[^:/]+)/iu;
+const SCP_ORIGIN = /^(?:[^@/:]+@)?([^:/]+):(?!\/\/)/u;
+
+/**
+ * The host of a git origin, such as `github.com` of `git@github.com:owner/repo.git` or
+ * `https://github.com/owner/repo`; none for a local path (spec 041).
+ */
+export const originHost = (url: string): string | undefined =>
+  (URL_ORIGIN.exec(url) ?? SCP_ORIGIN.exec(url))?.[1] ?? undefined;
+
 const IGNORED_CONCLUSIONS: ReadonlySet<string> = new Set(['cancelled', 'skipped']);
 
 const ciGreen = (
@@ -363,58 +395,52 @@ const missionBot = (bot: BotFacts): Omit<PreflightCheck, 'check'> => {
   }
 };
 
-const verifyScript = (
-  branch: string,
-  packageJson: string | undefined,
-): Omit<PreflightCheck, 'check'> => {
-  if (packageJson === undefined) {
-    return { passed: false, reason: `${branch} has no package.json at its top level.` };
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(packageJson);
-  } catch {
-    return { passed: false, reason: `package.json on ${branch} is not JSON.` };
-  }
-  const scripts =
-    typeof parsed === 'object' && parsed !== null && 'scripts' in parsed
-      ? parsed.scripts
-      : undefined;
-  const verify =
-    typeof scripts === 'object' && scripts !== null && 'verify' in scripts
-      ? scripts.verify
-      : undefined;
-  return typeof verify === 'string' && verify.trim() !== ''
-    ? { passed: true, reason: `package.json on ${branch} has a verify script.` }
-    : { passed: false, reason: `package.json on ${branch} has no verify script.` };
+const verifyCommand = (profile: PlanetProfileResult): Omit<PreflightCheck, 'check'> => {
+  if (profile._tag === 'Invalid') return { passed: false, reason: profile.reason };
+  return profile.profile.verify === undefined
+    ? {
+        passed: false,
+        reason: 'The `json mission-control` block of AGENTS.md names no `verify` command.',
+      }
+    : {
+        passed: true,
+        reason: `The profile names the verify command \`${profile.profile.verify}\`.`,
+      };
 };
 
 /** Preflight of a planet: every check with its reason, go only when every check passes. */
 export const preflightOf = (facts: PreflightFacts): Preflight => {
   if (facts._tag !== 'Read') {
-    const reason =
-      facts._tag === 'NotOnGitea' ? "Its origin is not on the app's Gitea." : facts.reason;
+    // An unreadable Gitea is still the app's Gitea: the forge passes, the rest is not checked.
+    const forge: Omit<PreflightCheck, 'check'> =
+      facts._tag === 'NotOnGitea'
+        ? {
+            passed: false,
+            reason:
+              facts.host === undefined
+                ? 'Its origin is not a repository URL.'
+                : `${facts.host} is a forge Pocket Comms does not support.`,
+          }
+        : { passed: true, reason: ON_GITEA };
+    const rest =
+      facts._tag === 'NotOnGitea'
+        ? 'Not checked: the forge is not supported.'
+        : `Not checked: ${facts.reason}`;
     return {
       result: 'no-go',
-      checks: PREFLIGHT_CHECKS.map((check) => ({
-        check,
-        passed: false,
-        reason: check === 'gitea' ? reason : 'Not checked: Gitea cannot be read.',
-      })),
+      checks: PREFLIGHT_CHECKS.map((check) =>
+        check === 'forge' ? { check, ...forge } : { check, passed: false, reason: rest },
+      ),
       deploy: {
         deploys: false,
-        checks: DEPLOY_CHECKS.map((check) => ({
-          check,
-          passed: false,
-          reason: 'Not checked: Gitea cannot be read.',
-        })),
+        checks: DEPLOY_CHECKS.map((check) => ({ check, passed: false, reason: rest })),
         apps: [],
       },
     };
   }
   const branch = facts.defaultBranch;
   const checks: ReadonlyArray<PreflightCheck> = [
-    { check: 'gitea', passed: true, reason: "The repository is on the app's Gitea." },
+    { check: 'forge', passed: true, reason: ON_GITEA },
     {
       check: 'agents-md',
       ...(facts.agentsMd
@@ -431,7 +457,7 @@ export const preflightOf = (facts: PreflightFacts): Preflight => {
           }),
     },
     { check: 'ci-green', ...ciGreen(branch, facts.runs) },
-    { check: 'verify-script', ...verifyScript(branch, facts.packageJson) },
+    { check: 'verify-command', ...verifyCommand(facts.profile) },
     { check: 'mission-bot', ...missionBot(facts.bot) },
     { check: 'last-deploy', ...lastDeploy(facts.lastDeploy) },
   ];

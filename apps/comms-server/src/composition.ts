@@ -91,6 +91,8 @@ export interface ServerOptions {
   readonly missionStatusLine?: ReadonlyArray<string>;
   /** pocket-cloud's deploy script; none leaves deploys off (spec 036). */
   readonly deployScript?: Option.Option<string>;
+  /** The repositories the one-time seed of the planets leaves out (spec 041); none by default. */
+  readonly seedExclude?: ReadonlyArray<string>;
   /**
    * The folder of the server's stored state: the brainstorm (spec 013), images (spec 014),
    * the activity timeline (spec 017), push devices (spec 018), quick replies (spec 025) and the attached pull requests (spec 031).
@@ -168,19 +170,20 @@ export const herdrReadiness = MultiplexerOutbound.use(
 ).pipe(Effect.asVoid);
 
 /** Registers the planets once, when the server starts without a registry (spec 034). */
-const seedPlanetsLayer = Layer.effectDiscard(
-  makePlanetRegistry.pipe(
-    Effect.flatMap((registry) => registry.seed),
-    Effect.catchTag('PlanetsStoreError', (error) =>
-      Effect.logError('The planets were not seeded').pipe(
-        Effect.annotateLogs({ reason: error.reason }),
+const seedPlanetsLayer = (excluded: ReadonlyArray<string>) =>
+  Layer.effectDiscard(
+    makePlanetRegistry.pipe(
+      Effect.flatMap((registry) => registry.seed(new Set(excluded))),
+      Effect.catchTag('PlanetsStoreError', (error) =>
+        Effect.logError('The planets were not seeded').pipe(
+          Effect.annotateLogs({ reason: error.reason }),
+        ),
       ),
     ),
-  ),
-);
+  );
 
 /** Every route of the server, with the use cases on the adapters. */
-export const server = ({ allowedLogin, webDist, ...adapters }: ServerOptions) =>
+export const server = ({ allowedLogin, webDist, seedExclude, ...adapters }: ServerOptions) =>
   commsServerLayer({
     allowedLogin,
     readiness: herdrReadiness,
@@ -201,7 +204,7 @@ export const server = ({ allowedLogin, webDist, ...adapters }: ServerOptions) =>
       PlanetsInbound.layer,
       MissionsInbound.layer,
       AutopilotInbound.layer,
-      seedPlanetsLayer,
+      seedPlanetsLayer(seedExclude ?? []),
     ]),
     Layer.provideMerge(services(adapters)),
   );

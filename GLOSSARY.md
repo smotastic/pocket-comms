@@ -191,6 +191,11 @@ _Avoid_: incident, rollback ticket
 The checklist that tells whether a planet is ready for missions; its result is **go** or **no-go**.
 _Avoid_: readiness check, agent readiness, health check
 
+**Planet profile**:
+What a planet declares about itself in the `json mission-control` block of its `AGENTS.md`: its
+verify command, an optional conventions check, an optional deploy recipe and its releases.
+_Avoid_: planet config, manifest
+
 **Autonomy level**:
 How much Mission Control may do on a planet alone: **manual**, **missions** or **autopilot**.
 _Avoid_: mode, trust level

@@ -1,6 +1,7 @@
 import {
   chooseAutonomy,
   effectiveAutonomy,
+  levelAllowed,
   allowApps,
   lastDeploy,
   notLiveTags,
@@ -9,7 +10,9 @@ import {
   type LastDeployFacts,
   type AutonomyLevel,
   orderPlanets,
+  originHost,
   preflightOf,
+  profileOf,
   registerPlanet,
   unregisterPlanet,
   type Preflight,
@@ -21,7 +24,12 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Ref from 'effect/Ref';
 import type { PlanetDto, PlanetsDto, PreflightDto } from '../dto/task.dto.js';
-import { PlanetExistsError, PlanetNotFoundError, RepositoryNotFoundError } from '../errors.js';
+import {
+  ForgeNotSupportedError,
+  PlanetExistsError,
+  PlanetNotFoundError,
+  RepositoryNotFoundError,
+} from '../errors.js';
 import { GiteaOutbound, type LinkedRepository } from '../ports/gitea.outbound.port.js';
 import { DeployOutbound } from '../ports/deploy.outbound.port.js';
 import { MissionBotOutbound } from '../ports/mission-bot.outbound.port.js';
@@ -77,6 +85,7 @@ export const makePlanets = Effect.gen(function* () {
       const allowed =
         (yield* registry).planets.find((settings) => settings.name === planet)?.apps ?? [];
       const settings = releaseSettingsOf(agentsMd);
+      const profile = profileOf(agentsMd);
       const apps =
         settings._tag === 'Settings'
           ? [
@@ -91,6 +100,7 @@ export const makePlanets = Effect.gen(function* () {
         planet,
         allowed,
         settings,
+        recipe: profile._tag === 'Profile' ? profile.profile.deploy : undefined,
         script: deployOutbound.configured,
         apps: deployOutbound.configured
           ? yield* Effect.forEach(apps, deployOutbound.check, { concurrency: 'unbounded' })
@@ -128,7 +138,7 @@ export const makePlanets = Effect.gen(function* () {
         } satisfies PreflightFacts;
       }
       const ref = branch.value;
-      const [agentsMd, agentsMdText, workflows, runs, packageJson] = yield* Effect.all(
+      const [agentsMd, agentsMdText, workflows, runs] = yield* Effect.all(
         [
           giteaOutbound.entryNames(repository, ref, 'AGENTS.md'),
           giteaOutbound.fileText(repository, ref, 'AGENTS.md'),
@@ -136,7 +146,6 @@ export const makePlanets = Effect.gen(function* () {
             giteaOutbound.entryNames(repository, ref, folder),
           ),
           giteaOutbound.pushRuns(repository, ref),
-          giteaOutbound.fileText(repository, ref, 'package.json'),
         ],
         { concurrency: 'unbounded' },
       );
@@ -146,7 +155,7 @@ export const makePlanets = Effect.gen(function* () {
         agentsMd: agentsMd.length > 0,
         workflows: workflows.flat().some(isWorkflow),
         runs: Option.getOrUndefined(runs),
-        packageJson: Option.getOrUndefined(packageJson),
+        profile: profileOf(Option.getOrUndefined(agentsMdText)),
         bot: yield* missionBot.facts(repository),
         deploy: yield* deployFacts(planet, Option.getOrUndefined(agentsMdText)),
         lastDeploy: yield* lastDeployFacts(planet, repository),
@@ -168,7 +177,7 @@ export const makePlanets = Effect.gen(function* () {
     const repository = Option.flatMap(origin, giteaOutbound.repositoryOf);
     return preflightOf(
       Option.isNone(repository)
-        ? { _tag: 'NotOnGitea' }
+        ? { _tag: 'NotOnGitea', host: Option.getOrUndefined(Option.map(origin, originHost)) }
         : yield* factsOf(planet.name, repository.value),
     );
   });
@@ -235,11 +244,20 @@ export const makePlanets = Effect.gen(function* () {
     } satisfies PreflightDto;
   });
 
-  /** Sets the planet's chosen autonomy level (spec 035, autopilot since spec 038). */
+  /**
+   * Sets the planet's chosen autonomy level (spec 035, autopilot since spec 038); only manual on
+   * a forge Pocket Comms does not support (spec 041).
+   */
   const choose = Effect.fn('Planets.choose')(function* (name: string, level: AutonomyLevel) {
     const { registry } = yield* split;
-    if (!registry.planets.some((planet) => planet.name === name)) {
-      return yield* new PlanetNotFoundError({ planet: name });
+    const planet = yield* find(name);
+    const origin = yield* repositoriesOutbound.originUrl(planet);
+    const onGitea = Option.isSome(Option.flatMap(origin, giteaOutbound.repositoryOf));
+    if (!levelAllowed(level, onGitea)) {
+      return yield* new ForgeNotSupportedError({
+        planet: name,
+        host: Option.getOrUndefined(Option.map(origin, originHost)),
+      });
     }
     const next = chooseAutonomy(registry, name, level);
     if (next === undefined) return yield* new PlanetNotFoundError({ planet: name });

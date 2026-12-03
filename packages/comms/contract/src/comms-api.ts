@@ -609,17 +609,22 @@ const AUTONOMY_LEVELS = ['manual', 'missions', 'autopilot'] as const;
 
 /** The preflight checks this contract knows, in their fixed order. */
 export const KNOWN_PREFLIGHT_CHECKS = [
-  'gitea',
+  'forge',
   'agents-md',
   'ci-workflow',
   'ci-green',
-  'verify-script',
+  'verify-command',
   'mission-bot',
   'last-deploy',
 ] as const;
 
 /** The deploy checks a server of this version computes (spec 036). */
-export const KNOWN_DEPLOY_CHECKS = ['release-settings', 'deploy-script', 'deploy-apps'] as const;
+export const KNOWN_DEPLOY_CHECKS = [
+  'deploy-recipe',
+  'release-settings',
+  'deploy-script',
+  'deploy-apps',
+] as const;
 
 export const PreflightCheck = Schema.Struct({
   // A string, not the known names alone, so a client built before the server added a check still
@@ -642,7 +647,7 @@ export const Preflight = Schema.Struct({
   }),
   checks: Schema.Array(PreflightCheck).annotate({
     description: 'Every check, in their fixed order.',
-    examples: [[{ check: 'gitea', passed: true, reason: "The repository is on the app's Gitea." }]],
+    examples: [[{ check: 'forge', passed: true, reason: "The repository is on the app's Gitea." }]],
   }),
   autonomy: Schema.Struct({
     chosen: Schema.Literals(AUTONOMY_LEVELS).annotate({
@@ -1891,12 +1896,17 @@ const planets = HttpApiGroup.make('planets')
       params: { planet: PlanetParam },
       payload: ChooseAutonomyRequest,
       success: HttpApiSchema.NoContent,
-      error: [Problems.NotFound, Problems.Validation, Problems.ServiceUnavailable],
+      error: [
+        Problems.NotFound,
+        Problems.Validation,
+        Problems.ServiceUnavailable,
+        Problems.Conflict,
+      ],
     }).annotateMerge(
       OpenApi.annotations({
         summary: "Choose a planet's autonomy level",
         description:
-          'Sets the level the owner chose: manual, missions or autopilot. Preflight still lowers it to manual on no-go, and autopilot to missions when the planet does not deploy (spec 038).',
+          'Sets the level the owner chose: manual, missions or autopilot. Preflight still lowers it to manual on no-go, and autopilot to missions when the planet does not deploy (spec 038). On a forge Pocket Comms does not support only manual may be chosen; missions and autopilot answer 409 (spec 041).',
       }),
     ),
     HttpApiEndpoint.put('allowApps', '/planets/:planet/apps', {

@@ -19,12 +19,14 @@ Types: `feat` (behaviour a user or caller can observe) · `fix` · `refactor` ·
 - The description is imperative, starts lowercase and has no trailing period. The scope is a
   lowercase technical area, never an issue number. `!` after type or scope marks a breaking change.
 - If one diff does two things, make two commits.
-- Validate before the object exists, when the planet has the validator:
+- Validate before the object exists with the `conventions` command of the planet profile, the
+  `json mission-control` block of its `AGENTS.md` (such as `pnpm validate:conventions`); skip it
+  when the profile names none:
 
   ```bash
-  pnpm validate:conventions --branch '<name>'
-  printf '%s' "$subject" | pnpm validate:conventions --commit -
-  pnpm validate:conventions --title '<title>'
+  <conventions> --branch '<name>'
+  printf '%s' "$subject" | <conventions> --commit -
+  <conventions> --title '<title>'
   ```
 
 ## Pull request
@@ -60,7 +62,8 @@ Types: `feat` (behaviour a user or caller can observe) · `fix` · `refactor` ·
 
 ## Deploy
 
-Deploy only when the planet's `AGENTS.md` names a deploy recipe with a health check and a
-rollback. Then follow it after the merge: deploy, run the health check, and roll back if it
+Deploy only when the planet profile names a `deploy` recipe with a health check and a rollback
+(`pocket-cloud`: pocket-cloud's `scripts/deploy.sh`, as its `AGENTS.md` describes). Then follow it
+after the merge: deploy, run the health check, and roll back if it
 fails; a rollback is reported to the owner. Without such a recipe, the flight ends at the merge:
 tell the owner what merged and that the deploy is theirs.

@@ -27,6 +27,7 @@ import {
   ProposalDecidedError,
   ProposalNotFoundError,
   PushInbound,
+  ForgeNotSupportedError,
   PlanetExistsError,
   PlanetsInbound,
   MissionsInbound,
@@ -591,7 +592,7 @@ describe('the tasks API', () => {
     const preflight = {
       result: 'no-go' as const,
       checks: [
-        { check: 'gitea' as const, passed: true, reason: "The repository is on the app's Gitea." },
+        { check: 'forge' as const, passed: true, reason: "The repository is on the app's Gitea." },
         {
           check: 'ci-green' as const,
           passed: false,
@@ -628,6 +629,24 @@ describe('the tasks API', () => {
 
     expect(response.status).toBe(204);
     expect(chosen).toEqual(['app missions']);
+  });
+
+  it('answers 409 when the forge of the planet is not supported (spec 041)', async () => {
+    const call = servePlanets({
+      choose: (planet) => Effect.fail(new ForgeNotSupportedError({ planet, host: 'github.com' })),
+    });
+
+    const response = await call('/api/v1/planets/app/autonomy', {
+      ...json({ level: 'missions' }),
+      method: 'PUT',
+    });
+
+    expect(response.status).toBe(409);
+    const problem = await response.json();
+    expect(problem.type).toContain('forge-not-supported');
+    expect(problem.detail).toBe(
+      'github.com is a forge Pocket Comms does not support, so app stays at manual.',
+    );
   });
 
   const serveAutopilot = (autopilot: Partial<AutopilotInbound['Service']>) =>

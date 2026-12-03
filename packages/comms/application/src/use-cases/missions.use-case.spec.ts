@@ -17,9 +17,8 @@ const ready = (state: FakeState['Service']) => {
   state.giteaRepositories.set('owner/app', {
     defaultBranch: 'master',
     files: new Map([
-      ['AGENTS.md', '# app'],
+      ['AGENTS.md', '# app\n\n```json mission-control\n{"verify":"make check"}\n```\n'],
       ['.github/workflows/ci.yml', 'on: push'],
-      ['package.json', '{"scripts":{"verify":"pocket-ci verify"}}'],
     ]),
     runs: [{ status: 'completed', conclusion: 'success' }],
   });
@@ -325,7 +324,7 @@ describe('a running mission', () => {
       expect(log[0]).toMatchObject({
         issue: { number: 7 },
         state: 'not-deployed',
-        reason: 'AGENTS.md has no `json mission-control` block.',
+        reason: 'The `json mission-control` block names no release.',
         pullRequest: { number: 12, url: 'http://gitea.test/owner/app/pulls/12' },
       });
       expect(state.calls.some((call) => call.method === 'closeWorkspace')).toBe(true);
@@ -539,7 +538,7 @@ describe('the mission log', () => {
 
 describe('releasing and deploying a merged mission (spec 036)', () => {
   const block = (releases: string, migrations = '[]') =>
-    `# app\n\n\`\`\`json mission-control\n{"releases":${releases},"migrations":${migrations}}\n\`\`\`\n`;
+    `# app\n\n\`\`\`json mission-control\n{"verify":"make check","deploy":"pocket-cloud","releases":${releases},"migrations":${migrations}}\n\`\`\`\n`;
   const RELEASES =
     '[{"tag":"app-v","paths":["apps/"],"workflow":"release.yml","app":"pocket-app"}]';
 

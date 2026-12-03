@@ -35,6 +35,7 @@ export const planetsHandlers = HttpApiBuilder.group(
         planetsInbound.choose(params.planet, payload.level).pipe(
           Effect.catchTags({
             PlanetNotFoundError: problems.planetNotFound,
+            ForgeNotSupportedError: problems.forgeNotSupported,
             InvalidInputError: problems.invalidInput,
             PlanetsStoreError: problems.planetsUnavailable,
           }),

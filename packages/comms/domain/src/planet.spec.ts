@@ -4,7 +4,9 @@ import {
   chooseAutonomy,
   seedAllowedApps,
   effectiveAutonomy,
+  levelAllowed,
   planetWorkspaces,
+  originHost,
   preflightOf,
   registerPlanet,
   seedPlanets,
@@ -24,13 +26,23 @@ const read = (
   agentsMd: true,
   workflows: true,
   runs: [{ status: 'completed', conclusion: 'success' }],
-  packageJson: JSON.stringify({ scripts: { verify: 'pocket-ci verify' } }),
+  profile: {
+    _tag: 'Profile',
+    profile: {
+      verify: 'pnpm verify:local',
+      conventions: undefined,
+      deploy: 'pocket-cloud',
+      releases: [],
+      migrations: [],
+    },
+  },
   bot: { _tag: 'Read', canPush: true, canWriteIssues: true },
   deploy: {
     settings: {
       _tag: 'Settings',
       settings: { releases: [{ tag: 'app-v', paths: [], app: 'pocket-app' }], migrations: [] },
     },
+    recipe: 'pocket-cloud',
     script: true,
     apps: [{ app: 'pocket-app', ready: true, reason: 'pocket-app is ready.' }],
     planet: 'pocket-app',
@@ -44,15 +56,25 @@ const check = (facts: PreflightFacts, name: string) =>
   preflightOf(facts).checks.find((candidate) => candidate.check === name);
 
 describe('the seed', () => {
-  it('registers the repositories on Gitea at manual, but never pocket-cloud or pocket-mission', () => {
-    expect(
-      seedPlanets([
-        { name: 'pocket-home', onGitea: true },
-        { name: 'pocket-cloud', onGitea: true },
-        { name: 'pocket-mission', onGitea: true },
-        { name: 'setup', onGitea: false },
-      ]),
-    ).toEqual({ planets: [{ name: 'pocket-home', autonomy: 'manual' }] });
+  const repositories = [
+    { name: 'pocket-home', onGitea: true },
+    { name: 'pocket-cloud', onGitea: true },
+    { name: 'pocket-mission', onGitea: true },
+    { name: 'setup', onGitea: false },
+  ];
+
+  it('registers the repositories on Gitea at manual, but never the ones left out', () => {
+    expect(seedPlanets(repositories, new Set(['pocket-cloud', 'pocket-mission']))).toEqual({
+      planets: [{ name: 'pocket-home', autonomy: 'manual' }],
+    });
+  });
+
+  it('leaves no repository out unless the instance says so (spec 041)', () => {
+    expect(seedPlanets(repositories, new Set()).planets.map((planet) => planet.name)).toEqual([
+      'pocket-cloud',
+      'pocket-home',
+      'pocket-mission',
+    ]);
   });
 });
 
@@ -105,29 +127,43 @@ describe('preflight', () => {
     const preflight = preflightOf(read());
     expect(preflight.result).toBe('go');
     expect(preflight.checks.map(({ check, passed }) => [check, passed])).toEqual([
-      ['gitea', true],
+      ['forge', true],
       ['agents-md', true],
       ['ci-workflow', true],
       ['ci-green', true],
-      ['verify-script', true],
+      ['verify-command', true],
       ['mission-bot', true],
       ['last-deploy', true],
     ]);
   });
 
-  it("fails every check when the planet is not on the app's Gitea", () => {
-    const preflight = preflightOf({ _tag: 'NotOnGitea' });
+  it('fails every check when the forge is not supported (spec 041)', () => {
+    const preflight = preflightOf({ _tag: 'NotOnGitea', host: 'github.com' });
     expect(preflight.result).toBe('no-go');
     expect(preflight.checks.every((each) => !each.passed)).toBe(true);
-    expect(preflight.checks[0]?.reason).toBe("Its origin is not on the app's Gitea.");
-    expect(preflight.checks[1]?.reason).toBe('Not checked: Gitea cannot be read.');
+    expect(preflight.checks[0]).toEqual({
+      check: 'forge',
+      passed: false,
+      reason: 'github.com is a forge Pocket Comms does not support.',
+    });
+    expect(preflight.checks[1]?.reason).toBe('Not checked: the forge is not supported.');
+    expect(preflight.deploy.checks[0]?.reason).toBe('Not checked: the forge is not supported.');
+    expect(preflightOf({ _tag: 'NotOnGitea', host: undefined }).checks[0]?.reason).toBe(
+      'Its origin is not a repository URL.',
+    );
   });
 
-  it('fails every check, with the reason, when Gitea cannot be read', () => {
+  it('fails every check but the forge, with the reason, when Gitea cannot be read', () => {
     const preflight = preflightOf({ _tag: 'Unreadable', reason: 'Gitea cannot be reached.' });
     expect(preflight.result).toBe('no-go');
-    expect(preflight.checks[0]?.reason).toBe('Gitea cannot be reached.');
-    expect(preflight.checks.every((each) => !each.passed)).toBe(true);
+    expect(preflight.checks[0]).toEqual({
+      check: 'forge',
+      passed: true,
+      reason: "The repository is on the app's Gitea.",
+    });
+    expect(preflight.checks[1]?.reason).toBe('Not checked: Gitea cannot be reached.');
+    expect(preflight.checks.slice(1).every((each) => !each.passed)).toBe(true);
+    expect(preflight.deploy.checks[0]?.reason).toBe('Not checked: Gitea cannot be reached.');
   });
 
   it('fails without an AGENTS.md or a CI workflow', () => {
@@ -190,24 +226,39 @@ describe('preflight', () => {
     });
   });
 
-  describe('verify script', () => {
-    it('fails without a package.json, an unreadable one, or one without a verify script', () => {
-      expect(check(read({ packageJson: undefined }), 'verify-script')?.reason).toBe(
-        'master has no package.json at its top level.',
-      );
-      expect(check(read({ packageJson: '{' }), 'verify-script')?.reason).toBe(
-        'package.json on master is not JSON.',
-      );
-      expect(
-        check(
-          read({ packageJson: JSON.stringify({ scripts: { test: 'vitest' } }) }),
-          'verify-script',
-        ),
-      ).toEqual({
-        check: 'verify-script',
-        passed: false,
-        reason: 'package.json on master has no verify script.',
+  describe('verify command (spec 041)', () => {
+    const profile = (verify: string | undefined) =>
+      read({
+        profile: {
+          _tag: 'Profile',
+          profile: {
+            verify,
+            conventions: undefined,
+            deploy: undefined,
+            releases: [],
+            migrations: [],
+          },
+        },
       });
+
+    it('passes when the profile names a verify command', () => {
+      expect(check(profile('make check'), 'verify-command')).toEqual({
+        check: 'verify-command',
+        passed: true,
+        reason: 'The profile names the verify command `make check`.',
+      });
+    });
+
+    it('fails when the profile names none, or there is no usable profile', () => {
+      expect(check(profile(undefined), 'verify-command')).toEqual({
+        check: 'verify-command',
+        passed: false,
+        reason: 'The `json mission-control` block of AGENTS.md names no `verify` command.',
+      });
+      expect(preflightOf(profile(undefined)).result).toBe('no-go');
+      expect(
+        check(read({ profile: { _tag: 'Invalid', reason: 'No block.' } }), 'verify-command'),
+      ).toEqual({ check: 'verify-command', passed: false, reason: 'No block.' });
     });
   });
 });
@@ -281,6 +332,14 @@ describe('choosing a level', () => {
   it('refuses a repository that is not a planet', () => {
     expect(chooseAutonomy(registry, 'api', 'missions')).toBeUndefined();
   });
+
+  it('allows only manual on a forge Pocket Comms does not support (spec 041)', () => {
+    expect(levelAllowed('manual', false)).toBe(true);
+    expect(levelAllowed('missions', false)).toBe(false);
+    expect(levelAllowed('autopilot', false)).toBe(false);
+    expect(levelAllowed('missions', true)).toBe(true);
+    expect(levelAllowed('autopilot', true)).toBe(true);
+  });
 });
 
 describe('the deploy checks and the last deploy (spec 036)', () => {
@@ -289,6 +348,7 @@ describe('the deploy checks and the last deploy (spec 036)', () => {
       _tag: 'Settings',
       settings: { releases: [{ tag: 'app-v', paths: [], app: 'pocket-app' }], migrations: [] },
     },
+    recipe: 'pocket-cloud',
     script: true,
     apps: [{ app: 'pocket-app', ready: true, reason: 'ready' }],
     planet: 'pocket-app',
@@ -301,6 +361,7 @@ describe('the deploy checks and the last deploy (spec 036)', () => {
     expect(preflight.result).toBe('go');
     expect(preflight.deploy.deploys).toBe(true);
     expect(preflight.deploy.checks.map((each) => each.check)).toEqual([
+      'deploy-recipe',
       'release-settings',
       'deploy-script',
       'deploy-apps',
@@ -313,7 +374,7 @@ describe('the deploy checks and the last deploy (spec 036)', () => {
     );
     expect(none.result).toBe('go');
     expect(none.deploy.deploys).toBe(false);
-    expect(none.deploy.checks[0]).toEqual({
+    expect(none.deploy.checks[1]).toEqual({
       check: 'release-settings',
       passed: false,
       reason: 'No block.',
@@ -324,10 +385,30 @@ describe('the deploy checks and the last deploy (spec 036)', () => {
         deploy: deploy({ apps: [{ app: 'pocket-app', ready: false, reason: 'No health URL.' }] }),
       }),
     );
-    expect(unready.deploy.checks[2]).toEqual({
+    expect(unready.deploy.checks[3]).toEqual({
       check: 'deploy-apps',
       passed: false,
       reason: 'No health URL.',
+    });
+  });
+
+  it('deploys an app only with a deploy recipe Pocket Comms knows (spec 041)', () => {
+    const none = deployChecksOf(deploy({ recipe: undefined }));
+    expect(none.deploys).toBe(false);
+    expect(none.checks[0]).toEqual({
+      check: 'deploy-recipe',
+      passed: false,
+      reason: 'AGENTS.md names no deploy recipe.',
+    });
+    expect(deployChecksOf(deploy({ recipe: 'kamal' })).checks[0]).toEqual({
+      check: 'deploy-recipe',
+      passed: false,
+      reason: 'kamal is not a deploy recipe Pocket Comms knows.',
+    });
+    expect(deployChecksOf(deploy()).checks[0]).toEqual({
+      check: 'deploy-recipe',
+      passed: true,
+      reason: 'The profile names the deploy recipe pocket-cloud.',
     });
   });
 
@@ -340,7 +421,17 @@ describe('the deploy checks and the last deploy (spec 036)', () => {
       apps: [],
       script: false,
     });
-    expect(deployChecksOf(published).checks[2]?.passed).toBe(true);
+    expect(deployChecksOf(published).checks.map((each) => each.passed)).toEqual([
+      true,
+      true,
+      false,
+      true,
+    ]);
+    expect(deployChecksOf({ ...published, recipe: undefined }).checks[0]).toEqual({
+      check: 'deploy-recipe',
+      passed: true,
+      reason: 'No release names an app; no deploy recipe is needed.',
+    });
   });
 
   it('is no-go while the last deploy rolled back', () => {
@@ -378,7 +469,7 @@ describe('the deploy checks and the last deploy (spec 036)', () => {
     const facts = deploy({ planet: 'pocket-learning', allowed: [] });
     const checked = deployChecksOf(facts);
     expect(checked.deploys).toBe(false);
-    expect(checked.checks[2]).toEqual({
+    expect(checked.checks[3]).toEqual({
       check: 'deploy-apps',
       passed: false,
       reason: 'pocket-app is not allowed for pocket-learning.',
@@ -389,7 +480,7 @@ describe('the deploy checks and the last deploy (spec 036)', () => {
 });
 
 describe('allowed apps (spec 037)', () => {
-  it("seeds today's pairs once and keeps what the owner set", () => {
+  it('seeds no app once and keeps what the owner set (spec 041)', () => {
     const registry = {
       planets: [
         { name: 'pocket-home', autonomy: 'manual' },
@@ -401,11 +492,7 @@ describe('allowed apps (spec 037)', () => {
     expect(seeded).toEqual({
       appsSeeded: true,
       planets: [
-        {
-          name: 'pocket-home',
-          autonomy: 'manual',
-          apps: ['pocket-home-server', 'pocket-home-web'],
-        },
+        { name: 'pocket-home', autonomy: 'manual', apps: [] },
         { name: 'pocket-factory', autonomy: 'manual', apps: [] },
         { name: 'pocket-lens', autonomy: 'missions', apps: [] },
       ],
@@ -422,5 +509,19 @@ describe('allowed apps (spec 037)', () => {
     expect(allowApps(registry, 'b', ['x'])).toBeUndefined();
     expect(chooseAutonomy(registry, 'a', 'missions')?.appsSeeded).toBe(true);
     expect(registerPlanet(registry, 'b')?.appsSeeded).toBe(true);
+  });
+});
+
+describe('originHost (spec 041)', () => {
+  it.each([
+    ['https://github.com/owner/repo.git', 'github.com'],
+    ['http://localhost:3000/owner/repo.git', 'localhost'],
+    ['ssh://git@gitea.example:2222/owner/repo.git', 'gitea.example'],
+    ['git@github.com:owner/repo.git', 'github.com'],
+    ['gitea:smotastic/pocket-comms.git', 'gitea'],
+    ['/srv/git/repo.git', undefined],
+    ['', undefined],
+  ])('reads the host of %s', (url, host) => {
+    expect(originHost(url)).toBe(host);
   });
 });

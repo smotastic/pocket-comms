@@ -146,7 +146,7 @@ describe('the tasks requests', () => {
     const preflight = {
       result: 'go',
       checks: [
-        { check: 'gitea', passed: true, reason: "The repository is on the app's Gitea." },
+        { check: 'forge', passed: true, reason: "The repository is on the app's Gitea." },
         { check: 'warp-drive', passed: true, reason: 'The warp drive is ready.' },
       ],
       autonomy: { chosen: 'missions', effective: 'missions' },

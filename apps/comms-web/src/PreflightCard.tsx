@@ -20,11 +20,11 @@ type Level = PreflightView['autonomy']['chosen'];
 /** What each check is called on the page, in the order preflight runs them. */
 const CHECK_NAMES: ReadonlyMap<string, string> = new Map(
   Object.entries({
-    gitea: 'Gitea',
+    forge: 'Forge',
     'agents-md': 'AGENTS.md',
     'ci-workflow': 'CI workflow',
     'ci-green': 'CI green',
-    'verify-script': 'Verify script',
+    'verify-command': 'Verify command',
     'mission-bot': 'Mission bot',
     'last-deploy': 'Last deploy',
   } satisfies Record<(typeof KNOWN_PREFLIGHT_CHECKS)[number], string>),
@@ -32,6 +32,7 @@ const CHECK_NAMES: ReadonlyMap<string, string> = new Map(
 
 const DEPLOY_CHECK_NAMES: ReadonlyMap<string, string> = new Map(
   Object.entries({
+    'deploy-recipe': 'Deploy recipe',
     'release-settings': 'Releases',
     'deploy-script': 'Deploy script',
     'deploy-apps': 'Apps',
@@ -46,6 +47,19 @@ const LEVELS: ReadonlyArray<{ readonly id: Level; readonly label: string }> = [
   { id: 'missions', label: 'Missions' },
   { id: 'autopilot', label: 'Autopilot' },
 ];
+
+/**
+ * The levels the owner may choose: on a forge Pocket Comms does not support only manual, besides
+ * the level stored before, so the control still shows it (spec 041).
+ */
+const choosable = ({ checks, autonomy }: PreflightView) => {
+  const forge = checks.find((each) => each.check === 'forge');
+  if (forge === undefined || forge.passed) return { levels: LEVELS, why: undefined };
+  return {
+    levels: LEVELS.filter((level) => level.id === 'manual' || level.id === autonomy.chosen),
+    why: `Only manual: ${forge.reason}`,
+  };
+};
 
 /** The sentence under the levels: the level in effect, and why when preflight lowered it. */
 const inEffect = ({ autonomy, result }: PreflightView) =>
@@ -209,6 +223,7 @@ export const PreflightCard = ({ client, planet, onUnregistered }: PreflightCardP
   const queryClient = useQueryClient();
   const [choosing, setChoosing] = useState<string | undefined>(undefined);
   const data = preflight.data;
+  const offered = data === undefined ? undefined : choosable(data);
 
   return (
     <Card>
@@ -251,7 +266,7 @@ export const PreflightCard = ({ client, planet, onUnregistered }: PreflightCardP
               ) : null}
               <SegmentedControl
                 label="Autonomy level"
-                options={LEVELS}
+                options={offered?.levels ?? LEVELS}
                 selected={data.autonomy.chosen}
                 onSelect={(level) => {
                   if (level === data.autonomy.chosen) return;
@@ -264,6 +279,11 @@ export const PreflightCard = ({ client, planet, onUnregistered }: PreflightCardP
                     );
                 }}
               />
+              {offered?.why === undefined ? null : (
+                <Text size="sm" tone="muted">
+                  {offered.why}
+                </Text>
+              )}
               {choosing === undefined ? null : <Alert>{choosing}</Alert>}
               <Text size="sm" tone="muted">
                 {inEffect(data)}

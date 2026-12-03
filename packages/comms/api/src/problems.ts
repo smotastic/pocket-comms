@@ -138,6 +138,14 @@ export const problems = {
         detail: `${error.planet} is a planet already.`,
       }),
     ),
+  forgeNotSupported: (error: { readonly planet: string; readonly host: string | undefined }) =>
+    Effect.fail(
+      conflictProblem({
+        slug: 'forge-not-supported',
+        title: "The planet's forge is not supported",
+        detail: `${error.host ?? 'Its origin'} is ${error.host === undefined ? 'not a repository URL' : 'a forge Pocket Comms does not support'}, so ${error.planet} stays at manual.`,
+      }),
+    ),
   planetRefused: (error: { readonly reason: string }) =>
     Effect.fail(
       conflictProblem({

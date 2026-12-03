@@ -55,7 +55,7 @@ const fakeMissions = Layer.effect(
 
 const layer = () => Layer.provideMerge(fakeMissions, fakeLayer());
 
-const AGENTS_MD = `# app\n\n\`\`\`json mission-control\n{"releases":[{"tag":"app-v","paths":["apps/"],"workflow":"release.yml","app":"pocket-app"}],"migrations":[]}\n\`\`\`\n`;
+const AGENTS_MD = `# app\n\n\`\`\`json mission-control\n{"verify":"make check","deploy":"pocket-cloud","releases":[{"tag":"app-v","paths":["apps/"],"workflow":"release.yml","app":"pocket-app"}],"migrations":[]}\n\`\`\`\n`;
 
 /** The local moment of 2026-11-27 (or the day given) at `time`. */
 const at = (time: string, day = 27) => {
@@ -77,7 +77,6 @@ const autopilot = (
     files: new Map([
       ['AGENTS.md', AGENTS_MD],
       ['.github/workflows/ci.yml', 'on: push'],
-      ['package.json', '{"scripts":{"verify":"pocket-ci verify"}}'],
     ]),
     runs: [{ status: 'completed', conclusion: 'success' }],
   });
@@ -239,9 +238,8 @@ describe('the triage (spec 038, requirements 6 to 10)', () => {
         defaultBranch: 'master',
         runs: [{ status: 'completed', conclusion: 'success' }],
         files: new Map([
-          ['AGENTS.md', '# app'],
+          ['AGENTS.md', '# app\n\n```json mission-control\n{"verify":"make check"}\n```\n'],
           ['.github/workflows/ci.yml', 'on: push'],
-          ['package.json', '{"scripts":{"verify":"pocket-ci verify"}}'],
         ]),
       });
       yield* TestClock.setTime(at('23:30'));

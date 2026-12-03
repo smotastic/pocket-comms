@@ -58,6 +58,7 @@ export {
   TaskStartsStoreError,
   NotAWorktreeError,
   RepositoryGitError,
+  ForgeNotSupportedError,
   PlanetExistsError,
   PlanetNotFoundError,
   PlanetsStoreError,

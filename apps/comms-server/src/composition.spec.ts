@@ -36,6 +36,7 @@ const serve = (
   stateDir = mkdtempSync(join(tmpdir(), 'state-')),
   speech?: { readonly url: string; readonly model: string },
   multiplexer: 'herdr' | 'hc' = 'herdr',
+  seedExclude: ReadonlyArray<string> = [],
 ) => {
   const web = HttpRouter.toWebHandler(
     server({
@@ -50,6 +51,7 @@ const serve = (
       gitea: { url: 'http://127.0.0.1:9', token: Option.none(), hosts: ['gitea'] },
       missionToken: Option.none(),
       missionSettings: '/release/mission/claude-settings.json',
+      seedExclude,
       stateDir,
       ...(speech === undefined ? {} : { speech }),
     }).pipe(
@@ -86,6 +88,19 @@ describe('the composed server', () => {
       version: 1,
       appsSeeded: true,
       planets: [{ name: 'app', autonomy: 'manual', apps: [] }],
+    });
+  });
+
+  it('leaves the repositories COMMS_SEED_EXCLUDE names out of the seed (spec 041)', async () => {
+    const stateDir = mkdtempSync(join(tmpdir(), 'state-'));
+    const call = serve(repositoriesRoot(), stateDir, undefined, 'herdr', ['app']);
+
+    await call('/api/v1/agents');
+
+    expect(JSON.parse(readFileSync(join(stateDir, 'planets.json'), 'utf-8'))).toEqual({
+      version: 1,
+      appsSeeded: true,
+      planets: [],
     });
   });
 

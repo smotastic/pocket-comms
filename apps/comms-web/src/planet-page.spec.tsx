@@ -104,7 +104,7 @@ describe("the planet page's preflight", () => {
   const noGo = {
     result: 'no-go' as const,
     checks: [
-      { check: 'gitea' as const, passed: true, reason: "The repository is on the app's Gitea." },
+      { check: 'forge' as const, passed: true, reason: "The repository is on the app's Gitea." },
       { check: 'agents-md' as const, passed: true, reason: 'master has an AGENTS.md.' },
       { check: 'ci-workflow' as const, passed: true, reason: 'master has a CI workflow.' },
       {
@@ -113,9 +113,9 @@ describe("the planet page's preflight", () => {
         reason: 'The newest finished run on master ended as failure.',
       },
       {
-        check: 'verify-script' as const,
+        check: 'verify-command' as const,
         passed: true,
-        reason: 'package.json on master has a verify script.',
+        reason: 'The profile names the verify command `pnpm verify:local`.',
       },
     ],
     autonomy: { chosen: 'manual' as const, effective: 'manual' as const },
@@ -148,7 +148,7 @@ describe("the planet page's preflight", () => {
     const go = {
       result: 'go' as const,
       checks: [
-        { check: 'gitea', passed: true, reason: "The repository is on the app's Gitea." },
+        { check: 'forge', passed: true, reason: "The repository is on the app's Gitea." },
         { check: 'warp-drive', passed: false, reason: 'The warp drive is cold.' },
       ],
       autonomy: { chosen: 'missions' as const, effective: 'missions' as const },
@@ -161,11 +161,70 @@ describe("the planet page's preflight", () => {
 
     const card = await preflightCard();
     expect(await within(card).findByText('Go')).toBeDefined();
-    expect(within(card).getByText('Gitea')).toBeDefined();
+    expect(within(card).getByText('Forge')).toBeDefined();
     expect(within(card).getByText('warp-drive')).toBeDefined();
     expect(within(card).getByText('Failed: The warp drive is cold.')).toBeDefined();
     expect(within(card).getByText('In effect: missions.')).toBeDefined();
     expect(within(card).getByRole('button', { name: 'Unregister' })).toBeDefined();
+  });
+
+  it('offers only manual on a forge Pocket Comms does not support (spec 041)', async () => {
+    const elsewhere = (chosen: 'manual' | 'missions') => ({
+      result: 'no-go' as const,
+      checks: [
+        {
+          check: 'forge',
+          passed: false,
+          reason: 'github.com is a forge Pocket Comms does not support.',
+        },
+        { check: 'agents-md', passed: false, reason: 'Not checked: the forge is not supported.' },
+      ],
+      autonomy: { chosen, effective: 'manual' as const },
+      checkedAt: Date.now(),
+    });
+    renderApp({
+      client: fakeClient({ overview, preflights: new Map([['pocket-home', elsewhere('manual')]]) })
+        .client,
+      path: '/planets/pocket-home',
+    });
+
+    const card = await preflightCard();
+    const levels = await within(card).findByRole('radiogroup', { name: 'Autonomy level' });
+    expect(
+      within(levels)
+        .getAllByRole('radio')
+        .map((radio) => radio.textContent),
+    ).toEqual(['Manual']);
+    expect(
+      within(card).getByText('Only manual: github.com is a forge Pocket Comms does not support.'),
+    ).toBeDefined();
+  });
+
+  it('keeps showing a stored level other than manual on an unsupported forge', async () => {
+    const stored = {
+      result: 'no-go' as const,
+      checks: [
+        {
+          check: 'forge',
+          passed: false,
+          reason: 'github.com is a forge Pocket Comms does not support.',
+        },
+      ],
+      autonomy: { chosen: 'missions' as const, effective: 'manual' as const },
+      checkedAt: Date.now(),
+    };
+    renderApp({
+      client: fakeClient({ overview, preflights: new Map([['pocket-home', stored]]) }).client,
+      path: '/planets/pocket-home',
+    });
+
+    const card = await preflightCard();
+    const levels = await within(card).findByRole('radiogroup', { name: 'Autonomy level' });
+    expect(
+      within(levels)
+        .getAllByRole('radio')
+        .map((radio) => radio.textContent),
+    ).toEqual(['Manual', 'Missions']);
   });
 
   it('chooses the missions level (spec 035)', async () => {
@@ -181,7 +240,7 @@ describe("the planet page's preflight", () => {
   it('chooses autopilot, and says when it is at missions because it does not deploy (spec 038)', async () => {
     const atMissions = {
       result: 'go' as const,
-      checks: [{ check: 'gitea', passed: true, reason: "The repository is on the app's Gitea." }],
+      checks: [{ check: 'forge', passed: true, reason: "The repository is on the app's Gitea." }],
       autonomy: { chosen: 'autopilot' as const, effective: 'missions' as const },
       checkedAt: Date.now(),
     };

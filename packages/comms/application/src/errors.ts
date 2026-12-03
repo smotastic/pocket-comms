@@ -128,6 +128,13 @@ export class PlanetExistsError extends Data.TaggedError('PlanetExistsError')<{
   readonly planet: string;
 }> {}
 
+/** The planet's forge is one Pocket Comms does not support, so only manual may be chosen. */
+export class ForgeNotSupportedError extends Data.TaggedError('ForgeNotSupportedError')<{
+  readonly planet: string;
+  /** The host of the planet's origin; none when it has no repository URL. */
+  readonly host: string | undefined;
+}> {}
+
 /** The file of task starts cannot be read or written; a broken file is never replaced. */
 export class TaskStartsStoreError extends Data.TaggedError('TaskStartsStoreError')<{
   readonly reason: string;

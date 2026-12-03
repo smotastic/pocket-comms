@@ -61,8 +61,14 @@ pocket-comms <version>`, its health check and rollback). After a mission's merge
 cuts the next `comms-v` release as the mission bot and deploys it (spec 036, ADR 0020); there is
 no release workflow, the release is built from source. It has no database, so no migrations.
 
+The block below is the planet profile (spec 041, ADR 0022): the verify command an agent runs before
+it ships, the conventions check and the deploy recipe.
+
 ```json mission-control
 {
+  "verify": "pnpm verify:local",
+  "conventions": "pnpm validate:conventions",
+  "deploy": "pocket-cloud",
   "releases": [
     {
       "tag": "comms-v",

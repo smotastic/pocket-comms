@@ -45,36 +45,38 @@ export const makePlanetRegistry = Effect.gen(function* () {
   });
 
   /**
-   * Registers the repositories on the app's Gitea once, when there is no registry yet; and seeds
-   * the planets' allowed apps once (spec 037).
+   * Registers the repositories on the app's Gitea once, when there is no registry yet, except the
+   * `excluded` ones (spec 041); and seeds the planets' allowed apps once (spec 037).
    */
-  const seed = Effect.gen(function* () {
-    const existing = yield* planetsOutbound.load;
-    if (Option.isSome(existing)) {
-      const withApps = seedAllowedApps(existing.value);
-      if (withApps !== undefined) {
-        yield* planetsOutbound.save(withApps);
-        yield* Effect.logInfo('Allowed apps seeded');
+  const seed = (excluded: ReadonlySet<string>) =>
+    Effect.gen(function* () {
+      const existing = yield* planetsOutbound.load;
+      if (Option.isSome(existing)) {
+        const withApps = seedAllowedApps(existing.value);
+        if (withApps !== undefined) {
+          yield* planetsOutbound.save(withApps);
+          yield* Effect.logInfo('Allowed apps seeded');
+        }
+        return;
       }
-      return;
-    }
-    const repositories = yield* repositoriesOutbound.list;
-    const planets = seedPlanets(
-      yield* Effect.forEach(repositories, (repository) =>
-        repositoriesOutbound.originUrl(repository).pipe(
-          Effect.map((origin) => ({
-            name: repository.name,
-            onGitea: Option.isSome(Option.flatMap(origin, giteaOutbound.repositoryOf)),
-          })),
+      const repositories = yield* repositoriesOutbound.list;
+      const planets = seedPlanets(
+        yield* Effect.forEach(repositories, (repository) =>
+          repositoriesOutbound.originUrl(repository).pipe(
+            Effect.map((origin) => ({
+              name: repository.name,
+              onGitea: Option.isSome(Option.flatMap(origin, giteaOutbound.repositoryOf)),
+            })),
+          ),
         ),
-      ),
-    );
-    const seeded = seedAllowedApps(planets) ?? planets;
-    yield* planetsOutbound.save(seeded);
-    yield* Effect.logInfo('Planets seeded').pipe(
-      Effect.annotateLogs({ planets: seeded.planets.map((planet) => planet.name).join(', ') }),
-    );
-  }).pipe(Effect.withSpan('Planets.seed'));
+        excluded,
+      );
+      const seeded = seedAllowedApps(planets) ?? planets;
+      yield* planetsOutbound.save(seeded);
+      yield* Effect.logInfo('Planets seeded').pipe(
+        Effect.annotateLogs({ planets: seeded.planets.map((planet) => planet.name).join(', ') }),
+      );
+    }).pipe(Effect.withSpan('Planets.seed'));
 
   return { registry, split, planets, find, seed, changes: planetsOutbound.changes };
 });

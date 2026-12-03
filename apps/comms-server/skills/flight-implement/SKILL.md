@@ -29,5 +29,7 @@ In a full flight, implement `tasks.md` one task at a time. In a hop, the change 
 5. Review the diff and act on the findings.
 6. Commit.
 
-After the last task, run the planet's local checks (`pnpm verify:local` on factory planets) and
+After the last task, run the planet's local checks: the `verify` command of its planet profile,
+the `json mission-control` block of its `AGENTS.md` (such as `pnpm verify:local`). When the planet
+has no profile or it names no `verify`, ask the owner which checks to run; never guess. Then
 continue with `flight-ship`.

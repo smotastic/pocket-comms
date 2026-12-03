@@ -52,6 +52,7 @@ const main = Layer.unwrap(
         gitea: { url: config.giteaUrl, token: config.giteaToken, hosts: config.giteaHosts },
         missionToken: config.missionToken,
         deployScript: config.deployScript,
+        seedExclude: config.seedExclude,
         // The settings ship beside the build, in the release's `mission` folder (ADR 0019).
         missionSettings: fileURLToPath(new URL('../mission/claude-settings.json', import.meta.url)),
         // The status line that reports Claude's usage limits runs on this Node (spec 038).

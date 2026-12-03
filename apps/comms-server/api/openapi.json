@@ -3006,7 +3006,7 @@
             "examples": [
               [
                 {
-                  "check": "gitea",
+                  "check": "forge",
                   "passed": true,
                   "reason": "The repository is on the app's Gitea."
                 }
@@ -3059,7 +3059,7 @@
                     ]
                   },
                   "checks": {
-                    "description": "The deploy checks, in their fixed order: release-settings, deploy-script, deploy-apps. They never change go or no-go.",
+                    "description": "The deploy checks, in their fixed order: deploy-recipe, release-settings, deploy-script, deploy-apps. They never change go or no-go.",
                     "examples": [
                       [
                         {
@@ -3116,7 +3116,7 @@
         "description": "One check of preflight.",
         "properties": {
           "check": {
-            "description": "The check, in the fixed order of the list: gitea, agents-md, ci-workflow, ci-green, verify-script, mission-bot, last-deploy. A later server may add checks; a client shows one it does not know by this name.",
+            "description": "The check, in the fixed order of the list: forge, agents-md, ci-workflow, ci-green, verify-command, mission-bot, last-deploy. A later server may add checks; a client shows one it does not know by this name.",
             "examples": ["ci-green"],
             "type": "string"
           },
@@ -7644,7 +7644,7 @@
     },
     "/api/v1/planets/{planet}/autonomy": {
       "put": {
-        "description": "Sets the level the owner chose: manual, missions or autopilot. Preflight still lowers it to manual on no-go, and autopilot to missions when the planet does not deploy (spec 038).",
+        "description": "Sets the level the owner chose: manual, missions or autopilot. Preflight still lowers it to manual on no-go, and autopilot to missions when the planet does not deploy (spec 038). On a forge Pocket Comms does not support only manual may be chosen; missions and autopilot answer 409 (spec 041).",
         "operationId": "planets.chooseAutonomy",
         "parameters": [
           {
@@ -7694,6 +7694,16 @@
               }
             },
             "description": "The resource does not exist."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictProblemEncoded"
+                }
+              }
+            },
+            "description": "The request conflicts with the current state of the resource."
           },
           "422": {
             "content": {

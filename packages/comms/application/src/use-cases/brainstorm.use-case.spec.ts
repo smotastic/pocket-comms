@@ -1327,9 +1327,8 @@ describe('images in the brainstorm', () => {
           state.giteaRepositories.set('owner/app', {
             defaultBranch: 'master',
             files: new Map([
-              ['AGENTS.md', '# app'],
+              ['AGENTS.md', '# app\n\n```json mission-control\n{"verify":"make check"}\n```\n'],
               ['.github/workflows/ci.yml', 'on: push'],
-              ['package.json', '{"scripts":{"verify":"pocket-ci verify"}}'],
             ]),
             runs: [{ status: 'completed', conclusion: 'success' }],
           });

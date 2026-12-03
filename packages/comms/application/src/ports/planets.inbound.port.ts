@@ -4,6 +4,7 @@ import type * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type { PlanetsDto, PreflightDto } from '../dto/task.dto.js';
 import type {
+  ForgeNotSupportedError,
   MultiplexerUnavailableError,
   PlanetExistsError,
   PlanetNotFoundError,
@@ -33,11 +34,17 @@ export class PlanetsInbound extends Context.Service<
       name: string,
       fresh?: boolean,
     ) => Effect.Effect<PreflightDto, PlanetNotFoundError>;
-    /** Sets the planet's chosen autonomy level: manual or missions (spec 035). */
+    /**
+     * Sets the planet's chosen autonomy level (spec 035); only manual on a forge Pocket Comms does
+     * not support (spec 041).
+     */
     readonly choose: (
       name: string,
       level: AutonomyLevel,
-    ) => Effect.Effect<void, PlanetNotFoundError | InvalidInputError | PlanetsStoreError>;
+    ) => Effect.Effect<
+      void,
+      PlanetNotFoundError | ForgeNotSupportedError | InvalidInputError | PlanetsStoreError
+    >;
     /** Sets the apps the planet's releases may deploy (spec 037). */
     readonly allowApps: (
       name: string,

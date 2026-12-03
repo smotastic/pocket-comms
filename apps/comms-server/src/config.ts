@@ -66,6 +66,16 @@ export const serverConfig = Config.all({
         .filter((host) => host !== ''),
     ),
   ),
+  // The repositories the one-time seed of the planets leaves out (spec 041).
+  seedExclude: Config.String('COMMS_SEED_EXCLUDE').pipe(
+    Config.withDefault(''),
+    Config.map((names) =>
+      names
+        .split(',')
+        .map((name) => name.trim())
+        .filter((name) => name !== ''),
+    ),
+  ),
   // The brainstorm's state (spec 013).
   stateDir: Config.String('COMMS_STATE_DIR').pipe(
     Config.withDefault(join(homedir(), '.pocket-comms')),
