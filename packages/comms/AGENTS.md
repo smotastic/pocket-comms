@@ -8,9 +8,9 @@ needs them, it follows the background work and the subagents of Claude agents, a
 pull requests agents attach to their conversation and reads their changes from Gitea. Its behaviour is specs 004, 005, 006, 007, 010,
 011, 013, 014, 015, 017, 018, 019, 020, 022, 023, 024, 025, 026, 027, 030, 031, 032, 034, 035 and
 038, under `pocket-comms/` in the flight archive (ADR 0023).
-It has no database. Seen completions, last status changes and the background work read from each
-session file live in server memory; the brainstorm and the activity timeline are JSON files in
-the state folder, attached images are files in its `images` folder, the push devices and the
+Its one database, PostgreSQL, holds only the logbook (ADR 0024), and is optional
+(`COMMS_DATABASE_URL`). Seen completions, last status changes and the background work read from
+each session file live in server memory; the brainstorm is a JSON file in the state folder, attached images are files in its `images` folder, the push devices and the
 VAPID key pair are two JSON files in its `push` folder, the owner's quick replies are
 `quick-replies.json` in the state folder, and the agents' attached pull requests are
 `pull-requests.json` there, by the session id of each agent's conversation, and the task starts
@@ -54,8 +54,11 @@ The older files still name a planet `project`, the word from before spec 034.
 | Linking the skills into the agents' skills folders                             | `apps/comms-server` (`src/skills.ts`, `src/link-skills.ts`) |
 | The image store                                                                | `infrastructure` (`src/images`)                             |
 | Activity rules (snapshot diff, what is kept, prompt excerpts)                  | `domain` (`src/activity.ts`)                                |
-| The activity recorder and timeline                                             | `application` (`src/use-cases/activity*`)                   |
-| The activity file                                                              | `infrastructure` (`src/activity`)                           |
+| The activity recorder and timeline, read from the logbook                      | `application` (`src/use-cases/activity*`)                   |
+| Logbook rules (kinds, entries, what a save changed, preflight changes)         | `domain` (`src/logbook.ts`)                                 |
+| Recording and reading the logbook, the observed stores, the preflight check    | `application` (`src/use-cases/logbook*`, `preflight-watch`) |
+| The logbook in PostgreSQL, its migrations and `runMigrations`                  | `infrastructure` (`src/logbook`)                            |
+| The migration step                                                             | `apps/comms-server` (`src/migrate.ts`)                      |
 | When an agent notifies, the notification's text                                | `domain` (`src/notification.ts`)                            |
 | The push watcher: when an agent notifies                                       | `application` (`src/use-cases/notify*`)                     |
 | The push devices and keys, the sender, the push endpoints, the service worker  | `@smotastic/pocket-push`, wired by the server and web app   |
@@ -208,6 +211,12 @@ The older files still name a planet `project`, the word from before spec 034.
   what the server observes: Herdr snapshots and the prompts, keys and typed text Herdr took from
   the app. The
   timeline keeps a prompt's first line, at most 80 characters, never the whole prompt.
+- The logbook (ADR 0024) is append-only: never update or delete an entry, and never write one
+  from a use case for another. It observes: `logbookStoresLayer` wraps the planets, missions and
+  Autopilot stores and records what each save changed, the activity recorder writes the agents
+  entries, and the launch writes the task start. Every write goes through `makeRecordLogbook`,
+  which logs and drops a failed write: the logbook never fails what it records. Its migrations
+  follow ADR 0004 and stop for the owner; `AGENTS.md` names their folder in `migrations`.
 - Web Push is `@smotastic/pocket-push` (pocket-factory ADR 0019): its ports, `notifyAll`, its
   `push` group and endpoints, its file store and sender, and the browser's and service worker's
   side. Comms decides only when and what to notify; a push change is a catalog bump, never a copy

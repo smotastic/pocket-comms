@@ -21,6 +21,7 @@ reach it from the phone, Tailscale.
 pnpm install
 pnpm start        # builds the web app and serves app + API on http://127.0.0.1:4410
 pnpm dev          # development: API on 127.0.0.1:4410, web app with hot reload on 127.0.0.1:4200
+pnpm dev:down     # stops the logbook's local PostgreSQL that `pnpm dev` starts in Docker
 ```
 
 Both listen on `127.0.0.1` only. The server rejects every request without the allowed
@@ -43,7 +44,8 @@ Both listen on `127.0.0.1` only. The server rejects every request without the al
 | `COMMS_GITEA_TOKEN`             | none                                             | A Gitea token with `write:issue` and `read:repository`; without it the issue lists say so                                                                         |
 | `COMMS_GITEA_HOSTS`             | `gitea`                                          | Further host names (such as SSH aliases) of that Gitea in git remotes, comma-separated                                                                            |
 | `COMMS_SEED_EXCLUDE`            | none                                             | Repositories the one-time seed of the planets leaves out, comma-separated, such as `pocket-cloud,pocket-mission`                                                  |
-| `COMMS_STATE_DIR`               | `~/.pocket-comms`                                | `brainstorm.json`, `activity.json`, images (`images/`, 30 days), push devices (`push/`)                                                                           |
+| `COMMS_STATE_DIR`               | `~/.pocket-comms`                                | `brainstorm.json`, images (`images/`, 30 days), push devices (`push/`) and the other owner settings                                                               |
+| `COMMS_DATABASE_URL`            | none                                             | The logbook's PostgreSQL database, a secret, such as `postgres://comms:…@127.0.0.1:5432/comms`; without it the logbook is not set up and Activity is empty        |
 | `COMMS_BRAINSTORM_PROVIDER`     | none                                             | The brainstorm's model provider, such as `openai`; without it the brainstorm says it is not set up                                                                |
 | `COMMS_BRAINSTORM_MODEL`        | none                                             | The brainstorm's model, such as `gpt-6-luna`                                                                                                                      |
 | `COMMS_BRAINSTORM_API_KEY`      | none                                             | An API key for that provider; without it the server uses your Pi login                                                                                            |
@@ -123,8 +125,15 @@ the server running after a log-out, add a launch agent for `pnpm start` yourself
 - **Activity (`/activity`, from the planets sheet):** what happened across the agents in the last
   24 hours, newest first: new and gone agents, agents that started working, need you or finished,
   and the prompts (their first line) and keys you sent from the app. The server records it while
-  it runs, whether or not the app is open, and keeps the newest 100 events in `activity.json`. An
+  it runs, whether or not the app is open, in the logbook, and shows the newest 100 events. An
   event opens its agent's conversation, or its planet when the agent is gone.
+- **Logbook (`/logbook`, from Mission Control and Activity, ADR 0024):** the durable record, kept
+  forever, of planets registered and unregistered and their autonomy levels, preflight turning go
+  or no-go (checked every 5 minutes and after every merge), every mission state, release, deploy,
+  pause and resume, Autopilot's windows, verdicts, budget and stops, and the agents' task starts,
+  statuses, prompts and answers. Newest first, page by page, filtered by planet and kind. It lives
+  in PostgreSQL (`COMMS_DATABASE_URL`); run `node apps/comms-server/dist/migrate.js` before the
+  server starts.
 - Nothing in the app moves the Herdr focus on the desktop. The "seen" state lives in server memory.
 
 ## The pocket buddy
