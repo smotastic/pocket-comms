@@ -118,14 +118,16 @@ Each step is a full flight with its own issue, spec and ADR, in this order.
    ADR: what a planet declares, what an instance configures, and what no forge means for each
    autonomy level. _Done:_ spec 041, ADR 0022; the other pocket planets still declare their
    `verify` (and `deploy`) in a hop each.
-7. **Specs repository.** One repository per instance holds every planet's specs, plans and
-   tasks, as `<planet>/NNN-slug/{spec,plan,tasks}.md`, numbered per planet; it is never a planet.
-   ADRs, the glossary, `AGENTS.md` and the constitution stay in the planet. A full flight's
-   agent commits and pushes its artifacts to the specs repository's default branch after
-   `flight-verify`, with plain git and no pull request, and the planet's pull request links the
-   spec. Every planet's `specs/` moves there once, with its history, and is then removed from
-   the planet (a destructive step that waits for the owner). The instance configures where the
-   repository is. ADR: amends ADR 0016 on where flight artifacts live.
+7. **Flight archive.** One repository per instance holds every planet's specs, plans, tasks and
+   verify findings, as `<planet>/NNN-slug/`, numbered per planet; it is never a planet, and its
+   default branch is never `main` or `master`. ADRs, the glossary, `AGENTS.md` and the
+   constitution stay in the planet. A full flight's agent pushes its artifacts to the flight
+   archive's default branch after `flight-verify`, with plain git and no pull request, and the
+   planet's pull request names the spec. Every planet's `specs/` moves there once, with its
+   history, and is then removed from the planet (a destructive step that waits for the owner).
+   The instance names it in `COMMS_FLIGHT_ARCHIVE`. ADR: amends ADR 0016 on where flight
+   artifacts live. _Done:_ spec 042 (`pocket-comms/042-flight-archive`), ADR 0023; the other
+   eight planets remove their `specs/` in a hop each.
 8. **Logbook.** A durable, append-only record, kept forever, of what happened: a planet
    registered or unregistered, preflight turning go or no-go (with the failing check), an
    autonomy level changed; every mission state, release, deploy, pause and resume; Autopilot's
@@ -139,7 +141,7 @@ Each step is a full flight with its own issue, spec and ADR, in this order.
    amendment of ADR 0018's "no background loop".
 9. **Standalone install.** A release tarball, the server with the built web app, runs as a
    launchd or systemd service next to the multiplexer, git and the worktrees, from one
-   configuration file: multiplexer, projects root, forge (Gitea or none), specs repository,
+   configuration file: multiplexer, projects root, forge (Gitea or none), flight archive,
    the logbook's PostgreSQL URL and the seed's exclusions. A PostgreSQL database is a
    prerequisite. pocket-cloud's deploy on the home server becomes one way of running this same
    install. Done when a fresh macOS or Linux machine with hc, git and PostgreSQL runs Pocket

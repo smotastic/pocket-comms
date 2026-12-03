@@ -27,6 +27,7 @@ export type {
 export type { ImageDto } from './dto/image.dto.js';
 export type { QuickRepliesDto } from './dto/quick-replies.dto.js';
 export type { SpeechDto } from './dto/speech.dto.js';
+export type { FlightArchiveDto } from './dto/flight-archive.dto.js';
 export type {
   CreateTaskInput,
   PlanetDto,
@@ -139,6 +140,8 @@ export { QuickRepliesOutbound } from './ports/quick-replies.outbound.port.js';
 export { PullRequestsOutbound, type AttachedLists } from './ports/pull-requests.outbound.port.js';
 export { RepositoriesOutbound } from './ports/repositories.outbound.port.js';
 export { SpeechInbound } from './ports/speech.inbound.port.js';
+export { FlightArchiveInbound } from './ports/flight-archive.inbound.port.js';
+export { FlightArchiveOutbound } from './ports/flight-archive.outbound.port.js';
 export { TasksInbound } from './ports/tasks.inbound.port.js';
 export { TaskStartsInbound } from './ports/task-starts.inbound.port.js';
 export { TaskStartsOutbound } from './ports/task-starts.outbound.port.js';

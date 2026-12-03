@@ -15,6 +15,7 @@ import {
   PlanetsInbound,
   QuickRepliesInbound,
   SpeechInbound,
+  FlightArchiveInbound,
   TasksInbound,
 } from '@pocket-comms/comms-application';
 import {
@@ -28,6 +29,7 @@ import {
   Images,
   MissionBot,
   Deploy,
+  FlightArchive,
   Missions,
   Planets,
   Repositories,
@@ -93,6 +95,8 @@ export interface ServerOptions {
   readonly deployScript?: Option.Option<string>;
   /** The repositories the one-time seed of the planets leaves out (spec 041); none by default. */
   readonly seedExclude?: ReadonlyArray<string>;
+  /** The git URL of the instance's flight archive (spec 042); none makes agents ask the owner. */
+  readonly flightArchive?: Option.Option<string>;
   /**
    * The folder of the server's stored state: the brainstorm (spec 013), images (spec 014),
    * the activity timeline (spec 017), push devices (spec 018), quick replies (spec 025) and the attached pull requests (spec 031).
@@ -120,6 +124,7 @@ export const services = ({
   gitea,
   missionToken,
   deployScript,
+  flightArchive,
   missionSettings,
   missionStatusLine,
   stateDir,
@@ -159,6 +164,7 @@ export const services = ({
     UsageLimits.layer({ stateDir }),
     Autopilot.layerFile({ folder: stateDir }),
     Deploy.layer({ script: deployScript ?? Option.none(), stateDir }),
+    FlightArchive.layerSetting(flightArchive ?? Option.none()),
     speech === undefined ? layerTranscriberNotSetUp : layerOpenAiTranscriber(speech),
     Seen.layerMemory,
     StatusHistory.layerMemory,
@@ -205,6 +211,7 @@ export const server = ({ allowedLogin, webDist, seedExclude, ...adapters }: Serv
       MissionsInbound.layer,
       AutopilotInbound.layer,
       seedPlanetsLayer(seedExclude ?? []),
+      FlightArchiveInbound.layer,
     ]),
     Layer.provideMerge(services(adapters)),
   );

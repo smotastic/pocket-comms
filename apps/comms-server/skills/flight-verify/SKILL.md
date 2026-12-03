@@ -10,7 +10,8 @@ plan and tasks do everything the spec says, and nothing it does not.
 
 ## Inputs
 
-`spec.md`, `plan.md` and `tasks.md` of the feature, the planet's constitution and nearest
+`spec.md`, `plan.md` and `tasks.md` of the feature in the flight archive's checkout
+(`$archive/$planet/NNN-slug/`, as `flight-spec` sets it up), the planet's constitution and nearest
 `AGENTS.md`, its glossary, any ADR the plan adds, and the confirmed grilling summary. A missing
 file is CRITICAL.
 
@@ -53,5 +54,25 @@ Read everything, then look for:
 4. When none remains, set the spec's and plan's status to `Approved` — grilling of YYYY-MM-DD,
    verified — and keep `verify.md` with the remaining MEDIUM and LOW findings for the pull
    request.
+5. Commit the four files in the checkout and push them to the flight archive's default branch,
+   with plain git and no pull request:
+
+   ```sh
+   : "${archive:?}" "${planet:?}" "${default:?}" &&
+     git -C "$archive" add "$planet/NNN-slug" &&
+     git -C "$archive" commit -m "docs($planet): add the spec, plan and tasks of NNN-slug" &&
+     git -C "$archive" pull -q --rebase &&
+     ls -d "$archive/$planet"/NNN-*
+   ```
+
+   When `ls` lists another folder with the same number (another flight pushed it meanwhile),
+   `git mv` yours to the next free number, change the number in the four titles, commit, and run
+   the block again. When it lists only yours, push:
+
+   ```sh
+   : "${archive:?}" "${default:?}" && (cd "$archive" && git push origin "$default")
+   ```
+
+   A refused push means the branch moved: run the first block again.
 
 Then continue with `flight-implement`.

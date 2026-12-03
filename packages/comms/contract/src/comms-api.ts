@@ -2317,6 +2317,40 @@ const speech = HttpApiGroup.make('speech')
     }),
   );
 
+// ── The flight archive (spec 042) ────────────────────────────────────────────────────────────
+
+export const FlightArchive = Schema.Struct({
+  url: Schema.NullOr(Schema.String).annotate({
+    description:
+      "The git URL of the instance's flight archive, where full flights push their specs, plans and tasks; null when the instance names none.",
+    examples: ['http://localhost:3000/smotastic/flight-archive.git'],
+  }),
+}).annotate({
+  identifier: 'FlightArchive',
+  description: "Where this instance's flight archive is.",
+});
+
+const flightArchive = HttpApiGroup.make('flightArchive')
+  .add(
+    HttpApiEndpoint.get('read', '/flight-archive', { success: FlightArchive }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Say where the flight archive is',
+        description:
+          "The git URL of the instance's flight archive, from its settings, for the flight skills of every agent.",
+      }),
+    ),
+  )
+  .middleware(TailscaleIdentity)
+  .middleware(ValidationMiddleware)
+  .prefix('/api/v1')
+  .annotateMerge(
+    OpenApi.annotations({
+      title: 'Flight archive',
+      description:
+        "The one repository of this instance that holds every planet's specs, plans and tasks.",
+    }),
+  );
+
 // ── Attached pull requests (spec 031) ──────────────────────────────────────────────────────
 
 const GiteaName = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9._-]{1,100}$/u));
@@ -2900,6 +2934,7 @@ export const CommsApi = HttpApi.make('comms')
   .add(missions)
   .add(taskStarts)
   .add(autopilot)
+  .add(flightArchive)
   .annotate(HttpApi.ParseOptions, { errors: 'all' })
   // A body field the contract does not declare fails instead of being dropped. A slot annotation
   // replaces `ParseOptions`, so it repeats `errors`.

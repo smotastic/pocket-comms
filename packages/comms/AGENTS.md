@@ -5,31 +5,9 @@ them over `CommsApi`, it starts new tasks in Herdr worktrees and closes them, it
 closes and marks in progress the planets' Gitea issues, it runs the brainstorm with Pi, which proposes new issues and edits of existing ones, it keeps the images
 the owner attaches to a prompt or a brainstorm message and attaches the chosen ones to approved issues in Gitea, it pushes a notification to the owner's devices when an agent
 needs them, it follows the background work and the subagents of Claude agents, and it keeps the
-pull requests agents attach to their conversation and reads their changes from Gitea. Its behaviour is [spec 004](../../specs/004-pocket-comms-v1/spec.md),
-[spec 005](../../specs/005-comms-new-task/spec.md),
-[spec 006](../../specs/006-comms-gitea-issues/spec.md),
-[spec 007](../../specs/007-comms-sessions-by-project/spec.md),
-[spec 010](../../specs/010-comms-close-issues/spec.md),
-[spec 011](../../specs/011-comms-close-agent/spec.md),
-[spec 013](../../specs/013-comms-brainstorm-chat/spec.md),
-[spec 014](../../specs/014-comms-images-in-chat/spec.md),
-[spec 015](../../specs/015-comms-issues-in-progress/spec.md),
-[spec 017](../../specs/017-comms-activity-timeline/spec.md),
-[spec 018](../../specs/018-comms-push-notifications/spec.md),
-[spec 019](../../specs/019-comms-background-activity/spec.md),
-[spec 020](../../specs/020-comms-push-after-background-work/spec.md),
-[spec 022](../../specs/022-comms-brainstorm-edits-issues/spec.md),
-[spec 023](../../specs/023-comms-brainstorm-pictures/spec.md),
-[spec 024](../../specs/024-comms-typed-answers/spec.md),
-[spec 025](../../specs/025-comms-quick-replies/spec.md),
-[spec 026](../../specs/026-comms-brainstorm-chat-stream/spec.md),
-[spec 027](../../specs/027-comms-brainstorm-voice/spec.md),
-[spec 030](../../specs/030-comms-answer-questions-in-chat/spec.md),
-[spec 031](../../specs/031-comms-attached-pull-requests/spec.md) and
-[spec 032](../../specs/032-comms-recover-task-starts/spec.md),
-[spec 034](../../specs/034-comms-planets-and-preflight/spec.md),
-[spec 035](../../specs/035-comms-missions-to-merge/spec.md) and
-[spec 038](../../specs/038-comms-autopilot/spec.md).
+pull requests agents attach to their conversation and reads their changes from Gitea. Its behaviour is specs 004, 005, 006, 007, 010,
+011, 013, 014, 015, 017, 018, 019, 020, 022, 023, 024, 025, 026, 027, 030, 031, 032, 034, 035 and
+038, under `pocket-comms/` in the flight archive (ADR 0023).
 It has no database. Seen completions, last status changes and the background work read from each
 session file live in server memory; the brainstorm and the activity timeline are JSON files in
 the state folder, attached images are files in its `images` folder, the push devices and the

@@ -1745,6 +1745,26 @@
         "required": ["field", "message"],
         "type": "object"
       },
+      "FlightArchive": {
+        "additionalProperties": false,
+        "description": "Where this instance's flight archive is.",
+        "properties": {
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The git URL of the instance's flight archive, where full flights push their specs, plans and tasks; null when the instance names none.",
+            "examples": ["http://localhost:3000/smotastic/flight-archive.git"]
+          }
+        },
+        "required": ["url"],
+        "type": "object"
+      },
       "ForbiddenProblemEncoded": {
         "additionalProperties": false,
         "properties": {
@@ -6856,6 +6876,48 @@
         "tags": ["Agents"]
       }
     },
+    "/api/v1/flight-archive": {
+      "get": {
+        "description": "The git URL of the instance's flight archive, from its settings, for the flight skills of every agent.",
+        "operationId": "flightArchive.read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlightArchive"
+                }
+              }
+            },
+            "description": "Where this instance's flight archive is."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          }
+        },
+        "security": [],
+        "summary": "Say where the flight archive is",
+        "tags": ["Flight archive"]
+      }
+    },
     "/api/v1/images": {
       "post": {
         "description": "Keeps one JPEG or PNG image, checked by its content, under an id the server makes. A prompt or a task attaches it by that id.",
@@ -8870,6 +8932,10 @@
     {
       "description": "Mission Control choosing hops by itself inside the owner's Autopilot window (spec 038).",
       "name": "Autopilot"
+    },
+    {
+      "description": "The one repository of this instance that holds every planet's specs, plans and tasks.",
+      "name": "Flight archive"
     }
   ]
 }

@@ -18,7 +18,9 @@ In a full flight, implement `tasks.md` one task at a time. In a hop, the change 
   separate agent on a different model. Fix every blocking finding test-first, record every
   follow-up as a new task (full flight) or in the pull request (hop), answer every question.
 - A migration, a secret or a destructive step is a stop (flight rules, section 3).
-- In a full flight, tick the task's checkbox (`- [x]`) in the task's own commit.
+- In a full flight, tick the task's checkbox (`- [x]`) in `tasks.md` in the flight archive's
+  checkout (`$archive/$planet/NNN-slug/`, as `flight-spec` sets it up) when the task's commit is
+  made. The ticks stay local; `flight-ship` pushes them.
 
 ## Steps, per task
 
