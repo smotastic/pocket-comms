@@ -24,5 +24,8 @@
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "jsdom": "catalog:"
+  },
+  "scripts": {
+    "prototype": "VITE_PROTOTYPE_FAKE=1 vite --port 4291 --strictPort"
   }
 }

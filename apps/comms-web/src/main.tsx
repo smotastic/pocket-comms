@@ -9,7 +9,12 @@ import { createAppRouter } from './router.js';
 registerServiceWorker();
 
 const queryClient = new QueryClient();
-const router = createAppRouter({ client: makeCommsClient(window.location.origin) });
+// PROTOTYPE (issue #181): `pnpm prototype` runs the app on a fake client with many planets.
+const client =
+  import.meta.env['VITE_PROTOTYPE_FAKE'] === '1'
+    ? (await import('./PlanetNavPrototypeData.js')).prototypeClient
+    : makeCommsClient(window.location.origin);
+const router = createAppRouter({ client });
 
 const root = document.getElementById('root');
 if (root === null) throw new Error('The page has no #root element.');

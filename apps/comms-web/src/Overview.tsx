@@ -23,6 +23,13 @@ import { missionsQuery, overviewQuery, planetsQuery } from './comms-queries.js';
 import { activeFilter, agentsOf, ALL } from './everything-else.js';
 import { useMultiplexerName, useNow, useOverviewLive } from './live.js';
 import { PlanetsSheet } from './PlanetsSheet.js';
+import {
+  PlanetPills,
+  PlanetRows,
+  PlanetTiles,
+  PrototypeSwitcher,
+  useVariant,
+} from './PlanetNavPrototype.js';
 import { planetHue } from './rows.js';
 import { startedNotice } from './started.js';
 
@@ -135,6 +142,7 @@ export const Overview = ({
   const now = useNow();
   const [chosen, setChosen] = useState(ALL);
   const [planetsOpen, setPlanetsOpen] = useState(false);
+  const [variant, setVariant] = useVariant();
 
   const away =
     unavailable ??
@@ -210,6 +218,8 @@ export const Overview = ({
             <Alert>{overview.error.message}</Alert>
           ) : null}
           {planets.error === null ? null : <Alert>{planets.error.message}</Alert>}
+          {variant === 'A' ? <PlanetPills planets={names} overview={data} /> : null}
+          {variant === 'B' ? <PlanetTiles planets={names} overview={data} /> : null}
           {data === undefined ? (
             overview.isPending ? (
               <Text tone="muted">Loading the agents…</Text>
@@ -217,6 +227,7 @@ export const Overview = ({
           ) : (
             <>
               <NeedsYou agents={data.needsYou} running={running ?? 0} planets={names} now={now} />
+              {variant === 'C' ? <PlanetRows planets={names} overview={data} /> : null}
               {groups.length === 0 ? null : (
                 <Group
                   title="Everything else"
@@ -244,6 +255,7 @@ export const Overview = ({
           )}
         </Stack>
       </Page>
+      <PrototypeSwitcher variant={variant} onChange={setVariant} />
     </>
   );
 };

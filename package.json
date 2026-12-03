@@ -28,7 +28,8 @@
     "format": "pnpm .format --write",
     "format:check": "pnpm .format --check",
     "verify": "pocket-ci verify",
-    "verify:local": "pocket-ci verify-local"
+    "verify:local": "pocket-ci verify-local",
+    "prototype": "pnpm --filter @pocket-comms/comms-web prototype"
   },
   "devDependencies": {
     "@effect/language-service": "catalog:",
