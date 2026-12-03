@@ -6,6 +6,7 @@ import {
   Inline,
   ItemRow,
   Link,
+  LinkButton,
   SectionHeader,
   Sheet,
   SheetHeader,
@@ -41,6 +42,7 @@ import { IssueCard } from './IssueCard.js';
 import { groupIssues, shownLabels } from './issue-groups.js';
 import { NewTask } from './NewTask.js';
 import { NotificationsRow } from './NotificationsRow.js';
+import { isVariant, planetHref, WithPageLink } from './PlanetNavPrototype.js';
 import { SendOnMission } from './SendOnMission.js';
 
 export interface PlanetsSheetProps {
@@ -291,7 +293,7 @@ const PlanetList = ({
     <>
       {planets.map((planet, index) => {
         const list = issues[index];
-        return (
+        const entry = (
           <Disclosure
             key={planet}
             title={planet}
@@ -305,6 +307,9 @@ const PlanetList = ({
             {/* Mounted only while open, so a collapsed planet forgets an open question. */}
             {expanded !== planet ? null : (
               <Stack gap="md">
+                {isVariant('F') ? (
+                  <LinkButton href={planetHref(planet)}>Open the planet page</LinkButton>
+                ) : null}
                 {notice?.planet !== planet ? null : (
                   <div role="status">
                     <Text size="sm">{notice.text}</Text>
@@ -335,6 +340,13 @@ const PlanetList = ({
               </Stack>
             )}
           </Disclosure>
+        );
+        return isVariant('D') ? (
+          <WithPageLink key={planet} planet={planet}>
+            {entry}
+          </WithPageLink>
+        ) : (
+          entry
         );
       })}
       <ImplementIssue

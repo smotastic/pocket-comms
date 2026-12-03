@@ -2,6 +2,7 @@
  * PROTOTYPE (issue #181), throwaway: a fake client with many planets, so the variants of
  * `PlanetNavPrototype.tsx` can be judged without a server. `pnpm prototype` uses it.
  */
+import type { IssueListView } from './comms-client.js';
 import { fakeAgent, fakeClient } from './testing.js';
 
 const PLANETS = [
@@ -36,7 +37,30 @@ const group = (planet: string, agents: ReturnType<typeof agent>[]) => ({
   agents,
 });
 
+const issues = (planet: string, titles: ReadonlyArray<string>): IssueListView => ({
+  _tag: 'Listed',
+  repository: { owner: 'smotastic', name: planet, url: `http://gitea.test/smotastic/${planet}` },
+  issues: titles.map((title, index) => ({
+    number: 100 + index,
+    title,
+    labels: [],
+    updatedAt: Date.now() - index * 3_600_000,
+    url: `http://gitea.test/smotastic/${planet}/issues/${100 + index}`,
+    branch: `feat/${100 + index}-x`,
+    work: [],
+    inProgress: false,
+  })),
+});
+
+const TITLES = [
+  'Prototype easier navigation to planet pages',
+  'Show the deploy log on the mission',
+  'Fix the starfield on a small phone',
+  'Bump the design kit',
+];
+
 export const prototypeClient = fakeClient({
+  issues: new Map(PLANETS.map((planet, index) => [planet, issues(planet, TITLES.slice(0, (index % 4) + 1))])),
   planets: PLANETS.map((name) => ({ name, open: false })),
   overview: {
     needsYou: [

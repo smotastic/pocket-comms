@@ -69,6 +69,8 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 4200,
+    // PROTOTYPE (issue #181): `pnpm prototype` is opened through tailscale serve.
+    ...(process.env['VITE_PROTOTYPE_FAKE'] === '1' ? { allowedHosts: ['.ts.net'] } : {}),
     proxy: { '/api': { target: API_URL, headers: { 'tailscale-user-login': DEV_LOGIN } } },
   },
   build: { outDir: 'dist', emptyOutDir: true },
