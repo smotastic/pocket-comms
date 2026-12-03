@@ -6,6 +6,7 @@ import {
   Inline,
   ItemRow,
   Link,
+  LinkButton,
   SectionHeader,
   Sheet,
   SheetHeader,
@@ -305,6 +306,7 @@ const PlanetList = ({
             {/* Mounted only while open, so a collapsed planet forgets an open question. */}
             {expanded !== planet ? null : (
               <Stack gap="md">
+                <LinkButton href={`/planets/${encodeURIComponent(planet)}`}>Planet page</LinkButton>
                 {notice?.planet !== planet ? null : (
                   <div role="status">
                     <Text size="sm">{notice.text}</Text>
@@ -330,7 +332,6 @@ const PlanetList = ({
                   <Button size="sm" variant="secondary" onClick={() => setCreating(planet)}>
                     New task
                   </Button>
-                  <Link href={`/planets/${encodeURIComponent(planet)}`}>Planet page</Link>
                 </Inline>
               </Stack>
             )}
@@ -421,9 +422,9 @@ const OtherRepositories = ({ client }: { readonly client: CommsClient }) => {
 };
 
 /**
- * Every planet, sliding in from the side, after a link to the activity timeline. A planet opens in place to its open
- * issues, with Implement, Send on a mission, New task and a link to its page. This device's notifications sit at the
- * bottom.
+ * Every planet, sliding in from the side, after a link to the activity timeline. A planet opens in place to a
+ * button to its page first, easy to find on a phone, then its open issues with Implement, Send on a mission and New
+ * task. This device's notifications sit at the bottom.
  */
 export const PlanetsSheet = ({
   open,

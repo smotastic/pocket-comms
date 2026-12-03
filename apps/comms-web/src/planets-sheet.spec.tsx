@@ -111,7 +111,9 @@ describe('the planets sheet', () => {
       expect.stringMatching(/^#3 Dark mode/u),
     ]);
     expect(within(panel).getByRole('button', { name: 'New task' })).toBeDefined();
-    expect(within(panel).getByRole('link', { name: 'Planet page' })).toBeDefined();
+    // One link to the planet's page, first in the panel, before the issues.
+    const page = within(panel).getByRole('link', { name: 'Planet page' });
+    expect(panel.querySelector('a, article')).toBe(page);
 
     await userEvent.click(entry(sheet, 'alpha'));
     expect(within(sheet).queryByRole('group', { name: /^beta /u })).toBeNull();
@@ -195,8 +197,12 @@ describe('the planets sheet', () => {
 
     await userEvent.click(entry(sheet, 'alpha'));
     expect(await within(sheet).findByText(/has no Gitea remote/u)).toBeDefined();
+    const alpha = within(sheet).getByRole('group', { name: /^alpha /u });
+    expect(within(alpha).getByRole('link', { name: 'Planet page' })).toBeDefined();
     await userEvent.click(entry(sheet, 'beta'));
     expect(await within(sheet).findByText('Gitea cannot be reached.')).toBeDefined();
+    const panel = within(sheet).getByRole('group', { name: /^beta /u });
+    expect(within(panel).getByRole('link', { name: 'Planet page' })).toBeDefined();
   });
 
   it('says why it lists no planets', async () => {
