@@ -15,6 +15,7 @@ import {
   ImageNotSavedError,
   ImagesInbound,
   SpeechInbound,
+  FlightArchiveInbound,
   IssueChangedError,
   IssueClosedError,
   IssueNotFoundError,
@@ -132,6 +133,7 @@ const serve = (
   planets: Partial<PlanetsInbound['Service']> = {},
   missions: Partial<MissionsInbound['Service']> = {},
   autopilot: Partial<AutopilotInbound['Service']> = {},
+  flightArchive: Partial<FlightArchiveInbound['Service']> = {},
 ) => {
   const app = HttpRouter.toWebHandler(
     commsServerLayer({
@@ -155,6 +157,7 @@ const serve = (
       Layer.provide(Layer.mock(PlanetsInbound, planets)),
       Layer.provide(Layer.mock(MissionsInbound, missions)),
       Layer.provide(Layer.mock(AutopilotInbound, autopilot)),
+      Layer.provide(Layer.mock(FlightArchiveInbound, flightArchive)),
       Layer.provide(HttpServer.layerServices),
     ),
     { disableLogger: true },
@@ -1751,6 +1754,39 @@ describe('the quick replies routes', () => {
     expect(await response.json()).toMatchObject({
       type: 'urn:pocket-comms:problem:quick-replies-unavailable',
     });
+  });
+});
+
+describe('the flight archive API', () => {
+  const flightArchive = (inbound: Partial<FlightArchiveInbound['Service']>) =>
+    serve({}, undefined, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, inbound);
+
+  it("answers the git URL of the instance's flight archive", async () => {
+    const call = flightArchive({
+      read: Effect.succeed({ url: 'http://localhost:3000/smotastic/flight-archive.git' }),
+    });
+
+    const response = await call('/api/v1/flight-archive');
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      url: 'http://localhost:3000/smotastic/flight-archive.git',
+    });
+  });
+
+  it('answers a null URL when the instance names no flight archive', async () => {
+    const call = flightArchive({ read: Effect.succeed({ url: null }) });
+
+    const response = await call('/api/v1/flight-archive');
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ url: null });
+  });
+
+  it('refuses a request without the allowed login', async () => {
+    const call = flightArchive({ read: Effect.succeed({ url: null }) });
+
+    expect((await call('/api/v1/flight-archive', { login: null })).status).toBe(403);
   });
 });
 

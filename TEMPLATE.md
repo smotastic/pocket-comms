@@ -32,15 +32,16 @@ Done in pocket-comms: the blueprint was deleted with every follow-up below once 
 existed (spec 004, T23). Its shapes live on in `packages/comms/` and `apps/comms-*`.
 
 `blueprints/bookmarks/` was the Golden Path. Keep it as a
-reference, or delete it once your first service exists. When you delete it, also remove its spec
-`specs/001-bookmarks-blueprint/` and its `scope:bookmarks` constraint in `eslint.config.mjs`;
+reference, or delete it once your first service exists. When you delete it, also remove its
+`scope:bookmarks` constraint in `eslint.config.mjs` (its spec is
+`pocket-comms/001-bookmarks-blueprint` in the flight archive);
 then run `pnpm nx sync`. The OpenAPI gates need at least one server app with a committed document. The root
 `pnpm dev` scripts name no app and stay: they run the `dev` targets of your own apps (see the
 blueprint's "Run it locally").
 
 ## 4. Add the first application
 
-Write its spec (`specs/003-…`), then copy the blueprint's shapes into `apps/` and
+Write its spec in the flight archive (`flight-spec`), then copy the blueprint's shapes into `apps/` and
 `packages/<service>/`. Every project carries the Nx tags `scope:<service>` and one of
 `layer:domain|application|infrastructure`, `type:app` or `type:web` (ADR 0007). Add the
 `scope:<service>` constraint to `eslint.config.mjs`. Web apps take their look from

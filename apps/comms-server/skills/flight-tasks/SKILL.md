@@ -5,7 +5,7 @@ description: Break a full-flight plan into atomic, testable checkbox tasks (task
 
 # flight-tasks — Break the plan into tasks
 
-Write `tasks.md` next to the plan.
+Write `tasks.md` next to the plan, in the flight archive's checkout.
 
 ## Rules
 

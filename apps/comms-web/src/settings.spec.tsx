@@ -1,7 +1,7 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
-import { THEME_STORAGE_KEY } from '@smotastic/pocket-design';
+import { STYLE_STORAGE_KEY, THEME_STORAGE_KEY } from '@smotastic/pocket-design';
 import { axeViolations } from '@smotastic/pocket-design/testing';
 import { RequestError } from './comms-client.js';
 import { fakeAgent, fakeClient, renderApp } from './testing.js';
@@ -9,6 +9,9 @@ import { fakeAgent, fakeClient, renderApp } from './testing.js';
 afterEach(() => {
   localStorage.clear();
   document.documentElement.removeAttribute('data-theme');
+  for (const name of ['data-style', 'data-default-style', 'data-style-choice']) {
+    document.documentElement.removeAttribute(name);
+  }
 });
 
 const openSettings = (
@@ -152,6 +155,36 @@ describe('the Settings page', () => {
 
     const themes = await screen.findByRole('radiogroup', { name: 'Theme' });
     expect(within(themes).getByRole('radio', { name: 'Dark' }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
+  });
+
+  it("picks Vesper over the app's Neon, applies it at once and keeps it on the device", async () => {
+    document.documentElement.dataset['style'] = 'neon';
+    openSettings();
+    const styles = await screen.findByRole('radiogroup', { name: 'Style' });
+    expect(
+      within(styles).getByRole('radio', { name: 'App default' }).getAttribute('aria-checked'),
+    ).toBe('true');
+
+    await userEvent.click(within(styles).getByRole('radio', { name: 'Vesper' }));
+
+    expect(document.documentElement.dataset['style']).toBe('vesper');
+    expect(localStorage.getItem(STYLE_STORAGE_KEY)).toBe('vesper');
+
+    await userEvent.click(within(styles).getByRole('radio', { name: 'App default' }));
+
+    expect(document.documentElement.dataset['style']).toBe('neon');
+    expect(localStorage.getItem(STYLE_STORAGE_KEY)).toBeNull();
+  });
+
+  it('shows the style kept on the device', async () => {
+    document.documentElement.dataset['style'] = 'vesper';
+    document.documentElement.dataset['styleChoice'] = 'vesper';
+    openSettings();
+
+    const styles = await screen.findByRole('radiogroup', { name: 'Style' });
+    expect(within(styles).getByRole('radio', { name: 'Vesper' }).getAttribute('aria-checked')).toBe(
       'true',
     );
   });

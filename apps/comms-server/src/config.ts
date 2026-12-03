@@ -76,6 +76,8 @@ export const serverConfig = Config.all({
         .filter((name) => name !== ''),
     ),
   ),
+  // The git URL of the instance's flight archive (spec 042, ADR 0023); none makes agents ask.
+  flightArchive: optionalString('COMMS_FLIGHT_ARCHIVE'),
   // The brainstorm's state (spec 013).
   stateDir: Config.String('COMMS_STATE_DIR').pipe(
     Config.withDefault(join(homedir(), '.pocket-comms')),

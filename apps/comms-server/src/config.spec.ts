@@ -34,6 +34,7 @@ describe('serverConfig', () => {
         stateDir: `${homedir()}/.pocket-comms`,
         brainstormModel: Option.none(),
         deployScript: Option.none(),
+        flightArchive: Option.none(),
         speechUrl: Option.none(),
         speechModel: Option.none(),
       });
@@ -62,6 +63,7 @@ describe('serverConfig', () => {
         stateDir: '/srv/state',
         brainstormModel: Option.some('gpt-6-luna'),
         deployScript: Option.some('/srv/pocket-cloud/scripts/deploy.sh'),
+        flightArchive: Option.some('http://localhost:3000/smotastic/flight-archive.git'),
         speechUrl: Option.some('http://localhost:4430/v1'),
         speechModel: Option.some('Systran/faster-whisper-small'),
       });
@@ -81,6 +83,7 @@ describe('serverConfig', () => {
         COMMS_MISSION_GITEA_TOKEN: 'bot-token',
         COMMS_DEPLOY_SCRIPT: '/srv/pocket-cloud/scripts/deploy.sh',
         COMMS_SEED_EXCLUDE: ' pocket-cloud, ,pocket-mission ',
+        COMMS_FLIGHT_ARCHIVE: 'http://localhost:3000/smotastic/flight-archive.git',
         COMMS_GITEA_HOSTS: ' gitea, git.example.com ,',
         COMMS_STATE_DIR: '/srv/state',
         COMMS_BRAINSTORM_MODEL: 'gpt-6-luna',
@@ -99,6 +102,14 @@ describe('serverConfig', () => {
       expect(String(set.giteaToken)).not.toContain('secret-token');
       expect(JSON.stringify(set)).not.toContain('secret-token');
     }),
+  );
+
+  it.effect('treats a flight archive of only spaces as none', () =>
+    Effect.gen(function* () {
+      const { flightArchive } = yield* serverConfig;
+
+      expect(Option.isNone(flightArchive)).toBe(true);
+    }).pipe(withEnv({ COMMS_FLIGHT_ARCHIVE: '   ' })),
   );
 
   it.effect.each(['rex', 'tmux', 'HC'])(

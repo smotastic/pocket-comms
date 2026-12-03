@@ -196,6 +196,11 @@ What a planet declares about itself in the `json mission-control` block of its `
 verify command, an optional conventions check, an optional deploy recipe and its releases.
 _Avoid_: planet config, manifest
 
+**Flight archive**:
+The one git repository of an instance that holds every planet's specs, plans, tasks and verify
+findings, as `<planet>/NNN-slug/`; it is never a planet.
+_Avoid_: specs repository, spec repo, docs repository
+
 **Autonomy level**:
 How much Mission Control may do on a planet alone: **manual**, **missions** or **autopilot**.
 _Avoid_: mode, trust level

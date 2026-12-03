@@ -10,6 +10,7 @@ export * as Autopilot from './autopilot/index.js';
 export * as UsageLimits from './usage-limits/index.js';
 export * as MissionBot from './mission-bot/index.js';
 export * as Deploy from './deploy/index.js';
+export * as FlightArchive from './flight-archive/index.js';
 export * as Repositories from './repositories/index.js';
 export * as QuickReplies from './quick-replies/index.js';
 export * as Seen from './memory/seen.js';

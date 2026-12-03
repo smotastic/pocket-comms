@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-style="neon">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -36,6 +36,22 @@
           for (var j = 0; j < metas.length; j++) metas[j].content = color;
         } catch (error) {
           // Storage is blocked: the page follows the system setting.
+        }
+      })();
+      // The style chosen on this device, in place before the first paint. A copy of the kit's
+      // applyStoredStyleChoice; src/index-html.spec.ts keeps the two in agreement.
+      (function () {
+        try {
+          var choice = localStorage.getItem('vesper-style');
+          if (choice !== 'vesper' && choice !== 'neon') return;
+          var root = document.documentElement;
+          if (!root.hasAttribute('data-default-style')) {
+            root.dataset.defaultStyle = root.dataset.style || '';
+          }
+          root.dataset.style = choice;
+          root.dataset.styleChoice = choice;
+        } catch (error) {
+          // Storage is blocked: the page shows the app's default style.
         }
       })();
     </script>
