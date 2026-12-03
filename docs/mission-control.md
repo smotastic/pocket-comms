@@ -96,8 +96,75 @@ Each step is its own ADR or spec.
    a row or Claude's usage limit stop the window, and the owner gets one summary when it closes.
    Full flights wait for the owner's grilling. Spec 038, ADR 0021.
 
+## Next: a cockpit any machine can run
+
+The owner's grilling of 2026-12-03 (the "Starport" idea) settled that no new app is built: its
+ideas grow Pocket Comms on top of Mission Control. Pocket Comms keeps its name; of the Starport
+words only **Logbook** joins the glossary, since Mission Control, planets with preflight and
+Autopilot already name the bridge, the chart and the autopilot. Pocket Comms must also run
+outside the pocket stack: the owner installs a separate, standalone instance on another machine
+for projects on GitHub that use other tools. Instances share nothing.
+
+Each step is a full flight with its own issue, spec and ADR, in this order.
+
+6. **Planet profile.** A planet declares its verify command, an optional conventions check and
+   an optional deploy recipe in the `mission-control` block of its `AGENTS.md`. Preflight and
+   the flight skills (`flight-implement`, `flight-ship`) read the profile instead of assuming
+   `pnpm verify`, `pnpm verify:local` and `pnpm validate:conventions`. The pocket names in the
+   code (the seed's exclusions `pocket-cloud` and `pocket-mission`, the seeded deploy apps) move
+   into the instance's configuration. A planet on a forge Pocket Comms does not support, such as
+   GitHub, registers at **manual**: task starts, agents, conversations, the logbook and the specs
+   repository work; preflight says the forge is not supported, so no missions and no Autopilot.
+   ADR: what a planet declares, what an instance configures, and what no forge means for each
+   autonomy level.
+7. **Specs repository.** One repository per instance holds every planet's specs, plans and
+   tasks, as `<planet>/NNN-slug/{spec,plan,tasks}.md`, numbered per planet; it is never a planet.
+   ADRs, the glossary, `AGENTS.md` and the constitution stay in the planet. A full flight's
+   agent commits and pushes its artifacts to the specs repository's default branch after
+   `flight-verify`, with plain git and no pull request, and the planet's pull request links the
+   spec. Every planet's `specs/` moves there once, with its history, and is then removed from
+   the planet (a destructive step that waits for the owner). The instance configures where the
+   repository is. ADR: amends ADR 0016 on where flight artifacts live.
+8. **Logbook.** A durable, append-only record, kept forever, of what happened: a planet
+   registered or unregistered, preflight turning go or no-go (with the failing check), an
+   autonomy level changed; every mission state, release, deploy, pause and resume; Autopilot's
+   windows, triage verdicts, budget and why it stopped; and manual agents' task starts, status
+   changes and the owner's prompts and answers. A background check computes preflight on an
+   interval and after every merge and logs each change. The logbook lives in Pocket Comms' first
+   PostgreSQL database (effect-sql, ADR 0004), which holds only the logbook; the other owner
+   settings stay in the state folder. **Activity** becomes the logbook's agent events of the
+   last day and survives a restart; the mission log stays. The phone shows the logbook newest
+   first, filtered by planet and kind. ADR: the database, its migration and its deploy, and the
+   amendment of ADR 0018's "no background loop".
+9. **Standalone install.** A release tarball, the server with the built web app, runs as a
+   launchd or systemd service next to the multiplexer, git and the worktrees, from one
+   configuration file: multiplexer, projects root, forge (Gitea or none), specs repository,
+   the logbook's PostgreSQL URL and the seed's exclusions. A PostgreSQL database is a
+   prerequisite. pocket-cloud's deploy on the home server becomes one way of running this same
+   install. Done when a fresh macOS or Linux machine with hc, git and PostgreSQL runs Pocket
+   Comms from the tarball and a GitHub repository that does not use pnpm works there as a manual
+   planet whose agents the logbook records.
+
+The human gates stay as they are: Autopilot sends only hops, full flights wait for the owner's
+grilling, and schema changes, secrets, destructive actions and red gates stop for the owner.
+
+## Later
+
+- **A forge port with a GitHub adapter**, first after step 9: issues, pull requests, CI runs and
+  the bot's identity on GitHub, so GitHub planets reach missions and Autopilot.
+- **Pocket Comms inside the Herdr desktop app**, as a panel or web view next to its terminals,
+  when the app offers a way in.
+- **Remote machines:** one instance starting agents on other machines that run hc (`--on` over
+  SSH). This is not the standalone install, where each machine runs its own instance.
+- **Autopilot sending full flights the owner has already grilled**, such as grilled by day and
+  built at night.
+- The other owner settings (such as `planets.json`) in the database.
+- A deploy recipe other than pocket-cloud's `scripts/deploy.sh`; a container image or an npx
+  package.
+
 ## Not now
 
-Autopilot starting full flights, triage during the day, missions side by side, autonomous deploy before a planet's preflight has a rollback,
-and agents started outside Pocket Comms. pocket-mission is retired; it remains a reference for
+Autopilot starting full flights without a grilling, triage during the day, missions side by
+side, autonomous deploy before a planet's preflight has a rollback, forges other than Gitea and
+GitHub, and agents started outside Pocket Comms. pocket-mission is retired; it remains a reference for
 the Claude trust dialog, shared dev ports, usage limits, the bot user and the deny list.
