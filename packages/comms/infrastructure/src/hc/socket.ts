@@ -457,10 +457,42 @@ export const layerSocket = ({
       folder,
     );
 
+  // Herdr's Spaces list shows a worktree's space under its repo only while a space shows the
+  // repo's main checkout (issue 190). Without one, a shell in the main checkout opens a space for it.
+  const openPlanetSpace = (planet: string) =>
+    Effect.gen(function* () {
+      const root = (yield* placeOf(planet))?.root;
+      // A bare repository has no main checkout to show.
+      if (root === undefined || (yield* placeOf(root))?.checkout !== root) return;
+      // Two tasks of one planet that start at once may both open it: the space id is the same,
+      // so the space then has two tabs, which the owner may close.
+      const live = yield* terminals;
+      const shown = yield* Effect.filter(live, (terminal) =>
+        terminal.labels?.[HERDR_LABELS.space] === undefined
+          ? Effect.succeed(false)
+          : Effect.map(
+              placeOf(orUndefined(terminal.foreground?.cwd) ?? orUndefined(terminal.cwd) ?? '/'),
+              (place) => place?.checkout === root,
+            ),
+      );
+      if (shown.length === 0) yield* runShell(root, undefined, spaceIdOf(root));
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("hc did not open the Herdr space of the task's planet").pipe(
+          Effect.annotateLogs({
+            planet,
+            reason: error._tag === 'MultiplexerRejectedError' ? error.message : error.reason,
+          }),
+        ),
+      ),
+    );
+
   const openWorktree = ({
+    cwd: planet,
     path: folder,
     label,
   }: {
+    readonly cwd: string;
     readonly path: string;
     readonly label?: string;
   }) =>
@@ -469,6 +501,7 @@ export const layerSocket = ({
       if (open !== undefined) {
         return { workspaceId: folder, paneId: open.address, alreadyOpen: true };
       }
+      yield* openPlanetSpace(planet);
       const shell = yield* runShell(folder, label, spaceIdOf(folder));
       return { workspaceId: folder, paneId: shell.address, alreadyOpen: false };
     }).pipe(Effect.withSpan('Hc.openWorktree'));

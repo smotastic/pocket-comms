@@ -81,6 +81,8 @@ server's configuration:
     nothing to show the group in. Since issue 187 each terminal also carries `herdr.space` (one
     space per worktree) and `herdr.tab`, so every Herdr window connected to that hc shows the
     workspace as a space, without focus; Herdr removes the space when its last terminal ends.
+    Since issue 190, opening a task's worktree also opens a space for the planet's main
+    checkout when none shows it, so Herdr lists the task's space under its repo.
   - Rex: a session per workspace, labelled with it, and one window per agent.
 - **Status.** The hc and Rex adapters take agent status only from OSC 7501 records and never read
   it from the screen: `idle`, `working`, `blocked` and `done` map one to one, `error` maps to
