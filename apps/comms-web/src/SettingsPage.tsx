@@ -12,7 +12,9 @@ import {
   SegmentedControl,
   Stack,
   Text,
+  useStyleChoice,
   useThemeChoice,
+  type StyleChoice,
   type ThemeChoice,
 } from '@smotastic/pocket-design';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -88,13 +90,24 @@ const THEMES: ReadonlyArray<{ readonly id: ThemeChoice; readonly label: string }
   { id: 'light', label: 'Light' },
 ];
 
-/** The theme of this device, which takes effect at once and stays across reloads. */
-const ThemeSection = () => {
+const STYLES: ReadonlyArray<{ readonly id: StyleChoice; readonly label: string }> = [
+  { id: 'default', label: 'App default' },
+  { id: 'vesper', label: 'Vesper' },
+  { id: 'neon', label: 'Neon' },
+];
+
+/**
+ * The theme and the style of this device, which take effect at once and stay across reloads.
+ * The app's default style is Neon; a person who prefers the old look picks Vesper.
+ */
+const AppearanceSection = () => {
   const [theme, chooseTheme] = useThemeChoice();
+  const [style, chooseStyle] = useStyleChoice();
   return (
     <Stack gap="sm">
       <SectionHeader title="Appearance" />
       <SegmentedControl label="Theme" options={THEMES} selected={theme} onSelect={chooseTheme} />
+      <SegmentedControl label="Style" options={STYLES} selected={style} onSelect={chooseStyle} />
     </Stack>
   );
 };
@@ -157,7 +170,7 @@ const ReplyItem = ({
 };
 
 /**
- * `/settings`: this device's theme and the owner's quick replies, offered with one tap in every
+ * `/settings`: this device's theme and style, and the owner's quick replies, offered with one tap in every
  * conversation.
  * Each change saves the whole list at once; a failed save says why and shows the saved list.
  */
@@ -201,7 +214,7 @@ export const SettingsPage = ({ client, onBack }: SettingsPageProps) => {
       />
       <Page kind="task">
         <Stack gap="lg">
-          <ThemeSection />
+          <AppearanceSection />
           <Stack gap="sm">
             <SectionHeader
               title="Quick replies"
