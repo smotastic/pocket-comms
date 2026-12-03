@@ -333,6 +333,7 @@ export {
 } from './autopilot.js';
 export {
   activityEntry,
+  activityOfEntry,
   autopilotEntries,
   LOGBOOK_KINDS,
   LOGBOOK_PAGE,

@@ -22,9 +22,42 @@
         "cwd": "{projectRoot}"
       }
     },
-    "dev": {
+    "migrate": {
       "executor": "nx:run-commands",
       "dependsOn": ["build"],
+      "options": {
+        "command": "node --enable-source-maps dist/migrate.js",
+        "cwd": "{projectRoot}"
+      }
+    },
+    "db-up": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm exec pocket-ci docker-check && docker compose -f docker-compose.yml up -d --wait",
+        "cwd": "{projectRoot}"
+      }
+    },
+    "db-down": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "docker compose -f docker-compose.yml down",
+        "cwd": "{projectRoot}"
+      }
+    },
+    "migrate-dev": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build", "db-up"],
+      "options": {
+        "command": "node --enable-source-maps dist/migrate.js",
+        "cwd": "{projectRoot}",
+        "env": {
+          "COMMS_DATABASE_URL": "postgres://comms:comms@127.0.0.1:5436/comms"
+        }
+      }
+    },
+    "dev": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build", "migrate-dev"],
       "continuous": true,
       "options": {
         "commands": [
@@ -32,7 +65,10 @@
           "node --enable-source-maps --watch dist/main.js"
         ],
         "parallel": true,
-        "cwd": "{projectRoot}"
+        "cwd": "{projectRoot}",
+        "env": {
+          "COMMS_DATABASE_URL": "postgres://comms:comms@127.0.0.1:5436/comms"
+        }
       }
     },
     "test-typecheck": {},

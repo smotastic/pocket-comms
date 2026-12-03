@@ -1,4 +1,3 @@
-export * as Activity from './activity/index.js';
 export * as Brainstorm from './brainstorm/index.js';
 export * as Gitea from './gitea/index.js';
 export * as Hc from './hc/index.js';
@@ -18,3 +17,4 @@ export * as StatusHistory from './memory/status-history.js';
 export * as Conversation from './conversation/index.js';
 export * as PullRequests from './pull-requests/index.js';
 export * as TaskStarts from './task-starts/index.js';
+export * as Logbook from './logbook/index.js';

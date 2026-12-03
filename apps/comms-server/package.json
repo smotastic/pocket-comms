@@ -5,6 +5,7 @@
   "type": "module",
   "dependencies": {
     "@effect/platform-node": "catalog:",
+    "@effect/sql-pg": "catalog:",
     "@pocket-comms/backend-shared": "workspace:*",
     "@pocket-comms/comms-api": "workspace:*",
     "@pocket-comms/comms-application": "workspace:*",

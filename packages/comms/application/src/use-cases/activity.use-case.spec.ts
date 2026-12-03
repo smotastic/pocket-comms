@@ -1,12 +1,17 @@
 import { describe, expect, it } from '@effect/vitest';
-import { ACTIVITY_WINDOW_MS, type ActivityEvent } from '@pocket-comms/comms-domain';
+import {
+  ACTIVITY_WINDOW_MS,
+  activityEntry,
+  type ActivityEvent,
+  type LogbookEntry,
+} from '@pocket-comms/comms-domain';
 import * as Effect from 'effect/Effect';
 import * as PubSub from 'effect/PubSub';
 import * as Queue from 'effect/Queue';
 import { TestClock } from 'effect/testing';
 import type { ActivityDto } from '../dto/activity.dto.js';
 import { ActivityInbound } from '../ports/activity.inbound.port.js';
-import { fakeAgent, fakeLayer, FakeState } from '../testing/fakes.js';
+import { activityIn, fakeAgent, fakeLayer, FakeState } from '../testing/fakes.js';
 import { collect, settle } from '../testing/streams.js';
 
 // The recorder takes its baseline when the layer starts, so each test arranges Herdr first and
@@ -43,6 +48,13 @@ const kept = (event: Partial<ActivityEvent> & Pick<ActivityEvent, 'at'>): Activi
     ...event,
   }) as ActivityEvent;
 
+/** The events as the logbook's agents entries, in order. */
+const logged = (...events: ReadonlyArray<ActivityEvent>): Array<LogbookEntry> =>
+  events.map((event, index) => {
+    const { id, at, ...change } = event;
+    return { ...activityEntry(change), id, at, seq: index + 1 };
+  });
+
 describe('ActivityInbound recorder', () => {
   it.effect('takes the first snapshot as the baseline and records nothing for it', () =>
     Effect.gen(function* () {
@@ -51,7 +63,7 @@ describe('ActivityInbound recorder', () => {
 
       yield* withActivity(tick);
 
-      expect(state.activity).toEqual([]);
+      expect(activityIn(state)).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(fakeLayer())),
   );
 
@@ -75,8 +87,8 @@ describe('ActivityInbound recorder', () => {
         }),
       );
 
-      expect(summary(state.activity)).toEqual(['spock gone', 'scotty appeared', 'kirk working']);
-      expect(state.activity[0]).toMatchObject({
+      expect(summary(activityIn(state))).toEqual(['spock gone', 'scotty appeared', 'kirk working']);
+      expect(activityIn(state)[0]).toMatchObject({
         at: 5_000,
         id: expect.any(String),
         agent: { planet: 'app', worktree: 'feature', workspace: 'feature' },
@@ -97,7 +109,7 @@ describe('ActivityInbound recorder', () => {
           yield* settle;
           state.available = false;
           yield* tick;
-          expect(state.activity).toEqual([]);
+          expect(activityIn(state)).toEqual([]);
           state.available = true;
           state.agents = [fakeAgent({ paneId: 'w1:p1', name: 'kirk' })];
           yield* tick;
@@ -105,15 +117,15 @@ describe('ActivityInbound recorder', () => {
         }),
       );
 
-      expect(summary(state.activity)).toEqual(['spock gone']);
+      expect(summary(activityIn(state))).toEqual(['spock gone']);
     }).pipe(Effect.scoped, Effect.provide(fakeLayer())),
   );
 
-  it.effect('drops events beyond the window when it records', () =>
+  it.effect('keeps older events in the logbook when it records', () =>
     Effect.gen(function* () {
       const state = yield* FakeState;
       yield* TestClock.setTime(2 * ACTIVITY_WINDOW_MS);
-      state.activity = [kept({ at: 1 })];
+      state.logbook = logged(kept({ at: 1 }));
       state.agents = [fakeAgent({ paneId: 'w1:p1', name: 'kirk' })];
 
       yield* withActivity(
@@ -124,7 +136,7 @@ describe('ActivityInbound recorder', () => {
         }),
       );
 
-      expect(summary(state.activity)).toEqual(['kirk blocked']);
+      expect(summary(activityIn(state))).toEqual(['kirk appeared', 'kirk blocked']);
     }).pipe(Effect.scoped, Effect.provide(fakeLayer())),
   );
 });
@@ -135,14 +147,14 @@ describe('ActivityInbound.activity', () => {
       const state = yield* FakeState;
       yield* TestClock.setTime(10_000);
       state.agents = [fakeAgent({ paneId: 'w1:p1', name: 'kirk' })];
-      state.activity = [
+      state.logbook = logged(
         kept({ at: 1_000 }),
         kept({
           at: 2_000,
           type: 'gone',
           agent: { ...kept({ at: 0 }).agent, paneId: 'w1:p2', ref: 'spock', name: 'spock' },
         }),
-      ];
+      );
 
       const activity = yield* withActivity(ActivityInbound.use((inbound) => inbound.activity));
 
@@ -157,11 +169,27 @@ describe('ActivityInbound.activity', () => {
     Effect.gen(function* () {
       const state = yield* FakeState;
       yield* TestClock.setTime(ACTIVITY_WINDOW_MS + 5_000);
-      state.activity = [kept({ at: 1_000 }), kept({ at: 10_000 })];
+      state.logbook = logged(kept({ at: 1_000 }), kept({ at: 10_000 }));
 
       const activity = yield* withActivity(ActivityInbound.use((inbound) => inbound.activity));
 
       expect(activity.events.map((event) => event.at)).toEqual([10_000]);
+    }).pipe(Effect.scoped, Effect.provide(fakeLayer())),
+  );
+
+  it.effect('is empty while the logbook is not set up or cannot be read', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      yield* TestClock.setTime(10_000);
+      state.logbook = logged(kept({ at: 1_000 }));
+
+      state.logbookSetUp = false;
+      const off = yield* withActivity(ActivityInbound.use((inbound) => inbound.activity));
+      state.logbookSetUp = true;
+      state.logbookFailure = 'The database is down.';
+      const failing = yield* withActivity(ActivityInbound.use((inbound) => inbound.activity));
+
+      expect([off.events, failing.events]).toEqual([[], []]);
     }).pipe(Effect.scoped, Effect.provide(fakeLayer())),
   );
 
@@ -170,7 +198,7 @@ describe('ActivityInbound.activity', () => {
       const state = yield* FakeState;
       yield* TestClock.setTime(10_000);
       state.agents = [fakeAgent({ paneId: 'w1:p1', name: 'kirk' })];
-      state.activity = [kept({ at: 1_000 })];
+      state.logbook = logged(kept({ at: 1_000 }));
       state.available = false;
 
       const activity = yield* withActivity(ActivityInbound.use((inbound) => inbound.activity));

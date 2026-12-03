@@ -80,6 +80,7 @@ export {
   MissionNotFoundError,
   MissionRefusedError,
   MissionsStoreError,
+  LogbookStoreError,
   AutopilotStoreError,
 } from './errors.js';
 export { MissionsOutbound } from './ports/missions.outbound.port.js';
@@ -97,7 +98,11 @@ export {
   type DeployResult,
 } from './ports/deploy.outbound.port.js';
 export { ActivityInbound } from './ports/activity.inbound.port.js';
-export { ActivityStoreOutbound } from './ports/activity-store.outbound.port.js';
+export {
+  LogbookOutbound,
+  type LogbookQuery,
+  type StampedLogbookEntry,
+} from './ports/logbook.outbound.port.js';
 export { AgentsInbound } from './ports/agents.inbound.port.js';
 export { BrainstormInbound } from './ports/brainstorm.inbound.port.js';
 export {
@@ -163,3 +168,4 @@ export {
   type SubagentMeta,
   type ConversationSource,
 } from './ports/conversation.outbound.port.js';
+export { logbookStoresLayer } from './use-cases/logbook-stores.js';

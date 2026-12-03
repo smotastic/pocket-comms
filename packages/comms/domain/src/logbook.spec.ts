@@ -8,6 +8,7 @@ import {
 } from './autopilot.js';
 import {
   activityEntry,
+  activityOfEntry,
   autopilotEntries,
   missionEntries,
   planetEntries,
@@ -246,6 +247,25 @@ describe('agents entries', () => {
     expect(activityEntry({ type: 'status', status: 'blocked', agent: subject }).text).toBe(
       'kirk needs the owner.',
     );
+  });
+
+  it('reads an agents entry back as its Activity event, after a trip through JSON', () => {
+    const change: NewActivity = {
+      type: 'keys',
+      keys: ['enter'],
+      agent: { ...subject, name: undefined, worktree: undefined },
+    };
+    const saved: unknown = JSON.parse(JSON.stringify(activityEntry(change).details));
+    const details = typeof saved === 'object' && saved !== null ? { ...saved } : {};
+    expect(activityOfEntry({ id: 'e1', at: 5, kind: 'agents', details })).toEqual({
+      ...change,
+      id: 'e1',
+      at: 5,
+    });
+    expect(
+      activityOfEntry({ id: 'e2', at: 5, kind: 'agents', details: { type: 'task-started' } }),
+    ).toBeUndefined();
+    expect(activityOfEntry({ id: 'e3', at: 5, kind: 'planets', details })).toBeUndefined();
   });
 
   it('records a task start with its agent and delivery', () => {

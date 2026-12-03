@@ -14,10 +14,11 @@ const withEnv =
 describe('serverConfig', () => {
   it.effect('listens on port 4410 and lets smotastic@ in by default', () =>
     Effect.gen(function* () {
-      const { giteaToken, missionToken, ...config } = yield* serverConfig;
+      const { giteaToken, missionToken, databaseUrl, ...config } = yield* serverConfig;
 
       expect(Option.isNone(giteaToken)).toBe(true);
       expect(Option.isNone(missionToken)).toBe(true);
+      expect(Option.isNone(databaseUrl)).toBe(true);
       expect(config).toEqual({
         port: 4410,
         allowedLogin: 'smotastic@',
@@ -43,10 +44,13 @@ describe('serverConfig', () => {
 
   it.effect('reads its settings from the environment', () =>
     Effect.gen(function* () {
-      const { giteaToken, missionToken, ...config } = yield* serverConfig;
+      const { giteaToken, missionToken, databaseUrl, ...config } = yield* serverConfig;
 
       expect(Option.map(giteaToken, Redacted.value)).toEqual(Option.some('secret-token'));
       expect(Option.map(missionToken, Redacted.value)).toEqual(Option.some('bot-token'));
+      expect(Option.map(databaseUrl, Redacted.value)).toEqual(
+        Option.some('postgres://comms:pw@127.0.0.1:5436/comms'),
+      );
       expect(config).toEqual({
         port: 5000,
         allowedLogin: 'someone@github',
@@ -84,6 +88,7 @@ describe('serverConfig', () => {
         COMMS_DEPLOY_SCRIPT: '/srv/pocket-cloud/scripts/deploy.sh',
         COMMS_SEED_EXCLUDE: ' pocket-cloud, ,pocket-mission ',
         COMMS_FLIGHT_ARCHIVE: 'http://localhost:3000/smotastic/flight-archive.git',
+        COMMS_DATABASE_URL: 'postgres://comms:pw@127.0.0.1:5436/comms',
         COMMS_GITEA_HOSTS: ' gitea, git.example.com ,',
         COMMS_STATE_DIR: '/srv/state',
         COMMS_BRAINSTORM_MODEL: 'gpt-6-luna',
@@ -101,6 +106,18 @@ describe('serverConfig', () => {
       expect(Option.isNone(empty.giteaToken)).toBe(true);
       expect(String(set.giteaToken)).not.toContain('secret-token');
       expect(JSON.stringify(set)).not.toContain('secret-token');
+    }),
+  );
+
+  it.effect('treats an empty database URL as none and never shows it', () =>
+    Effect.gen(function* () {
+      const empty = yield* serverConfig.pipe(withEnv({ COMMS_DATABASE_URL: ' ' }));
+      const set = yield* serverConfig.pipe(
+        withEnv({ COMMS_DATABASE_URL: 'postgres://comms:pw@127.0.0.1:5436/comms' }),
+      );
+
+      expect(Option.isNone(empty.databaseUrl)).toBe(true);
+      expect(JSON.stringify(set)).not.toContain('pw@');
     }),
   );
 

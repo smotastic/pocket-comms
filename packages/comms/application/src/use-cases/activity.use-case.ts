@@ -1,8 +1,10 @@
 import {
+  ACTIVITY_LIMIT,
+  ACTIVITY_WINDOW_MS,
   activityBetween,
   activitySubject,
   isLiveIn,
-  keepActivity,
+  type ActivityEvent,
   type Agent,
   type Observed,
 } from '@pocket-comms/comms-domain';
@@ -10,15 +12,16 @@ import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Stream from 'effect/Stream';
 import type { ActivityDto } from '../dto/activity.dto.js';
-import { ActivityStoreOutbound } from '../ports/activity-store.outbound.port.js';
+import { LogbookOutbound } from '../ports/logbook.outbound.port.js';
 import {
   MultiplexerOutbound,
   type MultiplexerSnapshot,
 } from '../ports/multiplexer.outbound.port.js';
 import { makeRecordActivity } from './activity-log.js';
 
-// The activity timeline (spec 017). A recorder in the background compares each Herdr snapshot
-// with the one before, whether or not anyone has the app open.
+// The activity timeline: the logbook's agents entries of the last day (ADR 0024). A recorder in the
+// background compares each Herdr snapshot with the one before, whether or not anyone has the app
+// open.
 
 const observe = (snapshot: MultiplexerSnapshot): ReadonlyArray<Observed> => {
   const workspaces = new Map(snapshot.workspaces.map((workspace) => [workspace.id, workspace]));
@@ -30,7 +33,7 @@ const observe = (snapshot: MultiplexerSnapshot): ReadonlyArray<Observed> => {
 
 export const makeActivity = Effect.gen(function* () {
   const herdrOutbound = yield* MultiplexerOutbound;
-  const store = yield* ActivityStoreOutbound;
+  const logbookOutbound = yield* LogbookOutbound;
   const { record } = yield* makeRecordActivity;
 
   // The first snapshot is only the baseline. While Herdr is away the last snapshot stays, so its
@@ -52,8 +55,19 @@ export const makeActivity = Effect.gen(function* () {
   );
 
   const activity = Effect.gen(function* () {
-    const events = yield* store.events;
     const now = yield* Clock.currentTimeMillis;
+    const events = logbookOutbound.setUp
+      ? yield* logbookOutbound
+          .agentEvents(now - ACTIVITY_WINDOW_MS + 1, ACTIVITY_LIMIT)
+          .pipe(
+            Effect.catchTag('LogbookStoreError', (error) =>
+              Effect.logError('Activity not read').pipe(
+                Effect.annotateLogs({ reason: error.reason }),
+                Effect.as<ReadonlyArray<ActivityEvent>>([]),
+              ),
+            ),
+          )
+      : [];
     const agents = yield* herdrOutbound.snapshot.pipe(
       Effect.map((snapshot) => snapshot.agents),
       Effect.catchTag('MultiplexerUnavailableError', () =>
@@ -61,16 +75,14 @@ export const makeActivity = Effect.gen(function* () {
       ),
     );
     return {
-      events: [...keepActivity(events, now)]
-        .reverse()
-        .map((event) => ({ ...event, live: isLiveIn(event.agent, agents) })),
+      events: events.map((event) => ({ ...event, live: isLiveIn(event.agent, agents) })),
     } satisfies ActivityDto;
   }).pipe(Effect.withSpan('Activity.activity'));
 
   // Herdr's ticks also renew which agents are live and drop events that grew too old.
   const activityChanges: Stream.Stream<ActivityDto> = Stream.concat(
     Stream.succeed(undefined),
-    Stream.merge(herdrOutbound.changes, store.changes),
+    Stream.merge(herdrOutbound.changes, logbookOutbound.appended.pipe(Stream.as(undefined))),
   ).pipe(
     Stream.mapEffect(() => activity),
     Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),

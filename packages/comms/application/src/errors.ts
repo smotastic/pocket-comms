@@ -238,3 +238,8 @@ export class MissionBotError extends Data.TaggedError('MissionBotError')<{
 export class DeployError extends Data.TaggedError('DeployError')<{
   readonly reason: string;
 }> {}
+
+/** The logbook cannot be read or written: its database failed. */
+export class LogbookStoreError extends Data.TaggedError('LogbookStoreError')<{
+  readonly reason: string;
+}> {}

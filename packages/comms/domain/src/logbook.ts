@@ -1,4 +1,7 @@
-import type { NewActivity } from './activity.js';
+import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
+import type { ActivityEvent, ActivitySubject, NewActivity } from './activity.js';
+import { AgentKey } from './input.js';
 import type { AutopilotFile, AutopilotNight, PlanetTriage } from './autopilot.js';
 import type { Mission, MissionsFile, MissionState } from './mission.js';
 import type { PlanetRegistry, Preflight, PreflightResult } from './planet.js';
@@ -96,7 +99,7 @@ export const planetEntries = (
  */
 export const preflightEntry = (
   planet: string,
-  preflight: Preflight,
+  preflight: Pick<Preflight, 'result' | 'checks'>,
   last: PreflightResult | undefined,
 ): NewLogbookEntry | undefined => {
   if (preflight.result === last) return undefined;
@@ -391,4 +394,57 @@ export const taskStartEntry = (start: Omit<TaskStart, 'at' | 'prompt'>): NewLogb
       reason: start.reason ?? null,
     },
   );
+};
+
+// An agents entry's details as saved: JSON leaves out a field that is `undefined`.
+const Subject = Schema.Struct({
+  paneId: Schema.String,
+  ref: Schema.String,
+  name: Schema.optional(Schema.String),
+  workspace: Schema.String,
+  planet: Schema.optional(Schema.String),
+  worktree: Schema.optional(Schema.String),
+});
+
+const ActivityDetails = Schema.Union([
+  Schema.Struct({ type: Schema.tag('appeared'), agent: Subject }),
+  Schema.Struct({ type: Schema.tag('gone'), agent: Subject }),
+  Schema.Struct({
+    type: Schema.tag('status'),
+    agent: Subject,
+    status: Schema.Literals(['working', 'blocked', 'done']),
+  }),
+  Schema.Struct({
+    type: Schema.tag('prompt'),
+    agent: Subject,
+    excerpt: Schema.String,
+    images: Schema.Int,
+  }),
+  Schema.Struct({ type: Schema.tag('keys'), agent: Subject, keys: Schema.Array(AgentKey) }),
+  Schema.Struct({ type: Schema.tag('typed'), agent: Subject, excerpt: Schema.String }),
+  Schema.Struct({ type: Schema.tag('answered'), agent: Subject, excerpt: Schema.String }),
+]);
+
+const decodeActivity = Schema.decodeUnknownOption(ActivityDetails);
+
+/**
+ * The Activity event an agents entry holds; none for any other entry, such as a task start, or for
+ * details that do not read.
+ */
+export const activityOfEntry = (
+  entry: Pick<LogbookEntry, 'id' | 'at' | 'kind' | 'details'>,
+): ActivityEvent | undefined => {
+  if (entry.kind !== 'agents') return undefined;
+  const decoded = decodeActivity(entry.details);
+  if (Option.isNone(decoded)) return undefined;
+  const { agent, ...change } = decoded.value;
+  const subject: ActivitySubject = {
+    paneId: agent.paneId,
+    ref: agent.ref,
+    name: agent.name,
+    workspace: agent.workspace,
+    planet: agent.planet,
+    worktree: agent.worktree,
+  };
+  return { ...change, agent: subject, id: entry.id, at: entry.at };
 };

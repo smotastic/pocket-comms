@@ -1,6 +1,6 @@
 import type { AutonomyLevel, InvalidInputError } from '@pocket-comms/comms-domain';
 import * as Context from 'effect/Context';
-import type * as Effect from 'effect/Effect';
+import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type { PlanetsDto, PreflightDto } from '../dto/task.dto.js';
 import type {
@@ -12,6 +12,7 @@ import type {
   RepositoryNotFoundError,
 } from '../errors.js';
 import { makePlanets } from '../use-cases/planets.use-case.js';
+import { makePreflightWatch } from '../use-cases/preflight-watch.js';
 
 // The inbound port of the planets resource (spec 034): the repositories the owner registered,
 // registering and unregistering them.
@@ -52,5 +53,13 @@ export class PlanetsInbound extends Context.Service<
     ) => Effect.Effect<void, PlanetNotFoundError | PlanetsStoreError>;
   }
 >()('comms/application/PlanetsInbound') {
-  static readonly layer = Layer.effect(PlanetsInbound, makePlanets);
+  /** The planets, and in the layer's scope the background preflight check. */
+  static readonly layer = Layer.effect(
+    PlanetsInbound,
+    Effect.gen(function* () {
+      const planets = yield* makePlanets;
+      yield* makePreflightWatch(planets.preflight);
+      return planets;
+    }),
+  );
 }
