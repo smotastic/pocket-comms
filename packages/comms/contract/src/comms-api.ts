@@ -2351,6 +2351,114 @@ const flightArchive = HttpApiGroup.make('flightArchive')
     }),
   );
 
+// ── Logbook (ADR 0024) ─────────────────────────────────────────────────────────────────────
+
+export const LogbookKind = Schema.Literals([
+  'planets',
+  'preflight',
+  'missions',
+  'autopilot',
+  'agents',
+]).annotate({
+  description: 'What an entry is about.',
+  examples: ['missions'],
+});
+
+export const LogbookEntry = Schema.Struct({
+  id: Schema.String.annotate({
+    description: 'The id of the entry.',
+    examples: ['0c6f5bd2-5a3e-4f7a-9d61-1f0f6f1c2a3b'],
+  }),
+  seq: Schema.Int.annotate({
+    description: 'The place of the entry in the logbook.',
+    examples: [42],
+  }),
+  at: Millis.annotate({ description: 'When it was written, in epoch milliseconds.' }),
+  kind: LogbookKind,
+  type: Schema.String.annotate({
+    description: 'What happened within the kind, such as `state` or `no-go`.',
+    examples: ['state'],
+  }),
+  planet: optional(Schema.String, {
+    description: 'The planet it is about; missing when it is about none.',
+    examples: ['pocket-lens'],
+  }),
+  text: Schema.String.annotate({
+    description: 'One line for the owner.',
+    examples: ['Mission #7 Fix the header: working → pull request.'],
+  }),
+}).annotate({ identifier: 'LogbookEntry', description: 'One entry of the logbook.' });
+
+export const LogbookPage = Schema.Struct({
+  setUp: Schema.Boolean.annotate({
+    description: 'Whether the logbook has its database; without it, it keeps nothing.',
+    examples: [true],
+  }),
+  entries: Schema.Array(LogbookEntry).annotate({
+    description: 'At most 50 entries, newest first.',
+    examples: [[]],
+  }),
+  next: optional(Schema.Int, {
+    description: 'Pass as `before` for the older entries; missing after the oldest.',
+    examples: [12],
+  }),
+}).annotate({ identifier: 'LogbookPage', description: 'One page of the logbook.' });
+
+export const LogbookChange = Schema.Struct({
+  at: Schema.NullOr(Millis).annotate({
+    description: 'When the newest of the new entries was written; null for the first event.',
+    examples: [1793391381245],
+  }),
+}).annotate({ identifier: 'LogbookChange', description: 'The logbook has new entries.' });
+
+const logbook = HttpApiGroup.make('logbook')
+  .add(
+    HttpApiEndpoint.get('page', '/logbook', {
+      query: {
+        planet: Schema.optionalKey(
+          PlanetParam.annotate({ description: 'Only the entries of this planet.' }),
+        ),
+        kind: Schema.optionalKey(
+          LogbookKind.annotate({ description: 'Only entries of this kind.' }),
+        ),
+        before: Schema.optionalKey(
+          Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)).pipe(
+            Schema.annotateEncoded({
+              description: 'Only entries older than this place: the `next` of the page before.',
+              examples: ['12'],
+            }),
+          ),
+        ),
+      },
+      success: LogbookPage,
+      error: [Problems.Validation, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Read the logbook',
+        description:
+          'What happened on the planets, the missions, Autopilot and the agents, newest first, by planet and kind.',
+      }),
+    ),
+    HttpApiEndpoint.get('events', '/logbook/events', {
+      success: eventStream('logbook', LogbookChange, '{"at":1793391381245}'),
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Follow the logbook',
+        description:
+          'Server-sent events: one at once, then one after every write; read the page again.',
+      }),
+    ),
+  )
+  .middleware(TailscaleIdentity)
+  .middleware(ValidationMiddleware)
+  .prefix('/api/v1')
+  .annotateMerge(
+    OpenApi.annotations({
+      title: 'Logbook',
+      description: 'The durable record of what happened, kept forever.',
+    }),
+  );
+
 // ── Attached pull requests (spec 031) ──────────────────────────────────────────────────────
 
 const GiteaName = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9._-]{1,100}$/u));
@@ -2935,6 +3043,7 @@ export const CommsApi = HttpApi.make('comms')
   .add(taskStarts)
   .add(autopilot)
   .add(flightArchive)
+  .add(logbook)
   .annotate(HttpApi.ParseOptions, { errors: 'all' })
   // A body field the contract does not declare fails instead of being dropped. A slot annotation
   // replaces `ParseOptions`, so it repeats `errors`.

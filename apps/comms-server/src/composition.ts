@@ -16,6 +16,7 @@ import {
   QuickRepliesInbound,
   SpeechInbound,
   FlightArchiveInbound,
+  LogbookInbound,
   TasksInbound,
   logbookStoresLayer,
 } from '@pocket-comms/comms-application';
@@ -224,6 +225,7 @@ export const server = ({ allowedLogin, webDist, seedExclude, ...adapters }: Serv
       AutopilotInbound.layer,
       seedPlanetsLayer(seedExclude ?? []),
       FlightArchiveInbound.layer,
+      LogbookInbound.layer,
     ]),
     // The planets, missions and Autopilot stores, as every use case sees them, write the logbook.
     Layer.provideMerge(logbookStoresLayer),

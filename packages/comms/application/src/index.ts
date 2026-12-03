@@ -169,3 +169,10 @@ export {
   type ConversationSource,
 } from './ports/conversation.outbound.port.js';
 export { logbookStoresLayer } from './use-cases/logbook-stores.js';
+export { LogbookInbound } from './ports/logbook.inbound.port.js';
+export type {
+  LogbookChangeDto,
+  LogbookEntryDto,
+  LogbookPageDto,
+  LogbookPageInput,
+} from './dto/logbook.dto.js';

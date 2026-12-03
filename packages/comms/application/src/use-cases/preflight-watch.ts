@@ -33,9 +33,10 @@ export const makePreflightWatch = (
           }),
         )
         .pipe(
-          Effect.catch((error) =>
-            Effect.logWarning('Preflight not checked').pipe(
-              Effect.annotateLogs({ planet: name, reason: error._tag }),
+          // Any failure, a defect too, ends only this check, never the background loop.
+          Effect.catchCause((cause) =>
+            Effect.logWarning('Preflight not checked', cause).pipe(
+              Effect.annotateLogs({ planet: name }),
             ),
           ),
           Effect.withSpan('Preflight.watch'),

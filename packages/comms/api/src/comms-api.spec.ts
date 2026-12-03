@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from '@effect/vitest';
 import {
   ActivityInbound,
+  LogbookInbound,
+  LogbookStoreError,
   AgentNotFoundError,
   AgentsInbound,
   BrainstormBusyError,
@@ -134,6 +136,7 @@ const serve = (
   missions: Partial<MissionsInbound['Service']> = {},
   autopilot: Partial<AutopilotInbound['Service']> = {},
   flightArchive: Partial<FlightArchiveInbound['Service']> = {},
+  logbook: Partial<LogbookInbound['Service']> = {},
 ) => {
   const app = HttpRouter.toWebHandler(
     commsServerLayer({
@@ -158,6 +161,7 @@ const serve = (
       Layer.provide(Layer.mock(MissionsInbound, missions)),
       Layer.provide(Layer.mock(AutopilotInbound, autopilot)),
       Layer.provide(Layer.mock(FlightArchiveInbound, flightArchive)),
+      Layer.provide(Layer.mock(LogbookInbound, logbook)),
       Layer.provide(HttpServer.layerServices),
     ),
     { disableLogger: true },
@@ -1787,6 +1791,54 @@ describe('the flight archive API', () => {
     const call = flightArchive({ read: Effect.succeed({ url: null }) });
 
     expect((await call('/api/v1/flight-archive', { login: null })).status).toBe(403);
+  });
+});
+
+describe('the logbook API', () => {
+  const logbook = (inbound: Partial<LogbookInbound['Service']>) =>
+    serve({}, undefined, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, inbound);
+  const entry = {
+    id: 'e1',
+    seq: 7,
+    at: 1_000,
+    kind: 'missions' as const,
+    type: 'state',
+    planet: 'pocket-lens',
+    text: 'Mission #7 Fix the header: working → pull request.',
+  };
+
+  it('answers a page filtered by planet, kind and place', async () => {
+    const page = vi.fn((_input: unknown) =>
+      Effect.succeed({ setUp: true, entries: [entry], next: 7 }),
+    );
+    const call = logbook({ page });
+
+    const response = await call('/api/v1/logbook?planet=pocket-lens&kind=missions&before=12');
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ setUp: true, entries: [entry], next: 7 });
+    expect(page).toHaveBeenCalledWith({ planet: 'pocket-lens', kind: 'missions', before: 12 });
+  });
+
+  it('refuses an unknown kind', async () => {
+    const call = logbook({
+      page: () => Effect.succeed({ setUp: true, entries: [], next: undefined }),
+    });
+
+    expect((await call('/api/v1/logbook?kind=history')).status).toBe(422);
+  });
+
+  it('answers 503 when the logbook cannot be read', async () => {
+    const call = logbook({
+      page: () => Effect.fail(new LogbookStoreError({ reason: 'The database is down.' })),
+    });
+
+    const response = await call('/api/v1/logbook');
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      type: 'urn:pocket-comms:problem:logbook-unavailable',
+    });
   });
 });
 
