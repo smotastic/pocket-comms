@@ -76,6 +76,10 @@ export const serverConfig = Config.all({
         .filter((name) => name !== ''),
     ),
   ),
+  // The logbook's PostgreSQL database (ADR 0024), a secret; none leaves the logbook not set up.
+  databaseUrl: Config.option(Config.Redacted('COMMS_DATABASE_URL')).pipe(
+    Config.map(Option.filter((url) => Redacted.value(url).trim() !== '')),
+  ),
   // The git URL of the instance's flight archive (spec 042, ADR 0023); none makes agents ask.
   flightArchive: optionalString('COMMS_FLIGHT_ARCHIVE'),
   // The brainstorm's state (spec 013).

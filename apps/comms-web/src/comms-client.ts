@@ -8,6 +8,9 @@ import {
   type BrainstormState,
   CommsApi,
   type CreateTaskRequest,
+  LogbookChange,
+  type LogbookKind,
+  type LogbookPage,
   type Issue,
   type ProposedIssue,
   type IssueList,
@@ -57,6 +60,15 @@ export type MissionView = typeof Mission.Type;
 export type MissionsView = typeof Missions.Type;
 export type Lane = MissionView['lane'];
 export type AutopilotView = typeof Autopilot.Type;
+export type LogbookPageView = typeof LogbookPage.Type;
+export type LogbookEntryView = LogbookPageView['entries'][number];
+export type LogbookKindView = typeof LogbookKind.Type;
+/** Which logbook page to read: of one planet, of one kind, older than `before`. */
+export interface LogbookQuery {
+  readonly planet?: string | undefined;
+  readonly kind?: LogbookKindView | undefined;
+  readonly before?: number | undefined;
+}
 export type AutopilotSettingsView = AutopilotView['settings'];
 export type NewTask = typeof CreateTaskRequest.Type;
 export type TaskCreatedView = typeof TaskCreated.Type;
@@ -227,6 +239,10 @@ export interface CommsClient {
   ) => Unsubscribe;
   /** The activity timeline across the agents (spec 017). */
   readonly activity: () => Promise<ActivityView>;
+  /** One page of the logbook, newest first (ADR 0024). */
+  readonly logbook: (query: LogbookQuery) => Promise<LogbookPageView>;
+  /** Calls `onChange` once at first and after every write to the logbook. */
+  readonly followLogbook: (onChange: () => void, onLive: OnLive) => Unsubscribe;
   readonly followActivity: (
     onActivity: (activity: ActivityView) => void,
     onLive: OnLive,
@@ -525,6 +541,24 @@ export const makeCommsClient = (baseUrl: string): CommsClient => {
         onLive,
       ),
     activity: () => run((api) => api.activity.activity()),
+    logbook: ({ planet, kind, before }) =>
+      run((api) =>
+        api.logbook.page({
+          query: {
+            ...(planet === undefined ? {} : { planet }),
+            ...(kind === undefined ? {} : { kind }),
+            ...(before === undefined ? {} : { before }),
+          },
+        }),
+      ),
+    followLogbook: (onChange, onLive) =>
+      follow(
+        `${baseUrl}/api/v1/logbook/events`,
+        'logbook',
+        LogbookChange,
+        () => onChange(),
+        onLive,
+      ),
     followActivity: (onActivity, onLive) =>
       follow(`${baseUrl}/api/v1/activity/events`, 'activity', Activity, onActivity, onLive),
     followOverview: (onState, onLive) =>

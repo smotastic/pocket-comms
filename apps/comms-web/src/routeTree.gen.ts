@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root';
 import { Route as IndexRouteImport } from './routes/index';
 import { Route as ActivityRouteImport } from './routes/activity';
+import { Route as LogbookRouteImport } from './routes/logbook';
 import { Route as MissionsRouteImport } from './routes/missions';
 import { Route as SettingsRouteImport } from './routes/settings';
 import { Route as AgentsAgentRouteImport } from './routes/agents.$agent';
@@ -26,6 +27,11 @@ const IndexRoute = IndexRouteImport.update({
 const ActivityRoute = ActivityRouteImport.update({
   id: '/activity',
   path: '/activity',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const LogbookRoute = LogbookRouteImport.update({
+  id: '/logbook',
+  path: '/logbook',
   getParentRoute: () => rootRouteImport,
 } as any);
 const MissionsRoute = MissionsRouteImport.update({
@@ -63,6 +69,7 @@ const AgentsAgentSubagentsSubagentRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute;
   '/activity': typeof ActivityRoute;
+  '/logbook': typeof LogbookRoute;
   '/missions': typeof MissionsRoute;
   '/settings': typeof SettingsRoute;
   '/agents/$agent': typeof AgentsAgentRoute;
@@ -73,6 +80,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute;
   '/activity': typeof ActivityRoute;
+  '/logbook': typeof LogbookRoute;
   '/missions': typeof MissionsRoute;
   '/settings': typeof SettingsRoute;
   '/agents/$agent': typeof AgentsAgentRoute;
@@ -84,6 +92,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   '/': typeof IndexRoute;
   '/activity': typeof ActivityRoute;
+  '/logbook': typeof LogbookRoute;
   '/missions': typeof MissionsRoute;
   '/settings': typeof SettingsRoute;
   '/agents/$agent': typeof AgentsAgentRoute;
@@ -96,6 +105,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/activity'
+    | '/logbook'
     | '/missions'
     | '/settings'
     | '/agents/$agent'
@@ -106,6 +116,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/activity'
+    | '/logbook'
     | '/missions'
     | '/settings'
     | '/agents/$agent'
@@ -116,6 +127,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/activity'
+    | '/logbook'
     | '/missions'
     | '/settings'
     | '/agents/$agent'
@@ -127,6 +139,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
   ActivityRoute: typeof ActivityRoute;
+  LogbookRoute: typeof LogbookRoute;
   MissionsRoute: typeof MissionsRoute;
   SettingsRoute: typeof SettingsRoute;
   AgentsAgentRoute: typeof AgentsAgentRoute;
@@ -149,6 +162,13 @@ declare module '@tanstack/react-router' {
       path: '/activity';
       fullPath: '/activity';
       preLoaderRoute: typeof ActivityRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/logbook': {
+      id: '/logbook';
+      path: '/logbook';
+      fullPath: '/logbook';
+      preLoaderRoute: typeof LogbookRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     '/missions': {
@@ -199,6 +219,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ActivityRoute: ActivityRoute,
+  LogbookRoute: LogbookRoute,
   MissionsRoute: MissionsRoute,
   SettingsRoute: SettingsRoute,
   AgentsAgentRoute: AgentsAgentRoute,

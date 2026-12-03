@@ -1,6 +1,6 @@
 # ADR 0018 — Planets are registered, and preflight is computed from facts
 
-- **Status:** Accepted (amended by [ADR 0022](0022-a-planet-declares-its-profile-and-an-instance-configures-the-rest.md))
+- **Status:** Accepted (amended by [ADR 0022](0022-a-planet-declares-its-profile-and-an-instance-configures-the-rest.md) and [ADR 0024](0024-the-logbook-lives-in-postgresql.md))
 - **Date:** 2026-11-26
 - **Related:** ADR 0016; spec 034; [the vision](../../mission-control.md)
 - **Approved by:** the owner's grilling of 2026-11-26 (flight rules, section 2)

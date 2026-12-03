@@ -331,3 +331,18 @@ export {
   type TriageResult,
   type TriageVerdict,
 } from './autopilot.js';
+export {
+  activityEntry,
+  activityOfEntry,
+  autopilotEntries,
+  LOGBOOK_KINDS,
+  LOGBOOK_PAGE,
+  missionEntries,
+  planetEntries,
+  PREFLIGHT_WATCH_MS,
+  preflightEntry,
+  taskStartEntry,
+  type LogbookEntry,
+  type LogbookKind,
+  type NewLogbookEntry,
+} from './logbook.js';

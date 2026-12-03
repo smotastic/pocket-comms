@@ -36,8 +36,8 @@ const operationsOf = (paths: ReadonlyArray<[string, unknown]>) =>
 const operations = () => operationsOf(Object.entries(document().paths));
 
 // The brainstorm (spec 013), the images (spec 014), the activity timeline (spec 017), the
-// push subscriptions (spec 018), speech and the flight archive (spec 042) live in the server and
-// need no Herdr.
+// push subscriptions (spec 018), speech, the flight archive (spec 042) and the logbook live in the
+// server and need no Herdr.
 const herdrOperations = () =>
   operationsOf(
     Object.entries(document().paths).filter(
@@ -49,6 +49,7 @@ const herdrOperations = () =>
           '/api/v1/push',
           '/api/v1/speech',
           '/api/v1/flight-archive',
+          '/api/v1/logbook',
         ].some((prefix) => path.startsWith(prefix)) &&
         // Preflight reads Gitea only, and Gitea down is a no-go answer (spec 034).
         !path.endsWith('/preflight'),
@@ -91,6 +92,8 @@ describe('CommsApi', () => {
       '/api/v1/flight-archive',
       '/api/v1/images',
       '/api/v1/images/{image}',
+      '/api/v1/logbook',
+      '/api/v1/logbook/events',
       '/api/v1/missions',
       '/api/v1/missions/seen',
       '/api/v1/missions/{mission}',
@@ -141,6 +144,7 @@ describe('CommsApi', () => {
       '/api/v1/agents/{agent}/events',
       '/api/v1/brainstorm/events',
       '/api/v1/activity/events',
+      '/api/v1/logbook/events',
     ]) {
       const ok = document().paths[path]?.get?.responses?.['200'] as Operation['responses'];
       expect(Object.keys(ok?.['content'] ?? {})).toEqual(['text/event-stream']);

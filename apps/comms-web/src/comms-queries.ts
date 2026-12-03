@@ -1,5 +1,16 @@
-import { queryOptions } from '@tanstack/react-query';
-import { RequestError, type CommsClient, type PullRequestRef } from './comms-client.js';
+import {
+  infiniteQueryOptions,
+  queryOptions,
+  type InfiniteData,
+  type QueryKey,
+} from '@tanstack/react-query';
+import {
+  RequestError,
+  type CommsClient,
+  type LogbookKindView,
+  type LogbookPageView,
+  type PullRequestRef,
+} from './comms-client.js';
 
 // Query keys and options. The live streams write into the same keys (`live.ts`), so a screen
 // reads one cache whether the data came from a request or an event.
@@ -15,6 +26,7 @@ export const autopilotKey = ['autopilot'] as const;
 export const issuesKey = (planet: string) => ['issues', planet] as const;
 export const brainstormKey = ['brainstorm'] as const;
 export const activityKey = ['activity'] as const;
+export const logbookKey = ['logbook'] as const;
 /** The multiplexer the overview stream last named; only that stream writes it. */
 export const multiplexerKey = ['multiplexer'] as const;
 export const quickRepliesKey = ['quick-replies'] as const;
@@ -24,6 +36,25 @@ export const taskStartKey = (ref: string, fromIssue: boolean) =>
   ['task-start', ref, fromIssue] as const;
 export const pullRequestChangesKey = (ref: string, { owner, name, number }: PullRequestRef) =>
   ['pull-request-changes', ref, owner, name, number] as const;
+
+/** The logbook of one planet and kind, page by page; its stream reads the pages again. */
+export const logbookQuery = (
+  client: CommsClient,
+  filter: { readonly planet?: string | undefined; readonly kind?: LogbookKindView | undefined },
+) =>
+  // The newest page has no `before`; each older one starts below the page before it.
+  infiniteQueryOptions<
+    LogbookPageView,
+    Error,
+    InfiniteData<LogbookPageView>,
+    QueryKey,
+    number | undefined
+  >({
+    queryKey: [...logbookKey, filter.planet ?? null, filter.kind ?? null],
+    queryFn: ({ pageParam }) => client.logbook({ ...filter, before: pageParam }),
+    initialPageParam: undefined,
+    getNextPageParam: (page) => page.next,
+  });
 
 /** Mission Control, read again every 10 seconds while a screen shows it (spec 035). */
 export const missionsQuery = (client: CommsClient) =>

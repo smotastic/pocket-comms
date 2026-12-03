@@ -73,7 +73,7 @@ until a new entry arrives.
 _Avoid_: child agent, worker, stale
 
 **Activity**:
-The timeline of what happened across all agents over the last day.
+The timeline of what happened across all agents over the last day: the logbook's agents entries.
 _Avoid_: feed, log, activity (for an agent's current step)
 
 **Current step**:
@@ -220,6 +220,11 @@ _Avoid_: grooming, classification, sorting
 **Budget**:
 The most missions Autopilot may send in one Autopilot window.
 _Avoid_: quota, limit (that is Claude's usage limit), cap
+
+**Logbook**:
+The durable, append-only record, kept forever, of what happened on the planets, the missions,
+Autopilot and the agents; each entry has a kind: planets, preflight, missions, Autopilot or agents.
+_Avoid_: history, audit log, event log, journal
 
 ### Brainstorm
 

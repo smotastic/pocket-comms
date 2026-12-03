@@ -1,6 +1,7 @@
 import {
   agentNameFor,
   deliveryOf,
+  taskStartEntry,
   type AgentToStart,
   type PromptOutcome,
   type TaskStart,
@@ -13,6 +14,7 @@ import type { TaskAgentDto } from '../dto/task.dto.js';
 import type { MultiplexerRejectedError, MultiplexerUnavailableError } from '../errors.js';
 import { MultiplexerOutbound, type StartedAgent } from '../ports/multiplexer.outbound.port.js';
 import { TaskStartsOutbound } from '../ports/task-starts.outbound.port.js';
+import { makeRecordLogbook } from './logbook-record.js';
 
 // Starts an agent in a shell pane and sends it its first prompt (spec 005), keeping the task
 // start at each step until the agent has the prompt (spec 032). New tasks and agents started in
@@ -50,6 +52,10 @@ export const promptOutcome = (
 export const makeAgentLaunch = Effect.gen(function* () {
   const herdrOutbound = yield* MultiplexerOutbound;
   const starts = yield* TaskStartsOutbound;
+  const { record } = yield* makeRecordLogbook;
+
+  /** Logs how the launch ended: the agent, and whether it has its first prompt. */
+  const logStart = (start: Omit<TaskStart, 'at'>) => record([taskStartEntry(start)]);
 
   // The start is kept for the owner; a file that cannot be written never fails the launch.
   const keep = Effect.fnUntraced(function* (start: Omit<TaskStart, 'at'>) {
@@ -122,7 +128,9 @@ export const makeAgentLaunch = Effect.gen(function* () {
       .pipe(Effect.result);
     if (Result.isFailure(started)) {
       const note = `The agent did not start: ${messageOf(started.failure)}`;
-      yield* keep({ ...start, agent: undefined, delivery: 'not-started', reason: note });
+      const ended = { ...start, agent: undefined, delivery: 'not-started' as const, reason: note };
+      yield* keep(ended);
+      yield* logStart(ended);
       return { ref, started: false, prompted: false, note } satisfies TaskAgentDto;
     }
     yield* Effect.logInfo('Agent started').pipe(
@@ -137,10 +145,13 @@ export const makeAgentLaunch = Effect.gen(function* () {
     const agentPane = started.success.paneId;
     const status = yield* settledStatus(agentPane, started.success);
     if (status !== 'idle') {
-      yield* keep({ ...start, delivery: 'not-sent', reason: NOTES[status] });
+      const ended = { ...start, delivery: 'not-sent' as const, reason: NOTES[status] };
+      yield* keep(ended);
+      yield* logStart(ended);
       return { ref, started: true, prompted: false, note: NOTES[status] } satisfies TaskAgentDto;
     }
     const outcome = yield* deliver({ ...start, delivery: 'pending' }, agentPane);
+    yield* logStart({ ...start, ...deliveryOf(outcome) });
     return {
       ref,
       started: true,

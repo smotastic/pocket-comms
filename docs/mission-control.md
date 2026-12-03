@@ -138,7 +138,8 @@ Each step is a full flight with its own issue, spec and ADR, in this order.
    settings stay in the state folder. **Activity** becomes the logbook's agent events of the
    last day and survives a restart; the mission log stays. The phone shows the logbook newest
    first, filtered by planet and kind. ADR: the database, its migration and its deploy, and the
-   amendment of ADR 0018's "no background loop".
+   amendment of ADR 0018's "no background loop". _Done:_ spec 043 (`pocket-comms/043-logbook`),
+   ADR 0024; the PostgreSQL on the home server is a pocket-cloud change.
 9. **Standalone install.** A release tarball, the server with the built web app, runs as a
    launchd or systemd service next to the multiplexer, git and the worktrees, from one
    configuration file: multiplexer, projects root, forge (Gitea or none), flight archive,

@@ -13,12 +13,15 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
+    "@effect/sql-pg": "catalog:",
     "@pocket-comms/comms-application": "workspace:*",
     "@pocket-comms/comms-domain": "workspace:*",
     "@smotastic/pocket-agent": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@effect/vitest": "catalog:"
+    "@effect/vitest": "catalog:",
+    "@testcontainers/postgresql": "catalog:",
+    "testcontainers": "catalog:"
   }
 }

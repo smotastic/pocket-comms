@@ -13,6 +13,7 @@ import type {
 } from './comms-client.js';
 import {
   activityKey,
+  logbookKey,
   agentKey,
   multiplexerKey,
   brainstormKey,
@@ -87,6 +88,21 @@ export const useActivityLive = (client: CommsClient) => {
   useEffect(
     () =>
       client.followActivity((activity) => queryClient.setQueryData(activityKey, activity), setLive),
+    [client, queryClient],
+  );
+  return { live };
+};
+
+/** Reads the logbook's pages again after every write while the page is shown. */
+export const useLogbookLive = (client: CommsClient) => {
+  const queryClient = useQueryClient();
+  const [live, setLive] = useState(false);
+  useEffect(
+    () =>
+      client.followLogbook(
+        () => void queryClient.invalidateQueries({ queryKey: logbookKey }),
+        setLive,
+      ),
     [client, queryClient],
   );
   return { live };

@@ -1,0 +1,22 @@
+# The logbook's PostgreSQL for `pnpm dev` (ADR 0024), on 127.0.0.1 only.
+name: pocket-comms-dev
+
+services:
+  logbook-postgres:
+    image: postgres:17.11-alpine
+    environment:
+      POSTGRES_USER: comms
+      POSTGRES_PASSWORD: comms
+      POSTGRES_DB: comms
+    ports:
+      - 127.0.0.1:5436:5432
+    volumes:
+      - logbook:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U comms -d comms]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  logbook:

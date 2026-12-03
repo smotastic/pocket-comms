@@ -6,6 +6,7 @@ import { fakeMicrophone } from '@smotastic/pocket-design/testing';
 import {
   RequestError,
   type ActivityView,
+  type LogbookEntryView,
   type AttachedPullRequestView,
   type PullRequestChangesView,
   type PullRequestRef,
@@ -47,6 +48,9 @@ import { createAppRouter } from './router.js';
 // The kit loads its Markdown renderer lazily; on a cold CI runner that first import alone can take
 // longer than the default one second a `findBy` waits.
 configure({ asyncUtilTimeout: 5_000 });
+
+/** How many entries the fake server puts on one logbook page. */
+export const LOGBOOK_PAGE = 50;
 
 /** An agent with plain defaults: an idle Claude agent named kirk, changed a minute ago. */
 export const fakeAgent = (overrides: Partial<AgentView> = {}): AgentView => ({
@@ -120,6 +124,11 @@ export interface FakeState {
   brainstormFailure?: RequestError;
   /** The activity timeline as the server holds it, newest first. */
   activity: ActivityView;
+  /** The logbook's entries as the server holds them, newest first, and whether it is set up. */
+  logbook: Array<LogbookEntryView>;
+  logbookSetUp: boolean;
+  /** Every logbook page the app read, as its query. */
+  readonly logbookReads: Array<{ planet?: string; kind?: string; before?: number }>;
   /** A failure for the next push subscription. */
   subscribeFailure?: RequestError;
   /** The owner's quick replies as the server keeps them. */
@@ -174,6 +183,9 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     },
     brainstormLog: [],
     activity: { events: [] },
+    logbook: [],
+    logbookSetUp: true,
+    logbookReads: [],
     quickReplies: ['Go ahead', 'Commit and open a PR'],
     taskStarts: new Map(),
     taskStartSent: { delivery: 'delivered' },
@@ -241,6 +253,7 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
   };
   const overviewFollowers = new Set<(state: OverviewStateView) => void>();
   const activityFollowers = new Set<(activity: ActivityView) => void>();
+  const logbookFollowers = new Set<() => void>();
   const agentFollowers = new Map<string, Set<(event: AgentEventView) => void>>();
   const subagentFollowers = new Map<string, Set<(event: SubagentEventView) => void>>();
 
@@ -481,6 +494,31 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
       return () => brainstormFollowers.delete(onEvent);
     },
     activity: async () => state.activity,
+    logbook: async (query) => {
+      state.logbookReads.push({
+        ...(query.planet === undefined ? {} : { planet: query.planet }),
+        ...(query.kind === undefined ? {} : { kind: query.kind }),
+        ...(query.before === undefined ? {} : { before: query.before }),
+      });
+      if (!state.logbookSetUp) return { setUp: false, entries: [] };
+      const matching = state.logbook.filter(
+        (entry) =>
+          (query.planet === undefined || entry.planet === query.planet) &&
+          (query.kind === undefined || entry.kind === query.kind) &&
+          (query.before === undefined || entry.seq < query.before),
+      );
+      const entries = matching.slice(0, LOGBOOK_PAGE);
+      const last = entries.at(-1);
+      return matching.length > LOGBOOK_PAGE && last !== undefined
+        ? { setUp: true, entries, next: last.seq }
+        : { setUp: true, entries };
+    },
+    followLogbook: (onChange, onLive) => {
+      logbookFollowers.add(onChange);
+      onChange();
+      onLive(true);
+      return () => logbookFollowers.delete(onChange);
+    },
     followActivity: (onActivity, onLive) => {
       activityFollowers.add(onActivity);
       onLive(true);
@@ -523,6 +561,7 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
       brainstormFollowers.forEach((follow) => follow(event));
     },
     emitActivity: (next: ActivityView) => activityFollowers.forEach((follow) => follow(next)),
+    emitLogbook: () => logbookFollowers.forEach((follow) => follow()),
   };
 };
 

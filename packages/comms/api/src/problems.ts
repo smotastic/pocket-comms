@@ -18,6 +18,14 @@ export const forbidden = forbiddenProblem({
 });
 
 export const problems = {
+  logbookUnavailable: (error: { readonly reason: string }) =>
+    Effect.fail(
+      serviceUnavailableProblem({
+        slug: 'logbook-unavailable',
+        title: 'The logbook cannot be read',
+        detail: error.reason,
+      }),
+    ),
   agentNotFound: (error: { readonly ref: string }) =>
     Effect.fail(
       notFoundProblem({

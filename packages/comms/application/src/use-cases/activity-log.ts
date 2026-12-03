@@ -1,21 +1,15 @@
-import { keepActivity, type ActivityEvent, type NewActivity } from '@pocket-comms/comms-domain';
-import * as Clock from 'effect/Clock';
+import { activityEntry, type NewActivity } from '@pocket-comms/comms-domain';
 import * as Effect from 'effect/Effect';
-import { ActivityStoreOutbound } from '../ports/activity-store.outbound.port.js';
+import { makeRecordLogbook } from './logbook-record.js';
 
-// Shared by the recorder and the input use case: stamps new events and keeps what the timeline
-// keeps.
+// Shared by the recorder and the input use case: an agent's changes become the logbook's agents
+// entries, which Activity shows.
 
 export const makeRecordActivity = Effect.gen(function* () {
-  const store = yield* ActivityStoreOutbound;
+  const { record: recordLogbook } = yield* makeRecordLogbook;
 
   const record = Effect.fn('Activity.record')(function* (changes: ReadonlyArray<NewActivity>) {
-    if (changes.length === 0) return;
-    const now = yield* Clock.currentTimeMillis;
-    const events = changes.map(
-      (change): ActivityEvent => ({ ...change, id: crypto.randomUUID(), at: now }),
-    );
-    yield* store.update((held) => keepActivity([...held, ...events], now));
+    yield* recordLogbook(changes.map(activityEntry));
   });
 
   return { record };

@@ -16,10 +16,11 @@ import {
   QuickRepliesInbound,
   SpeechInbound,
   FlightArchiveInbound,
+  LogbookInbound,
   TasksInbound,
+  logbookStoresLayer,
 } from '@pocket-comms/comms-application';
 import {
-  Activity,
   Autopilot,
   UsageLimits,
   Brainstorm,
@@ -30,6 +31,7 @@ import {
   MissionBot,
   Deploy,
   FlightArchive,
+  Logbook,
   Missions,
   Planets,
   Repositories,
@@ -40,6 +42,7 @@ import {
   StatusHistory,
   Conversation,
 } from '@pocket-comms/comms-infrastructure';
+import { PgClient } from '@effect/sql-pg';
 import { layerPiRuntime } from '@smotastic/pocket-agent/pi';
 import * as Push from '@smotastic/pocket-push/web-push';
 import {
@@ -97,9 +100,11 @@ export interface ServerOptions {
   readonly seedExclude?: ReadonlyArray<string>;
   /** The git URL of the instance's flight archive (spec 042); none makes agents ask the owner. */
   readonly flightArchive?: Option.Option<string>;
+  /** The logbook's PostgreSQL database (ADR 0024); none leaves the logbook not set up. */
+  readonly database?: Option.Option<Redacted.Redacted<string>>;
   /**
    * The folder of the server's stored state: the brainstorm (spec 013), images (spec 014),
-   * the activity timeline (spec 017), push devices (spec 018), quick replies (spec 025) and the attached pull requests (spec 031).
+   * push devices (spec 018), quick replies (spec 025) and the attached pull requests (spec 031).
    */
   readonly stateDir: string;
   /** The speech-to-text service of voice messages; none leaves them off. */
@@ -109,8 +114,8 @@ export interface ServerOptions {
 
 /**
  * The adapters: Herdr or hc over its socket, session files below `home`, git below `repositoriesRoot`,
- * Gitea over HTTP, Pi in process with the `COMMS_BRAINSTORM_*` settings (spec 013, ADR 0014), the brainstorm, the images, the activity timeline, the
- * push devices and the quick replies in `stateDir`, Web Push to the devices, the speech service of
+ * Gitea over HTTP, Pi in process with the `COMMS_BRAINSTORM_*` settings (spec 013, ADR 0014), the brainstorm, the images, the
+ * push devices and the quick replies in `stateDir`, the logbook in its database when there is one, Web Push to the devices, the speech service of
  * voice messages when set up, and memory for the rest.
  */
 export const services = ({
@@ -125,6 +130,7 @@ export const services = ({
   missionToken,
   deployScript,
   flightArchive,
+  database,
   missionSettings,
   missionStatusLine,
   stateDir,
@@ -145,7 +151,7 @@ export const services = ({
     // Comms kept its push files in `push/` before pocket-push; the same folder keeps the keys and
     // with them every device's subscription.
     Push.layer({ folder: join(stateDir, 'push'), subject: PUSH_SUBJECT }),
-    Activity.layerFile({ folder: stateDir }),
+    logbookLayer(database ?? Option.none()),
     QuickReplies.layerFile({ folder: stateDir }),
     PullRequests.layerFile({ folder: stateDir }),
     TaskStarts.layerFile({ folder: stateDir }),
@@ -169,6 +175,13 @@ export const services = ({
     Seen.layerMemory,
     StatusHistory.layerMemory,
   );
+
+/** The logbook in its database, or not set up without one (ADR 0024). */
+export const logbookLayer = (database: Option.Option<Redacted.Redacted<string>>) =>
+  Option.match(database, {
+    onNone: () => Logbook.layerNone,
+    onSome: (url) => Logbook.layerPg.pipe(Layer.provide(PgClient.layer({ url }))),
+  });
 
 /** Ready while the multiplexer answers. */
 export const herdrReadiness = MultiplexerOutbound.use(
@@ -212,6 +225,9 @@ export const server = ({ allowedLogin, webDist, seedExclude, ...adapters }: Serv
       AutopilotInbound.layer,
       seedPlanetsLayer(seedExclude ?? []),
       FlightArchiveInbound.layer,
+      LogbookInbound.layer,
     ]),
+    // The planets, missions and Autopilot stores, as every use case sees them, write the logbook.
+    Layer.provideMerge(logbookStoresLayer),
     Layer.provideMerge(services(adapters)),
   );

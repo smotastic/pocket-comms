@@ -9,6 +9,7 @@ import { autopilotHandlers } from './autopilot.handlers.js';
 import { bodyLimit } from './body-limit.js';
 import { brainstormHandlers } from './brainstorm.handlers.js';
 import { flightArchiveHandlers } from './flight-archive.handlers.js';
+import { logbookHandlers } from './logbook.handlers.js';
 import { issuesHandlers } from './issues.handlers.js';
 import { missionsHandlers } from './missions.handlers.js';
 import { planetsHandlers } from './planets.handlers.js';
@@ -51,6 +52,7 @@ export const commsApiLayer = (allowedLogin: string) =>
       missionsHandlers,
       autopilotHandlers,
       flightArchiveHandlers,
+      logbookHandlers,
     ]),
     Layer.provide(tailscaleIdentityLayer(allowedLogin)),
     Layer.provide(validationMiddlewareLayer),

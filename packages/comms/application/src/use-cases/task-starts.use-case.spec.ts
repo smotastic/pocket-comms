@@ -15,7 +15,7 @@ import {
   WorktreeNotFoundError,
 } from '../errors.js';
 import { TaskStartsInbound } from '../ports/task-starts.inbound.port.js';
-import { fakeAgent, fakeIssue, fakeLayer, FakeState } from '../testing/fakes.js';
+import { activityIn, fakeAgent, fakeIssue, fakeLayer, FakeState } from '../testing/fakes.js';
 
 const layer = () => TaskStartsInbound.layer.pipe(Layer.provideMerge(fakeLayer()));
 
@@ -138,7 +138,7 @@ describe('TaskStartsInbound.send', () => {
         { method: 'prompt', target: PANE, params: 'Fix the login, please\n\nCloses #12' },
       ]);
       expect(state.taskStarts.size).toBe(0);
-      expect(state.activity.at(-1)).toMatchObject({ type: 'prompt' });
+      expect(activityIn(state).at(-1)).toMatchObject({ type: 'prompt' });
     }).pipe(Effect.provide(layer())),
   );
 

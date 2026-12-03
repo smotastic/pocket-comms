@@ -353,6 +353,44 @@ describe('TasksInbound.create', () => {
   );
 });
 
+describe('TasksInbound.create in the logbook', () => {
+  const taskStarts = (state: FakeState['Service']) =>
+    state.logbook
+      .filter((entry) => entry.type === 'task-started')
+      .map((entry) => [entry.planet, entry.text]);
+
+  it.effect('records the start with its agent and delivery', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+
+      yield* create({ agent: 'claude' });
+      state.started = { status: 'blocked', ready: false };
+      yield* create({ agent: 'claude', branch: 'feat/other' });
+
+      expect(taskStarts(state)).toEqual([
+        ['app', 'Task feat/new-task-flow started with feat-new-task-flow (claude): delivered.'],
+        ['app', 'Task feat/other started with feat-other (claude): not sent.'],
+      ]);
+    }).pipe(Effect.provide(layer())),
+  );
+
+  it.effect('records an agent that did not start, and starts it although the logbook fails', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      state.rejects.set('w-/worktrees/feat-new-task-flow:p1', 'agent_start_timeout');
+
+      yield* create({ agent: 'claude' });
+      state.logbookFailure = 'The database is down.';
+      const created = yield* create({ agent: 'claude', branch: 'feat/other' });
+
+      expect(taskStarts(state)).toEqual([
+        ['app', 'Task feat/new-task-flow started with an agent (claude): not started.'],
+      ]);
+      expect(created.agent).toMatchObject({ started: true, prompted: true });
+    }).pipe(Effect.provide(layer())),
+  );
+});
+
 describe('TasksInbound.create keeps the task start', () => {
   const folder = '/worktrees/feat-new-task-flow';
 

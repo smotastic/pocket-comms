@@ -6,7 +6,9 @@ import {
   type PushSubscription,
 } from '@smotastic/pocket-push';
 import {
+  activityOfEntry,
   type ActivityEvent,
+  type LogbookEntry,
   IN_PROGRESS_LABEL,
   OTHER_GROUP,
   parsePullRequestPath,
@@ -61,6 +63,7 @@ import {
   MissionBotError,
   DeployError,
   MissionsStoreError,
+  LogbookStoreError,
 } from '../errors.js';
 import { MissionBotOutbound } from '../ports/mission-bot.outbound.port.js';
 import {
@@ -71,7 +74,7 @@ import {
 import { MissionsOutbound } from '../ports/missions.outbound.port.js';
 import { AutopilotOutbound } from '../ports/autopilot.outbound.port.js';
 import { UsageLimitsOutbound } from '../ports/usage-limits.outbound.port.js';
-import { ActivityStoreOutbound } from '../ports/activity-store.outbound.port.js';
+import { LogbookOutbound, type StampedLogbookEntry } from '../ports/logbook.outbound.port.js';
 import {
   BrainstormStoreOutbound,
   type StoredBrainstorm,
@@ -242,9 +245,11 @@ export class FakeState extends Context.Service<
     saveDies: ((brainstorm: StoredBrainstorm) => boolean) | undefined;
     /** The kept images by id, with when each was saved in epoch milliseconds. */
     readonly images: Map<string, StoredImage & { readonly savedAt: number }>;
-    /** The kept activity events, oldest first. */
-    activity: ReadonlyArray<ActivityEvent>;
-    readonly activityChanges: PubSub.PubSub<void>;
+    /** The logbook's entries, oldest first; whether it is set up, and why it fails, when it does. */
+    logbook: Array<LogbookEntry>;
+    logbookSetUp: boolean;
+    logbookFailure: string | undefined;
+    readonly logbookAppended: PubSub.PubSub<ReadonlyArray<StampedLogbookEntry>>;
     /** The subscribed devices, in the order they subscribed. */
     pushSubscriptions: Array<PushSubscription>;
     readonly pushPublicKey: string;
@@ -928,6 +933,62 @@ const missionBot = (fake: FakeState['Service']): MissionBotOutbound['Service'] =
   };
 };
 
+/** The Activity events the fake logbook holds, oldest first. */
+export const activityIn = (fake: FakeState['Service']): ReadonlyArray<ActivityEvent> =>
+  fake.logbook.flatMap((entry) => {
+    const event = activityOfEntry(entry);
+    return event === undefined ? [] : [event];
+  });
+
+const logbookRead = <A>(fake: FakeState['Service'], read: () => A) =>
+  Effect.suspend(() =>
+    fake.logbookFailure === undefined
+      ? Effect.succeed(read())
+      : Effect.fail(new LogbookStoreError({ reason: fake.logbookFailure })),
+  );
+
+const newestFirst = (entries: ReadonlyArray<LogbookEntry>) =>
+  [...entries].sort((a, b) => b.seq - a.seq);
+
+const logbook = (fake: FakeState['Service']): LogbookOutbound['Service'] => ({
+  get setUp() {
+    return fake.logbookSetUp;
+  },
+  append: (entries) =>
+    logbookRead(fake, () => {
+      for (const entry of entries) fake.logbook.push({ ...entry, seq: fake.logbook.length + 1 });
+    }).pipe(Effect.tap(() => PubSub.publish(fake.logbookAppended, entries))),
+  page: ({ planet, kind, before, limit }) =>
+    logbookRead(fake, () =>
+      newestFirst(fake.logbook)
+        .filter(
+          (entry) =>
+            (planet === undefined || entry.planet === planet) &&
+            (kind === undefined || entry.kind === kind) &&
+            (before === undefined || entry.seq < before),
+        )
+        .slice(0, limit),
+    ),
+  lastPreflight: (planet) =>
+    logbookRead(fake, () => {
+      const last = newestFirst(fake.logbook).find(
+        (entry) => entry.kind === 'preflight' && entry.planet === planet,
+      );
+      return last?.type === 'go' || last?.type === 'no-go' ? last.type : undefined;
+    }),
+  agentEvents: (since, limit) =>
+    logbookRead(fake, () =>
+      newestFirst(fake.logbook)
+        .filter((entry) => entry.at >= since)
+        .flatMap((entry) => {
+          const event = activityOfEntry(entry);
+          return event === undefined ? [] : [event];
+        })
+        .slice(0, limit),
+    ),
+  appended: Stream.fromPubSub(fake.logbookAppended),
+});
+
 export const fakeLayer = () => {
   const state = Layer.effect(
     FakeState,
@@ -988,8 +1049,10 @@ export const fakeLayer = () => {
         saves: 0,
         saveDies: undefined,
         images: new Map(),
-        activity: [],
-        activityChanges: yield* PubSub.unbounded<void>(),
+        logbook: [],
+        logbookSetUp: true,
+        logbookFailure: undefined,
+        logbookAppended: yield* PubSub.unbounded<ReadonlyArray<StampedLogbookEntry>>(),
         pushSubscriptions: [],
         pushPublicKey: 'BFakePublicKey',
         pushStoreFailure: undefined,
@@ -1080,15 +1143,7 @@ export const fakeLayer = () => {
                   }),
           }),
           Context.add(ImagesOutbound, images(fake)),
-          Context.add(ActivityStoreOutbound, {
-            events: Effect.sync(() => fake.activity),
-            update: (change) =>
-              Effect.suspend(() => {
-                fake.activity = change(fake.activity);
-                return PubSub.publish(fake.activityChanges, undefined);
-              }).pipe(Effect.asVoid),
-            changes: Stream.fromPubSub(fake.activityChanges),
-          }),
+          Context.add(LogbookOutbound, logbook(fake)),
           Context.add(PushSubscriptions, pushSubscriptions(fake)),
           Context.add(PushKeys, {
             publicKey: Effect.suspend(() => pushStore(fake, () => fake.pushPublicKey)),

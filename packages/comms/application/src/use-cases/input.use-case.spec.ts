@@ -4,7 +4,13 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { AgentNotFoundError, MultiplexerRejectedError } from '../errors.js';
 import { AgentsInbound } from '../ports/agents.inbound.port.js';
-import { FAKE_IMAGES_FOLDER, fakeAgent, fakeLayer, FakeState } from '../testing/fakes.js';
+import {
+  activityIn,
+  FAKE_IMAGES_FOLDER,
+  fakeAgent,
+  fakeLayer,
+  FakeState,
+} from '../testing/fakes.js';
 
 const layer = () => AgentsInbound.layer.pipe(Layer.provideMerge(fakeLayer()));
 
@@ -207,7 +213,7 @@ describe('AgentsInbound input in the activity timeline', () => {
         inbound.prompt('kirk', '\nFix the failing test\nand run it', ['a'.repeat(26)]),
       );
 
-      expect(state.activity).toEqual([
+      expect(activityIn(state)).toEqual([
         {
           id: expect.any(String),
           at: expect.any(Number),
@@ -233,7 +239,7 @@ describe('AgentsInbound input in the activity timeline', () => {
 
       yield* AgentsInbound.use((inbound) => inbound.sendKeys('kirk', ['2', 'enter']));
 
-      expect(state.activity).toMatchObject([{ type: 'keys', keys: ['2', 'enter'] }]);
+      expect(activityIn(state)).toMatchObject([{ type: 'keys', keys: ['2', 'enter'] }]);
     }).pipe(Effect.provide(layer())),
   );
 
@@ -243,7 +249,7 @@ describe('AgentsInbound input in the activity timeline', () => {
 
       yield* AgentsInbound.use((inbound) => inbound.type('kirk', 'Use SQLite instead'));
 
-      expect(state.activity).toMatchObject([{ type: 'typed', excerpt: 'Use SQLite instead' }]);
+      expect(activityIn(state)).toMatchObject([{ type: 'typed', excerpt: 'Use SQLite instead' }]);
     }).pipe(Effect.provide(layer())),
   );
 
@@ -257,7 +263,7 @@ describe('AgentsInbound input in the activity timeline', () => {
         Effect.ignore,
       );
 
-      expect(state.activity).toEqual([]);
+      expect(activityIn(state)).toEqual([]);
     }).pipe(Effect.provide(layer())),
   );
 });
@@ -322,7 +328,7 @@ describe('AgentsInbound.answer', () => {
       expect(pressed(state)).toEqual([
         { method: 'sendKeys', target: 'w1:p1', params: ['4', '1', '3', 'right', '1'] },
       ]);
-      expect(state.activity).toMatchObject([{ type: 'answered', excerpt: 'Yellow; Cat, Fish' }]);
+      expect(activityIn(state)).toMatchObject([{ type: 'answered', excerpt: 'Yellow; Cat, Fish' }]);
     }).pipe(Effect.provide(layer())),
   );
 
@@ -361,7 +367,7 @@ describe('AgentsInbound.answer', () => {
 
       expect(error._tag).toBe('QuestionNotWaitingError');
       expect(pressed(state)).toEqual([]);
-      expect(state.activity).toEqual([]);
+      expect(activityIn(state)).toEqual([]);
     }).pipe(Effect.provide(layer())),
   );
 

@@ -9,8 +9,9 @@ Use pnpm. Run `pnpm install` before the first build.
 
 - `pnpm verify:local` — the fast local checks (also the pre-push hook). CI runs the full set,
   `pnpm verify`, from the shared CI package `@smotastic/pocket-ci` (ADR 0013).
-- `pnpm dev` — every app's `dev` target: the API and the web app with hot reload (the service
-  has no database). `pnpm start` builds the web app and serves it with the API.
+- `pnpm dev` — every app's `dev` target: the API and the web app with hot reload, after it
+  starts the logbook's local PostgreSQL in Docker and migrates it (`pnpm dev:down` stops it).
+  `pnpm start` builds the web app and serves it with the API.
 - `pnpm nx sync` and `pnpm format` — after adding or moving projects.
 - `pnpm validate:conventions` — branch names, commit subjects and pull request titles.
 
@@ -60,7 +61,9 @@ Use pnpm. Run `pnpm install` before the first build.
 Pocket Comms deploys itself on the home server through pocket-cloud (`scripts/deploy.sh
 pocket-comms <version>`, its health check and rollback). After a mission's merge, Mission Control
 cuts the next `comms-v` release as the mission bot and deploys it (spec 036, ADR 0020); there is
-no release workflow, the release is built from source. It has no database, so no migrations.
+no release workflow, the release is built from source. Its one database holds only the logbook
+(ADR 0024); a release with a logbook migration waits for the owner's Deploy, which runs
+`dist/migrate.js` before the server restarts.
 
 The block below is the planet profile (spec 041, ADR 0022): the verify command an agent runs before
 it ships, the conventions check and the deploy recipe.
@@ -83,7 +86,7 @@ it ships, the conventions check and the deploy recipe.
       "app": "pocket-comms"
     }
   ],
-  "migrations": []
+  "migrations": ["packages/comms/infrastructure/src/logbook/migrations/"]
 }
 ```
 
