@@ -43,8 +43,8 @@ catalogs:
       specifier: 0.2.6
       version: 0.2.6
     '@smotastic/pocket-design':
-      specifier: 0.64.0
-      version: 0.64.0
+      specifier: 0.64.1
+      version: 0.64.1
     '@smotastic/pocket-push':
       specifier: 0.1.0
       version: 0.1.0
@@ -282,7 +282,7 @@ importers:
         version: 0.5.1(@smithy/signature-v4@5.7.5)(effect@4.0.0-rc.118)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(ws@8.22.0)(zod@4.6.7)
       '@smotastic/pocket-design':
         specifier: 'catalog:'
-        version: 0.64.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)
+        version: 0.64.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)
       '@smotastic/pocket-push':
         specifier: 'catalog:'
         version: 0.1.0(@effect/vitest@4.0.0-rc.118(effect@4.0.0-rc.118)(vitest@5.0.2))(effect@4.0.0-rc.118)(supports-color@10.2.2)
@@ -1931,8 +1931,8 @@ packages:
     peerDependencies:
       typescript: '>=5.9'
 
-  '@smotastic/pocket-design@0.64.0':
-    resolution: {integrity: sha512-ljXJDNUvCIKi5ZiOB2CWbrCNKh/HcJHNLwuQvijNnejBoDQcL3tLATMTeKkznJTCPTmZLu25L+RdduI8ibGavA==}
+  '@smotastic/pocket-design@0.64.1':
+    resolution: {integrity: sha512-HQ9+WPzI1L7x8zr8egfZBRl4bpS06xi7H5+WN3bJ/cboutQbFNdcochLVoP4UyitvFfdsAVG2QRnFHk3k+wiEg==}
     peerDependencies:
       react: ^19.3.0
       react-dom: ^19.3.0
@@ -6800,7 +6800,7 @@ snapshots:
     dependencies:
       typescript: 6.0.3
 
-  '@smotastic/pocket-design@0.64.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)':
+  '@smotastic/pocket-design@0.64.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)':
     dependencies:
       '@types/hast': 3.0.5
       '@types/mdast': 4.0.4
