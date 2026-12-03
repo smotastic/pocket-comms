@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dirname, join } from 'node:path';
-import { install, status, type System } from './commands.js';
+import { install, status, uninstall, upgrade, type System } from './commands.js';
 import type { Platform } from './service.js';
 
 /**
@@ -116,7 +116,7 @@ const fakeMachine = (platform: Platform, nodeVersion = '26.1.0'): FakeMachine =>
       sleep: async () => undefined,
       linkSkills: (from) => void skills.push(resolve(from)),
       tempFolder: (parent) => {
-        const folder = join(parent, `tmp-${++clock}`);
+        const folder = join(parent, `.unpack-${++clock}`);
         folders.set(folder, clock);
         return folder;
       },
@@ -161,6 +161,14 @@ describe.each(['darwin', 'linux'] as const)('install on %s', (platform) => {
     expect(machine.err).toEqual([]);
   });
 
+  it('takes the port from the file, which is what the service sees', async () => {
+    const machine = ready(platform);
+    (machine.system as { env: System['env'] }).env = { PATH: '/usr/bin:/bin', COMMS_PORT: '5000' };
+
+    expect(await install(machine.system, SOURCE)).toBe(0);
+    expect(machine.out).toContain('Pocket Comms 0.12.0 runs on 127.0.0.1:4500.');
+  });
+
   it('migrates before it switches current', async () => {
     const machine = ready(platform);
     machine.answers.set('/usr/local/bin/node', { code: 1, output: 'connection refused' });
@@ -170,6 +178,8 @@ describe.each(['darwin', 'linux'] as const)('install on %s', (platform) => {
     expect(machine.links.has(CURRENT)).toBe(false);
     expect(machine.ran.some((line) => /launchctl|systemctl/u.test(line))).toBe(false);
     expect(machine.err).toEqual(['The migration failed; the service is unchanged.']);
+    // The release that failed is not kept as a rollback target.
+    expect(machine.folders.has(`${RELEASES}/0.12.0`)).toBe(false);
   });
 
   it('fails and names the log when the server does not answer 403 within 10 seconds', async () => {
@@ -211,6 +221,17 @@ describe.each(['darwin', 'linux'] as const)('install on %s', (platform) => {
     expect(machine.links.size).toBe(0);
   });
 
+  it('removes what an interrupted install or upgrade left behind', async () => {
+    const machine = ready(platform);
+    machine.folders.set(`${INSTALL}/.unpack-old`, 0);
+    machine.folders.set(`${RELEASES}/0.11.0.partial`, 0);
+
+    expect(await install(machine.system, SOURCE)).toBe(0);
+
+    expect(machine.folders.has(`${INSTALL}/.unpack-old`)).toBe(false);
+    expect(machine.folders.has(`${RELEASES}/0.11.0.partial`)).toBe(false);
+  });
+
   it('stops on an old Node.js and without git', async () => {
     const old = fakeMachine(platform, '24.1.0');
     unpackedRelease(old, SOURCE, '0.12.0');
@@ -233,6 +254,20 @@ describe.each(['darwin', 'linux'] as const)('install on %s', (platform) => {
 });
 
 describe('install writes the service', () => {
+  it('says to use a desktop session when launchd refuses the gui domain', async () => {
+    const machine = ready('darwin');
+    machine.answers.set('launchctl print', { code: 113, output: '' });
+    machine.answers.set('launchctl bootstrap', {
+      code: 125,
+      output: 'Bootstrap failed: 125: Domain does not support specified action\n',
+    });
+
+    expect(await install(machine.system, SOURCE)).toBe(1);
+    expect(machine.err[0]).toBe(
+      'launchctl bootstrap failed: Bootstrap failed: 125: Domain does not support specified action. Run pocket-comms in a desktop session of this user, not over SSH alone.',
+    );
+  });
+
   it('as a launchd agent on macOS, replacing a loaded one', async () => {
     const machine = ready('darwin');
     // Loaded twice, then gone after the bootout.
@@ -261,10 +296,13 @@ describe('install writes the service', () => {
     expect(machine.folders.has(`${HOME}/Library/Logs/pocket-comms`)).toBe(true);
   });
 
-  it('as a systemd user unit on Linux', async () => {
+  it('as a systemd user unit on Linux, with the hint to keep it running without a login', async () => {
     const machine = ready('linux');
 
     expect(await install(machine.system, SOURCE)).toBe(0);
+    expect(machine.out).toContain(
+      'To keep it running without a login, run once: loginctl enable-linger $USER',
+    );
 
     const unit = machine.files.get(`${HOME}/.config/systemd/user/pocket-comms.service`);
     expect(unit).toContain(`"${CURRENT}/dist/main.js"`);
@@ -287,6 +325,21 @@ describe('install writes the service', () => {
     expect(machine.err).toEqual([
       'systemctl --user enable pocket-comms.service failed: Failed to connect to bus',
     ]);
+  });
+});
+
+describe('the install folder', () => {
+  it('is made absolute when COMMS_INSTALL_DIR is relative', async () => {
+    const machine = ready('linux');
+    (machine.system as { env: System['env'] }).env = {
+      PATH: '/usr/bin:/bin',
+      COMMS_INSTALL_DIR: 'comms',
+    };
+
+    expect(await install(machine.system, SOURCE)).toBe(0);
+    expect(machine.links.get(join(process.cwd(), 'comms', 'current'))).toBe(
+      join(process.cwd(), 'comms', 'releases', '0.12.0'),
+    );
   });
 });
 
@@ -329,5 +382,143 @@ describe('status', () => {
       `Configuration: ${CONFIG} (missing)`,
       `Log: ${HOME}/Library/Logs/pocket-comms/server.log`,
     ]);
+  });
+});
+
+/** Makes `tar -xzf <tarball> -C <folder>` unpack `version` into the folder. */
+const tarballs = (machine: FakeMachine, versions: Record<string, string>) => {
+  const run = machine.system.run;
+  (machine.system as { run: System['run'] }).run = (program, args, env) => {
+    const answer = run(program, args, env);
+    const version = versions[args[1] ?? ''];
+    if (program === 'tar' && version !== undefined) {
+      unpackedRelease(machine, `${args[3]}/pocket-comms-${version}`, version);
+    }
+    return answer;
+  };
+};
+
+/** A machine with 0.12.0 installed and running. */
+const installed = async (platform: Platform) => {
+  const machine = ready(platform);
+  await install(machine.system, SOURCE);
+  tarballs(machine, {
+    '/tmp/pocket-comms-0.13.0.tar.gz': '0.13.0',
+    '/tmp/pocket-comms-0.14.0.tar.gz': '0.14.0',
+    '/tmp/pocket-comms-0.15.0.tar.gz': '0.15.0',
+    '/tmp/pocket-comms-0.16.0.tar.gz': '0.16.0',
+  });
+  machine.out.length = 0;
+  machine.ran.length = 0;
+  machine.probedReleases.length = 0;
+  return machine;
+};
+
+describe.each(['darwin', 'linux'] as const)('upgrade on %s', (platform) => {
+  it('unpacks the tarball, migrates with the new release, switches current and restarts', async () => {
+    const machine = await installed(platform);
+
+    expect(await upgrade(machine.system, '/tmp/pocket-comms-0.13.0.tar.gz')).toBe(0);
+
+    expect(machine.links.get(CURRENT)).toBe(`${RELEASES}/0.13.0`);
+    expect(machine.ran).toContain(`/usr/local/bin/node ${RELEASES}/0.13.0/dist/migrate.js`);
+    expect(machine.probedReleases.at(-1)).toBe(`${RELEASES}/0.13.0`);
+    expect(machine.out).toContain('Pocket Comms 0.13.0 runs on 127.0.0.1:4500.');
+    // The unpacked copy is gone.
+    expect([...machine.folders.keys()].some((path) => path.includes('.unpack-'))).toBe(false);
+  });
+
+  it('rolls back to the earlier release when the new server does not answer', async () => {
+    const machine = await installed(platform);
+    // 20 probes for 0.13.0 fail, then 0.12.0 answers again.
+    machine.probes = [...Array.from({ length: 20 }, () => 0), 403];
+
+    expect(await upgrade(machine.system, '/tmp/pocket-comms-0.13.0.tar.gz')).toBe(1);
+
+    expect(machine.links.get(CURRENT)).toBe(`${RELEASES}/0.12.0`);
+    expect(machine.probedReleases.at(-1)).toBe(`${RELEASES}/0.12.0`);
+    expect(machine.err[0]).toContain('does not answer 403');
+    expect(machine.err).toContain(
+      "Rolled back to 0.12.0, which answers again. It runs on 0.13.0's database schema.",
+    );
+  });
+
+  it('keeps the running release and the service when the migration fails', async () => {
+    const machine = await installed(platform);
+    machine.answers.set(`/usr/local/bin/node ${RELEASES}/0.13.0/dist/migrate.js`, {
+      code: 1,
+      output: 'relation exists',
+    });
+
+    expect(await upgrade(machine.system, '/tmp/pocket-comms-0.13.0.tar.gz')).toBe(1);
+
+    expect(machine.links.get(CURRENT)).toBe(`${RELEASES}/0.12.0`);
+    expect(
+      machine.ran.some((line) =>
+        /launchctl (bootout|bootstrap)|systemctl --user restart/u.test(line),
+      ),
+    ).toBe(false);
+    expect(machine.err).toEqual(['The migration failed; 0.12.0 keeps running.']);
+    expect(machine.folders.has(`${RELEASES}/0.13.0`)).toBe(false);
+  });
+
+  it('keeps three releases after four upgrades', async () => {
+    const machine = await installed(platform);
+
+    for (const version of ['0.13.0', '0.14.0', '0.15.0', '0.16.0']) {
+      expect(await upgrade(machine.system, `/tmp/pocket-comms-${version}.tar.gz`)).toBe(0);
+    }
+
+    expect(
+      machine.system
+        .folders(RELEASES)
+        .map((release) => release.name)
+        .sort(),
+    ).toEqual(['0.14.0', '0.15.0', '0.16.0']);
+  });
+
+  it('refuses a tarball that holds no release', async () => {
+    const machine = await installed(platform);
+
+    expect(await upgrade(machine.system, '/tmp/other.tar.gz')).toBe(1);
+
+    expect(machine.err[0]).toContain('/tmp/other.tar.gz holds no release');
+    expect(machine.links.get(CURRENT)).toBe(`${RELEASES}/0.12.0`);
+  });
+
+  it('says so when tar cannot unpack the file', async () => {
+    const machine = await installed(platform);
+    machine.answers.set('tar -xzf /tmp/broken.tar.gz', { code: 2, output: 'not in gzip format\n' });
+
+    expect(await upgrade(machine.system, '/tmp/broken.tar.gz')).toBe(1);
+    expect(machine.err).toEqual(['/tmp/broken.tar.gz cannot be unpacked: not in gzip format']);
+  });
+});
+
+describe('uninstall', () => {
+  it('stops and removes the launchd agent and keeps the releases and the configuration', async () => {
+    const machine = await installed('darwin');
+
+    expect(await uninstall(machine.system)).toBe(0);
+
+    expect(machine.ran).toContain('launchctl bootout gui/501/dev.pocket-comms.server');
+    expect(machine.files.has(`${HOME}/Library/LaunchAgents/dev.pocket-comms.server.plist`)).toBe(
+      false,
+    );
+    expect(machine.files.has(CONFIG)).toBe(true);
+    expect(machine.links.get(CURRENT)).toBe(`${RELEASES}/0.12.0`);
+    expect(machine.out.at(-1)).toContain('kept');
+  });
+
+  it('disables and removes the systemd unit', async () => {
+    const machine = await installed('linux');
+
+    expect(await uninstall(machine.system)).toBe(0);
+
+    expect(machine.ran).toEqual([
+      'systemctl --user disable --now pocket-comms.service',
+      'systemctl --user daemon-reload',
+    ]);
+    expect(machine.files.has(`${HOME}/.config/systemd/user/pocket-comms.service`)).toBe(false);
   });
 });

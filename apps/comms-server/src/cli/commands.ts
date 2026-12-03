@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { configFilePath, parseConfigFile } from '../config-file.js';
 import {
   installPaths,
@@ -10,6 +10,7 @@ import {
   type Platform,
   type Service,
   launchdPlist,
+  releasesToPrune,
   systemdUnit,
 } from './service.js';
 
@@ -63,6 +64,9 @@ const DEFAULT_PORT = 4410;
 const UP = 403;
 const PROBES = 20;
 const PROBE_INTERVAL = 500;
+/** The command's unpacked copy of a tarball, inside the install folder. */
+export const UNPACK_PREFIX = '.unpack-';
+const PARTIAL_SUFFIX = '.partial';
 
 interface Settings {
   readonly config: string;
@@ -87,7 +91,8 @@ const prerequisites = (system: System): Settings | string => {
   if ((parsed.values['COMMS_ALLOWED_LOGIN'] ?? '').trim() === '') {
     return `Set COMMS_ALLOWED_LOGIN in ${path}: the Tailscale login that may use the app.`;
   }
-  const portText = system.env['COMMS_PORT'] ?? parsed.values['COMMS_PORT'] ?? '';
+  // The service sees the file, not this shell, so the port comes from the file.
+  const portText = parsed.values['COMMS_PORT'] ?? '';
   const port = portText.trim() === '' ? DEFAULT_PORT : Number(portText);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
     return `COMMS_PORT is not a port number: ${portText}.`;
@@ -99,16 +104,41 @@ const prerequisites = (system: System): Settings | string => {
 const versionOf = (system: System, release: string) =>
   system.readText(join(release, 'VERSION'))?.trim();
 
-/** Copies the release into its folder, unless it is there already. */
-const place = (system: System, paths: InstallPaths, source: string, version: string) => {
+/** Removes what an interrupted install or upgrade left behind. */
+const sweep = (system: System, paths: InstallPaths) => {
+  for (const { name } of system.folders(paths.root)) {
+    if (name.startsWith(UNPACK_PREFIX)) system.remove(join(paths.root, name));
+  }
+  for (const { name } of system.folders(paths.releases)) {
+    if (name.endsWith(PARTIAL_SUFFIX)) system.remove(join(paths.releases, name));
+  }
+};
+
+/**
+ * Puts the release into its folder, unless it is there already: copied from the owner's folder,
+ * or moved from the command's own unpacked copy. `added` tells whether it was not there before.
+ */
+const place = (
+  system: System,
+  paths: InstallPaths,
+  source: string,
+  version: string,
+  how: 'copy' | 'move',
+) => {
   const release = join(paths.releases, version);
-  if (source === release || versionOf(system, release) === version) return release;
-  const partial = `${release}.partial`;
-  system.remove(partial);
+  if (source === release || versionOf(system, release) === version) {
+    return { release, added: false };
+  }
+  const partial = `${release}${PARTIAL_SUFFIX}`;
   system.remove(release);
-  system.copyFolder(source, partial);
-  system.move(partial, release);
-  return release;
+  if (how === 'copy') {
+    system.copyFolder(source, partial);
+    system.move(partial, release);
+  } else {
+    system.ensureFolder(paths.releases);
+    system.move(source, release);
+  }
+  return { release, added: true };
 };
 
 /** Runs the release's migration step (ADR 0024); it does nothing without a database. */
@@ -153,7 +183,9 @@ const startService = async (
       }
     }
     const loaded = system.run('launchctl', ['bootstrap', domainOf(system), service.file]);
-    return loaded.code === 0 ? undefined : `launchctl bootstrap failed: ${loaded.output.trim()}`;
+    return loaded.code === 0
+      ? undefined
+      : `launchctl bootstrap failed: ${loaded.output.trim()}. Run pocket-comms in a desktop session of this user, not over SSH alone.`;
   }
   system.writeText(service.file, systemdUnit(serviceSettings));
   for (const args of [['daemon-reload'], ['enable', service.label], ['restart', service.label]]) {
@@ -203,8 +235,11 @@ export const install = async (system: System, source: string): Promise<number> =
     return 1;
   }
   const paths = installPaths(system.env, system.home);
-  const release = place(system, paths, source, version);
+  sweep(system, paths);
+  const { release, added } = place(system, paths, source, version, 'copy');
   if (!migrate(system, release, settings)) {
+    // A release whose migration failed is no rollback target.
+    if (added) system.remove(release);
     system.err('The migration failed; the service is unchanged.');
     return 1;
   }
@@ -215,7 +250,91 @@ export const install = async (system: System, source: string): Promise<number> =
   }
   system.out(`Pocket Comms ${version} runs on 127.0.0.1:${settings.port}.`);
   system.out(`Expose it once with: tailscale serve --bg ${settings.port}`);
+  if (system.platform === 'linux') {
+    system.out('To keep it running without a login, run once: loginctl enable-linger $USER');
+  }
   return 0;
+};
+
+/** `upgrade <tarball>`: installs another release, and rolls back when its server does not answer. */
+export const upgrade = async (system: System, tarball: string): Promise<number> => {
+  const settings = prerequisites(system);
+  if (typeof settings === 'string') {
+    system.err(settings);
+    return 1;
+  }
+  const paths = installPaths(system.env, system.home);
+  sweep(system, paths);
+  const unpacked = system.tempFolder(paths.root);
+  try {
+    const tar = system.run('tar', ['-xzf', tarball, '-C', unpacked]);
+    if (tar.code !== 0) {
+      system.err(`${tarball} cannot be unpacked: ${tar.output.trim()}`);
+      return 1;
+    }
+    const [top] = system.folders(unpacked);
+    const source = top === undefined ? undefined : join(unpacked, top.name);
+    const version = source === undefined ? undefined : versionOf(system, source);
+    if (source === undefined || version === undefined || version === '') {
+      system.err(`${tarball} holds no release: it has no pocket-comms-<version>/VERSION.`);
+      return 1;
+    }
+    const previous = system.linkTarget(paths.current);
+    const previousVersion = previous === undefined ? undefined : versionOf(system, previous);
+    const { release, added } = place(system, paths, source, version, 'move');
+    if (!migrate(system, release, settings)) {
+      // A release whose migration failed is no rollback target.
+      if (added) system.remove(release);
+      system.err(
+        previousVersion === undefined
+          ? 'The migration failed; the service is unchanged.'
+          : `The migration failed; ${previousVersion} keeps running.`,
+      );
+      return 1;
+    }
+    const failed = await switchAndStart(system, paths, release, settings);
+    if (failed !== undefined) {
+      system.err(failed);
+      if (previous !== undefined && previous !== release) {
+        const back = await switchAndStart(system, paths, previous, settings);
+        system.err(
+          back === undefined
+            ? `Rolled back to ${previousVersion ?? previous}, which answers again. It runs on ${version}'s database schema.`
+            : `Rolled back to ${previousVersion ?? previous}, but: ${back}`,
+        );
+      }
+      return 1;
+    }
+    for (const name of releasesToPrune(system.folders(paths.releases), basename(release))) {
+      system.remove(join(paths.releases, name));
+    }
+    system.out(`Pocket Comms ${version} runs on 127.0.0.1:${settings.port}.`);
+    return 0;
+  } finally {
+    system.remove(unpacked);
+  }
+};
+
+/** `uninstall`: stops and removes the service, and keeps everything else. */
+export const uninstall = (system: System): Promise<number> => {
+  const service = serviceOf(system.platform, system.home);
+  const paths = installPaths(system.env, system.home);
+  if (service.kind === 'launchd') {
+    if (isLoaded(system, service)) {
+      system.run('launchctl', ['bootout', `${domainOf(system)}/${service.label}`]);
+    }
+    system.remove(service.file);
+  } else {
+    system.run('systemctl', ['--user', 'disable', '--now', service.label]);
+    system.remove(service.file);
+    system.run('systemctl', ['--user', 'daemon-reload']);
+  }
+  const { path } = configFilePath(system.env, system.home);
+  system.out(`Removed the service ${service.file}.`);
+  system.out(
+    `The releases in ${paths.root}, the configuration file ${path}, the state folder and the database are kept.`,
+  );
+  return Promise.resolve(0);
 };
 
 /** `status`: the running version, the service, the server and tailscale serve. */
@@ -225,10 +344,7 @@ export const status = async (system: System): Promise<number> => {
   const { path } = configFilePath(system.env, system.home);
   const text = system.readText(path);
   const parsed = text === undefined ? undefined : parseConfigFile(text);
-  const portText =
-    system.env['COMMS_PORT'] ??
-    (parsed?._tag === 'Read' ? parsed.values['COMMS_PORT'] : undefined) ??
-    '';
+  const portText = (parsed?._tag === 'Read' ? parsed.values['COMMS_PORT'] : undefined) ?? '';
   const port = portText.trim() === '' ? DEFAULT_PORT : Number(portText);
 
   system.out(`Version: ${versionOf(system, paths.current) ?? 'not installed'}`);

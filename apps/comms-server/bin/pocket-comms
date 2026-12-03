@@ -2,5 +2,15 @@
 # The standalone install's command (spec 044, ADR 0025): runs dist/pocket-comms.js of this release
 # on the Node.js of the PATH. Run `pocket-comms help` for its commands.
 set -eu
-here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-exec node "$here/../dist/pocket-comms.js" "$@"
+# Follow links, so a link to this file in ~/.local/bin still finds the release.
+self=$0
+while [ -L "$self" ]; do
+  target=$(readlink "$self")
+  case $target in
+    /*) self=$target ;;
+    *) self=$(dirname -- "$self")/$target ;;
+  esac
+done
+here=$(CDPATH= cd -- "$(dirname -- "$self")" && pwd)
+node=$(command -v node) || { echo "Node.js is not on the PATH; Pocket Comms needs Node.js 26 or newer." >&2; exit 1; }
+POCKET_COMMS_NODE=$node exec "$node" "$here/../dist/pocket-comms.js" "$@"

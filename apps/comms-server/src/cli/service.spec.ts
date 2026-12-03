@@ -117,16 +117,16 @@ describe('systemdUnit', () => {
   it("runs current's server with this Node, restarts it and passes the settings", () => {
     const unit = systemdUnit({
       ...settings,
-      current: '/home/owner/my comms/current',
+      current: '/home/owner/my $comms/current',
       config: '/home/owner/100%"comms".env',
       log: '/home/owner/.local/state/pocket-comms/server.log',
     });
 
     expect(unit).toContain(
-      'ExecStart="/opt/homebrew/bin/node" "--enable-source-maps" "/home/owner/my comms/current/dist/main.js"',
+      'ExecStart="/opt/homebrew/bin/node" "--enable-source-maps" "/home/owner/my $$comms/current/dist/main.js"',
     );
     expect(unit).toContain('Environment="COMMS_CONFIG=/home/owner/100%%\\"comms\\".env"');
-    expect(unit).toContain('Environment="COMMS_WEB_DIST=/home/owner/my comms/current/web"');
+    expect(unit).toContain('Environment="COMMS_WEB_DIST=/home/owner/my $$comms/current/web"');
     expect(unit).toContain('Restart=always');
     expect(unit).toContain(
       'StandardOutput=append:/home/owner/.local/state/pocket-comms/server.log',

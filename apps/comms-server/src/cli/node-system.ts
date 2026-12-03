@@ -15,7 +15,7 @@ import {
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { linkSkills } from '../skills.js';
-import type { System } from './commands.js';
+import { UNPACK_PREFIX, type System } from './commands.js';
 import type { Platform } from './service.js';
 
 // The `pocket-comms` command's machine: the real file system, programs and network.
@@ -29,7 +29,12 @@ export const nodeSystem = (platform: Platform): System => ({
   platform,
   home: homedir(),
   uid: process.getuid?.() ?? 0,
-  node: { path: process.execPath, version: process.versions.node },
+  // The `node` of the PATH, which `bin/pocket-comms` names: a stable link, where the running
+  // binary may be a versioned path a package manager removes on its next upgrade.
+  node: {
+    path: process.env['POCKET_COMMS_NODE']?.trim() || process.execPath,
+    version: process.versions.node,
+  },
   env: process.env,
   out: (line) => console.log(line),
   err: (line) => console.error(line),
@@ -92,6 +97,7 @@ export const nodeSystem = (platform: Platform): System => ({
   run: (program, args, env) => {
     const result = spawnSync(program, [...args], {
       encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
       env: { ...process.env, ...env },
     });
     if (result.error !== undefined) {
@@ -121,6 +127,6 @@ export const nodeSystem = (platform: Platform): System => ({
   },
   tempFolder: (parent) => {
     mkdirSync(parent, { recursive: true });
-    return mkdtempSync(join(parent, '.unpack-'));
+    return mkdtempSync(join(parent, UNPACK_PREFIX));
   },
 });

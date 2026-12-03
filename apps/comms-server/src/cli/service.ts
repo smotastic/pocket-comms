@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 // The pure part of the `pocket-comms` command (spec 044, ADR 0025): its arguments, where it keeps
 // the releases, and the text of the launchd agent and the systemd user unit it writes.
@@ -54,7 +54,7 @@ export interface InstallPaths {
 
 export const installPaths = (env: Environment, home: string): InstallPaths => {
   const named = env['COMMS_INSTALL_DIR']?.trim() ?? '';
-  const root = named === '' ? join(home, '.local', 'share', 'pocket-comms') : named;
+  const root = named === '' ? join(home, '.local', 'share', 'pocket-comms') : resolve(named);
   return { root, releases: join(root, 'releases'), current: join(root, 'current') };
 };
 
@@ -156,9 +156,16 @@ ${environment}
 `;
 };
 
-/** A double-quoted systemd word: `%` is a specifier there, `"` and `\` are escaped. */
+/**
+ * A double-quoted systemd word: `%` is a specifier and `$` a variable there, `"` and `\` are
+ * escaped.
+ */
 const quoted = (text: string) =>
-  `"${text.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('%', '%%')}"`;
+  `"${text
+    .replaceAll('\\', '\\\\')
+    .replaceAll('"', '\\"')
+    .replaceAll('%', '%%')
+    .replaceAll('$', '$$$$')}"`;
 
 /** The systemd user unit: starts with the user's manager, restarts when the server exits. */
 export const systemdUnit = (

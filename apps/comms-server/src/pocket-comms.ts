@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { install, status } from './cli/commands.js';
+import { install, status, uninstall, upgrade } from './cli/commands.js';
 import { nodeSystem } from './cli/node-system.js';
 import { parseArguments, USAGE } from './cli/service.js';
 
@@ -27,11 +27,12 @@ const run = async (args: ReadonlyArray<string>): Promise<number> => {
   switch (command._tag) {
     case 'Install':
       return install(system, release);
+    case 'Upgrade':
+      return upgrade(system, command.tarball);
     case 'Status':
       return status(system);
-    default:
-      console.error(`${command._tag} is not available yet.`);
-      return 1;
+    case 'Uninstall':
+      return uninstall(system);
   }
 };
 
