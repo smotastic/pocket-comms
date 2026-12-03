@@ -147,7 +147,9 @@ Each step is a full flight with its own issue, spec and ADR, in this order.
    prerequisite. pocket-cloud's deploy on the home server becomes one way of running this same
    install. Done when a fresh macOS or Linux machine with hc, git and PostgreSQL runs Pocket
    Comms from the tarball and a GitHub repository that does not use pnpm works there as a manual
-   planet whose agents the logbook records.
+   planet whose agents the logbook records. _Done:_ spec 044
+   (`pocket-comms/044-standalone-install`), ADR 0025, [the standalone
+   install](standalone-install.md); pocket-cloud switching to the tarball is its own change.
 
 The human gates stay as they are: Autopilot sends only hops, full flights wait for the owner's
 grilling, and schema changes, secrets, destructive actions and red gates stop for the owner.
