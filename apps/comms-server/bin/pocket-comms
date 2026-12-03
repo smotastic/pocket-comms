@@ -1,0 +1,6 @@
+#!/bin/sh
+# The standalone install's command (spec 044, ADR 0025): runs dist/pocket-comms.js of this release
+# on the Node.js of the PATH. Run `pocket-comms help` for its commands.
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+exec node "$here/../dist/pocket-comms.js" "$@"
