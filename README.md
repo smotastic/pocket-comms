@@ -24,15 +24,21 @@ pnpm dev          # development: API on 127.0.0.1:4410, web app with hot reload 
 pnpm dev:down     # stops the logbook's local PostgreSQL that `pnpm dev` starts in Docker
 ```
 
-Both listen on `127.0.0.1` only. The server rejects every request without the allowed
+Both set the allowed login `smotastic@` and the local Gitea `http://localhost:3000`, and listen on
+`127.0.0.1` only. The server rejects every request without the allowed
 `Tailscale-User-Login` header with `403`, so open the production server through `tailscale serve`
 (below). The development web server adds that header itself, as `tailscale serve` would, so
 `http://127.0.0.1:4200` works in a local browser.
 
+The server reads its settings from the environment, then from the configuration file (ADR 0025);
+the environment wins. To run Pocket Comms on another machine, see
+[the standalone install](docs/standalone-install.md).
+
 | Variable                        | Default                                          | Meaning                                                                                                                                                           |
 | ------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `COMMS_PORT`                    | `4410`                                           | The server's port on `127.0.0.1`                                                                                                                                  |
-| `COMMS_ALLOWED_LOGIN`           | `smotastic@`                                     | The Tailscale login that may use the app; a value ending in `@` allows that user with any provider                                                                |
+| `COMMS_CONFIG`                  | `~/.config/pocket-comms/comms.env`               | The configuration file: `KEY=value` lines with the names of this table; a missing default file is no file, a missing named file stops the start                   |
+| `COMMS_ALLOWED_LOGIN`           | required                                         | The Tailscale login that may use the app; a value ending in `@` allows that user with any provider                                                                |
 | `HERDR_SOCKET_PATH`             | `~/.config/herdr/herdr.sock`                     | Herdr's API socket                                                                                                                                                |
 | `COMMS_WEB_DIST`                | set by `pnpm start`                              | The built web app the server serves; without it the server serves only the API                                                                                    |
 | `COMMS_PROJECTS_ROOT`           | `~/Development/projects`                         | The folder whose git repositories (direct children) a new task can start in                                                                                       |
@@ -40,7 +46,7 @@ Both listen on `127.0.0.1` only. The server rejects every request without the al
 | `COMMS_MULTIPLEXER`             | `herdr`                                          | The program that runs the agents: `herdr` (the Herdr TUI) or `hc` (herdr-core, spec 033)                                                                          |
 | `HC_SOCKET`                     | `~/.local/state/herdr-core/default/default.sock` | hc's socket, with `COMMS_MULTIPLEXER=hc`                                                                                                                          |
 | `COMMS_AGENT_ARGS`              | empty                                            | Extra arguments for every agent a new task starts, split on spaces; empty keeps the CLI defaults                                                                  |
-| `COMMS_GITEA_URL`               | `http://localhost:3000`                          | The Gitea server whose issues the app reads                                                                                                                       |
+| `COMMS_GITEA_URL`               | none                                             | The Gitea server whose issues the app reads; without it the instance has no forge and every planet stays at manual                                                |
 | `COMMS_GITEA_TOKEN`             | none                                             | A Gitea token with `write:issue` and `read:repository`; without it the issue lists say so                                                                         |
 | `COMMS_GITEA_HOSTS`             | `gitea`                                          | Further host names (such as SSH aliases) of that Gitea in git remotes, comma-separated                                                                            |
 | `COMMS_SEED_EXCLUDE`            | none                                             | Repositories the one-time seed of the planets leaves out, comma-separated, such as `pocket-cloud,pocket-mission`                                                  |

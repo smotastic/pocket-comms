@@ -1,18 +1,24 @@
 import { describe, expect, it } from '@effect/vitest';
 import * as ConfigProvider from 'effect/ConfigProvider';
+import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
 import * as Option from 'effect/Option';
 import * as Redacted from 'effect/Redacted';
 import { homedir } from 'node:os';
 import { HOST, serverConfig, speechSettings } from './config.js';
 
-const withEnv =
+const withOnly =
   (env: Record<string, string>) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.provide(effect, ConfigProvider.layer(ConfigProvider.fromEnv({ env })));
 
+/** The environment with the one required setting, unless `env` names it. */
+const withEnv = (env: Record<string, string>) =>
+  withOnly({ COMMS_ALLOWED_LOGIN: 'someone@', ...env });
+
 describe('serverConfig', () => {
-  it.effect('listens on port 4410 and lets smotastic@ in by default', () =>
+  it.effect('listens on port 4410 by default', () =>
     Effect.gen(function* () {
       const { giteaToken, missionToken, databaseUrl, ...config } = yield* serverConfig;
 
@@ -21,7 +27,7 @@ describe('serverConfig', () => {
       expect(Option.isNone(databaseUrl)).toBe(true);
       expect(config).toEqual({
         port: 4410,
-        allowedLogin: 'smotastic@',
+        allowedLogin: 'someone@',
         multiplexer: 'herdr',
         socketPath: `${homedir()}/.config/herdr/herdr.sock`,
         hcSocketPath: `${homedir()}/.local/state/herdr-core/default/default.sock`,
@@ -40,6 +46,17 @@ describe('serverConfig', () => {
         speechModel: Option.none(),
       });
     }).pipe(withEnv({})),
+  );
+
+  it.effect('needs COMMS_ALLOWED_LOGIN, and names it when it is missing (spec 044)', () =>
+    Effect.gen(function* () {
+      const exit = yield* Effect.exit(serverConfig.pipe(withOnly({})));
+
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect(String(Exit.isFailure(exit) ? Cause.pretty(exit.cause) : '')).toContain(
+        'COMMS_ALLOWED_LOGIN',
+      );
+    }),
   );
 
   it.effect('reads its settings from the environment', () =>
@@ -100,10 +117,8 @@ describe('serverConfig', () => {
 
   it.effect('has no forge without a Gitea URL, or with an empty one (spec 044)', () =>
     Effect.gen(function* () {
-      const none = yield* serverConfig.pipe(withEnv({ COMMS_ALLOWED_LOGIN: 'someone@' }));
-      const empty = yield* serverConfig.pipe(
-        withEnv({ COMMS_ALLOWED_LOGIN: 'someone@', COMMS_GITEA_URL: '  ' }),
-      );
+      const none = yield* serverConfig.pipe(withEnv({}));
+      const empty = yield* serverConfig.pipe(withEnv({ COMMS_GITEA_URL: '  ' }));
 
       expect(Option.isNone(none.giteaUrl)).toBe(true);
       expect(Option.isNone(empty.giteaUrl)).toBe(true);

@@ -20,7 +20,8 @@ const optionalString = (name: string) =>
 /** The server's settings, from the environment. */
 export const serverConfig = Config.all({
   port: Config.Port('COMMS_PORT').pipe(Config.withDefault(4410)),
-  allowedLogin: Config.String('COMMS_ALLOWED_LOGIN').pipe(Config.withDefault('smotastic@')),
+  // The Tailscale login that may use the app; required, no default (spec 044, ADR 0025).
+  allowedLogin: Config.String('COMMS_ALLOWED_LOGIN'),
   // The program that runs the agents (ADR 0015, spec 033); any other value stops the start.
   multiplexer: Config.schema(Schema.Literals(['herdr', 'hc']), 'COMMS_MULTIPLEXER').pipe(
     Config.withDefault('herdr' as const),
