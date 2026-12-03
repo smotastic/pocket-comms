@@ -193,6 +193,7 @@ export const Overview = ({
         hero="stage"
         landmark="constellation"
         sky="starfield"
+        rain
         header={
           <Inline gap="sm">
             <Heading level={1}>Agents</Heading>
