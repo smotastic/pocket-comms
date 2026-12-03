@@ -336,6 +336,10 @@ const acting =
     return listing(terminals)(request);
   };
 
+// A Herdr space or tab id that hc's window has not seen: Herdr makes the space or tab for it.
+const SPACE_ID = expect.stringMatching(/^sp[0-9a-f]{32}$/);
+const TAB_ID = expect.stringMatching(/^tb[0-9a-f]{32}$/);
+
 const calls = (requests: ReadonlyArray<HcRequest>) =>
   requests
     .filter((request) => request.method !== 'hello')
@@ -374,7 +378,12 @@ describe('Hc.layerSocket acting', () => {
           {
             argv: [],
             cwd: '/worktrees/app/feat-x',
-            labels: { 'comms.workspace': '/worktrees/app/feat-x', 'comms.label': 'Add x' },
+            labels: {
+              'comms.workspace': '/worktrees/app/feat-x',
+              'comms.label': 'Add x',
+              'herdr.space': SPACE_ID,
+              'herdr.tab': TAB_ID,
+            },
             no_parent: true,
             no_notify: true,
           },
@@ -383,12 +392,17 @@ describe('Hc.layerSocket acting', () => {
     }).pipe(Effect.scoped),
   );
 
-  it.live("opens a new shell in a workspace with the workspace's label", () =>
+  it.live("opens a new shell in a new tab of the workspace's space, with its label", () =>
     Effect.gen(function* () {
       const open = hcTerminal({
         address: 't4',
         cwd: '/worktrees/app/fix-1',
-        labels: { 'comms.workspace': '/worktrees/app/fix-1', 'comms.label': 'Fix 1' },
+        labels: {
+          'comms.workspace': '/worktrees/app/fix-1',
+          'comms.label': 'Fix 1',
+          'herdr.space': 'sp-own',
+          'herdr.tab': 'tb-own',
+        },
       });
       const server = yield* fakeHcServer(acting([open]));
 
@@ -400,10 +414,39 @@ describe('Hc.layerSocket acting', () => {
       expect(calls(server.requests).find(([method]) => method === 'terminal.run')?.[1]).toEqual({
         argv: [],
         cwd: '/worktrees/app/fix-1',
-        labels: { 'comms.workspace': '/worktrees/app/fix-1', 'comms.label': 'Fix 1' },
+        labels: {
+          'comms.workspace': '/worktrees/app/fix-1',
+          'comms.label': 'Fix 1',
+          'herdr.space': 'sp-own',
+          'herdr.tab': TAB_ID,
+        },
         no_parent: true,
         no_notify: true,
       });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live('gives a worktree the same Herdr space each time, and each shell a tab of its own', () =>
+    Effect.gen(function* () {
+      const server = yield* fakeHcServer(acting([]));
+
+      yield* MultiplexerOutbound.use((hc) =>
+        Effect.all([
+          hc.openWorktree({ cwd: '/work/app', path: '/worktrees/app/feat-x' }),
+          hc.openShell('/worktrees/app/feat-x'),
+          hc.openWorktree({ cwd: '/work/app', path: '/worktrees/app/fix-1' }),
+        ]),
+      ).pipe(provide(server.path));
+
+      const labels = server.requests
+        .filter((request) => request.method === 'terminal.run')
+        .map((request) => Object(request.params['labels']) as Record<string, string>);
+      const [first, second, other] = labels.map((each) => each['herdr.space']);
+      expect(first).toEqual(SPACE_ID);
+      expect(second).toBe(first);
+      expect(other).toEqual(SPACE_ID);
+      expect(other).not.toBe(first);
+      expect(new Set(labels.map((each) => each['herdr.tab'])).size).toBe(3);
     }).pipe(Effect.scoped),
   );
 
@@ -412,7 +455,12 @@ describe('Hc.layerSocket acting', () => {
       const shellOfTask = hcTerminal({
         address: 't4',
         cwd: '/worktrees/app/feat-x',
-        labels: { 'comms.workspace': '/worktrees/app/feat-x', 'comms.label': 'Add x' },
+        labels: {
+          'comms.workspace': '/worktrees/app/feat-x',
+          'comms.label': 'Add x',
+          'herdr.space': 'sp-task',
+          'herdr.tab': 'tb-task',
+        },
       });
       const server = yield* fakeHcServer(acting([shellOfTask]));
 
@@ -436,6 +484,8 @@ describe('Hc.layerSocket acting', () => {
             labels: {
               'comms.workspace': '/worktrees/app/feat-x',
               'comms.label': 'Add x',
+              'herdr.space': 'sp-task',
+              'herdr.tab': 'tb-task',
               'comms.agent': 'claude',
             },
             keep: true,
@@ -462,29 +512,55 @@ describe('Hc.layerSocket acting', () => {
     }).pipe(Effect.scoped),
   );
 
-  it.live('closes a workspace by ending and removing each of its terminals', () =>
-    Effect.gen(function* () {
-      const inside = (address: string) =>
-        hcTerminal({
-          address,
-          cwd: '/worktrees/app/feat-x',
-          labels: { 'comms.workspace': '/worktrees/app/feat-x' },
+  it.live(
+    "closes a workspace by ending each terminal of it and of its space, not another workspace's",
+    () =>
+      Effect.gen(function* () {
+        const inside = (address: string) =>
+          hcTerminal({
+            address,
+            cwd: '/worktrees/app/feat-x',
+            labels: { 'comms.workspace': '/worktrees/app/feat-x', 'herdr.space': 'sp-task' },
+          });
+        const inSpaceElsewhere = hcTerminal({
+          address: 't7',
+          cwd: '/work/notes',
+          labels: { 'herdr.space': 'sp-task' },
         });
-      const server = yield* fakeHcServer(
-        acting([inside('t4'), inside('t5'), hcTerminal({ address: 't6' })]),
-      );
+        const otherWorkspaceInSpace = hcTerminal({
+          address: 't10',
+          cwd: '/worktrees/app/fix-1',
+          labels: { 'comms.workspace': '/worktrees/app/fix-1', 'herdr.space': 'sp-task' },
+        });
+        const otherSpace = hcTerminal({
+          address: 't8',
+          cwd: '/work/notes',
+          labels: { 'herdr.space': 'sp-other' },
+        });
+        const server = yield* fakeHcServer(
+          acting([
+            inside('t4'),
+            inside('t5'),
+            hcTerminal({ address: 't6' }),
+            inSpaceElsewhere,
+            otherWorkspaceInSpace,
+            otherSpace,
+          ]),
+        );
 
-      yield* MultiplexerOutbound.use((hc) => hc.closeWorkspace('/worktrees/app/feat-x')).pipe(
-        provide(server.path),
-      );
+        yield* MultiplexerOutbound.use((hc) => hc.closeWorkspace('/worktrees/app/feat-x')).pipe(
+          provide(server.path),
+        );
 
-      expect(calls(server.requests).filter(([method]) => method !== 'terminal.list')).toEqual([
-        ['terminal.kill', { terminal: 't4' }],
-        ['terminal.rm', { terminal: 't4' }],
-        ['terminal.kill', { terminal: 't5' }],
-        ['terminal.rm', { terminal: 't5' }],
-      ]);
-    }).pipe(Effect.scoped),
+        expect(calls(server.requests).filter(([method]) => method !== 'terminal.list')).toEqual([
+          ['terminal.kill', { terminal: 't4' }],
+          ['terminal.rm', { terminal: 't4' }],
+          ['terminal.kill', { terminal: 't5' }],
+          ['terminal.rm', { terminal: 't5' }],
+          ['terminal.kill', { terminal: 't7' }],
+          ['terminal.rm', { terminal: 't7' }],
+        ]);
+      }).pipe(Effect.scoped),
   );
 
   it.live('never asks hc to focus, to run a shell line or to force a send', () =>

@@ -21,6 +21,7 @@ import * as Queue from 'effect/Queue';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { execFile } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
 import { createConnection } from 'node:net';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -65,6 +66,19 @@ export const LABELS = {
   /** The agent's session id, set by the agent's own hook (spec 033, requirement 9). */
   session: 'comms.session',
 } as const;
+
+/**
+ * The labels Herdr's window reads (issue 187): a terminal with `herdr.space` shows in that space,
+ * and with `herdr.tab` in that tab. An id the window has not seen becomes a new space or tab,
+ * kept in hc's `herdr-app` document, so every connected window shows it without taking focus.
+ * Herdr closes the space when its last terminal ends.
+ */
+export const HERDR_LABELS = { space: 'herdr.space', tab: 'herdr.tab' } as const;
+
+// A worktree's own space: the same id each time, so its shells and agents share one space.
+const spaceIdOf = (folder: string) =>
+  `sp${createHash('sha256').update(folder).digest('hex').slice(0, 32)}`;
+const newTabId = () => `tb${randomBytes(16).toString('hex')}`;
 
 const orUndefined = <A>(value: A | null | undefined): A | undefined => value ?? undefined;
 const optional = <S extends Schema.Top>(schema: S) => Schema.optional(Schema.NullOr(schema));
@@ -422,8 +436,9 @@ export const layerSocket = ({
       ),
     );
 
-  // A login shell in `folder`, in no parent's care, labelled with its workspace.
-  const runShell = (folder: string, label: string | undefined) =>
+  // A login shell in `folder`, in no parent's care, labelled with its workspace and shown in a new
+  // tab of the Herdr space `space`.
+  const runShell = (folder: string, label: string | undefined, space: string) =>
     request(
       'terminal.run',
       {
@@ -432,6 +447,8 @@ export const layerSocket = ({
         labels: {
           [LABELS.workspace]: folder,
           ...(label === undefined ? {} : { [LABELS.label]: label }),
+          [HERDR_LABELS.space]: space,
+          [HERDR_LABELS.tab]: newTabId(),
         },
         no_parent: true,
         no_notify: true,
@@ -452,7 +469,7 @@ export const layerSocket = ({
       if (open !== undefined) {
         return { workspaceId: folder, paneId: open.address, alreadyOpen: true };
       }
-      const shell = yield* runShell(folder, label);
+      const shell = yield* runShell(folder, label, spaceIdOf(folder));
       return { workspaceId: folder, paneId: shell.address, alreadyOpen: false };
     }).pipe(Effect.withSpan('Hc.openWorktree'));
 
@@ -462,7 +479,12 @@ export const layerSocket = ({
       const label = open
         .map((terminal) => terminal.labels?.[LABELS.label])
         .find((each) => each !== undefined);
-      const shell = yield* runShell(workspaceId, label);
+      // The space the workspace already shows in, such as one the owner made in Herdr.
+      const space =
+        open
+          .map((terminal) => terminal.labels?.[HERDR_LABELS.space])
+          .find((each) => each !== undefined) ?? spaceIdOf(workspaceId);
+      const shell = yield* runShell(workspaceId, label, space);
       return { workspaceId, paneId: shell.address };
     }).pipe(Effect.withSpan('Hc.openShell'));
 
@@ -475,7 +497,7 @@ export const layerSocket = ({
 
   // The agent program runs itself, from an argument array, never typed into a shell. With `keep`
   // a lost agent leaves a shell in its terminal; one that exits finishes it. The shell it replaces
-  // ends.
+  // ends; the agent takes its place in the shell's Herdr space and tab.
   const startAgent = ({
     paneId,
     name,
@@ -491,6 +513,8 @@ export const layerSocket = ({
       const shell = yield* request('terminal.get', { terminal: paneId }, TerminalRecord, paneId);
       const workspace = shell.labels?.[LABELS.workspace];
       const label = shell.labels?.[LABELS.label];
+      const space = shell.labels?.[HERDR_LABELS.space];
+      const tab = shell.labels?.[HERDR_LABELS.tab];
       const agent = yield* request(
         'terminal.run',
         {
@@ -500,6 +524,8 @@ export const layerSocket = ({
           labels: {
             ...(workspace === undefined ? {} : { [LABELS.workspace]: workspace }),
             ...(label === undefined ? {} : { [LABELS.label]: label }),
+            ...(space === undefined ? {} : { [HERDR_LABELS.space]: space }),
+            ...(tab === undefined ? {} : { [HERDR_LABELS.tab]: tab }),
             [LABELS.agent]: kind,
           },
           keep: true,
@@ -536,13 +562,26 @@ export const layerSocket = ({
       Effect.withSpan('Hc.prompt'),
     );
 
+  // The workspace's terminals and every other terminal of its Herdr spaces: once all end, Herdr
+  // removes the spaces. A space the owner already closed has no terminals left to end.
   const closeWorkspace = (workspaceId: string) =>
-    terminalsOf(workspaceId).pipe(
-      Effect.flatMap((open) =>
-        Effect.forEach(open, (terminal) => end(terminal.address), { discard: true }),
-      ),
-      Effect.withSpan('Hc.closeWorkspace'),
-    );
+    Effect.gen(function* () {
+      const live = yield* terminals;
+      const inside = yield* Effect.filter(live, (terminal) =>
+        Effect.map(workspaceIdOf(terminal), (id) => id === workspaceId),
+      );
+      const spaces = new Set(
+        inside.flatMap((terminal) => terminal.labels?.[HERDR_LABELS.space] ?? []),
+      );
+      // Another workspace's terminal in the same space stays: it closes with its own workspace.
+      const open = live.filter(
+        (terminal) =>
+          inside.includes(terminal) ||
+          (terminal.labels?.[LABELS.workspace] === undefined &&
+            spaces.has(terminal.labels?.[HERDR_LABELS.space] ?? '')),
+      );
+      yield* Effect.forEach(open, (terminal) => end(terminal.address), { discard: true });
+    }).pipe(Effect.withSpan('Hc.closeWorkspace'));
 
   // Typed text and keys go to the program as raw bytes through an attach stream, at the
   // terminal's own size: `terminal.keys` waits for quiet while the program prints, and
