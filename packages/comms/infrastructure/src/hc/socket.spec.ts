@@ -752,3 +752,112 @@ describe('Hc.layerSocket after review', () => {
     }).pipe(Effect.scoped),
   );
 });
+
+describe("Hc.layerSocket and the planet's Herdr space", () => {
+  const runs = (requests: ReadonlyArray<HcRequest>) =>
+    requests
+      .filter((request) => request.method === 'terminal.run')
+      .map((request) => ({
+        cwd: request.params['cwd'],
+        space: (Object(request.params['labels']) as Record<string, string>)['herdr.space'],
+      }));
+
+  it.live("opens a space for the planet's main checkout first when none shows it", () =>
+    Effect.gen(function* () {
+      const { app, worktree } = folders();
+      // A terminal in the main checkout that no Herdr space shows.
+      const hidden = hcTerminal({ address: 't4', cwd: app, foreground: { cwd: app } });
+      const server = yield* fakeHcServer(acting([hidden]));
+
+      const opened = yield* MultiplexerOutbound.use((hc) =>
+        hc.openWorktree({ cwd: app, path: worktree }),
+      ).pipe(provide(server.path));
+
+      expect(opened).toEqual({ workspaceId: worktree, paneId: 't9', alreadyOpen: false });
+      const [planet, task] = runs(server.requests);
+      expect(runs(server.requests)).toHaveLength(2);
+      expect(planet).toEqual({ cwd: app, space: SPACE_ID });
+      expect(task).toEqual({ cwd: worktree, space: SPACE_ID });
+      expect(task?.space).not.toBe(planet?.space);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live('opens no second space for the planet when a Herdr space shows its checkout', () =>
+    Effect.gen(function* () {
+      const { app, worktree } = folders();
+      const shown = hcTerminal({
+        address: 't4',
+        cwd: '/somewhere',
+        foreground: { cwd: app },
+        labels: { 'herdr.space': 'sp-planet' },
+      });
+      const server = yield* fakeHcServer(acting([shown]));
+
+      yield* MultiplexerOutbound.use((hc) => hc.openWorktree({ cwd: app, path: worktree })).pipe(
+        provide(server.path),
+      );
+
+      expect(runs(server.requests)).toEqual([{ cwd: worktree, space: SPACE_ID }]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("still opens the task's worktree when the planet's space cannot open", () =>
+    Effect.gen(function* () {
+      const { app, worktree } = folders();
+      const server = yield* fakeHcServer((request) =>
+        request.method === 'terminal.run' && request.params['cwd'] === app
+          ? { error: { kind: 'spawn_failed', message: 'no shell' } }
+          : acting([])(request),
+      );
+
+      const opened = yield* MultiplexerOutbound.use((hc) =>
+        hc.openWorktree({ cwd: app, path: worktree }),
+      ).pipe(provide(server.path));
+
+      expect(opened).toEqual({ workspaceId: worktree, paneId: 't9', alreadyOpen: false });
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("Hc.layerSocket and the planet's Herdr space, after review", () => {
+  const runFolders = (requests: ReadonlyArray<HcRequest>) =>
+    requests
+      .filter((request) => request.method === 'terminal.run')
+      .map((request) => request.params['cwd']);
+
+  it.live("counts a space in one of the planet's worktrees as no space of its checkout", () =>
+    Effect.gen(function* () {
+      const { app, worktree } = folders();
+      const inWorktree = hcTerminal({
+        address: 't4',
+        cwd: worktree,
+        foreground: { cwd: worktree },
+        labels: { 'comms.workspace': worktree, 'herdr.space': 'sp-task' },
+      });
+      const server = yield* fakeHcServer(acting([inWorktree]));
+
+      yield* MultiplexerOutbound.use((hc) =>
+        hc.openWorktree({ cwd: app, path: join(app, '..', 'other') }),
+      ).pipe(provide(server.path));
+
+      expect(runFolders(server.requests)[0]).toBe(app);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live('opens no space for a planet whose repository has no main checkout', () =>
+    Effect.gen(function* () {
+      const { app } = folders();
+      const base = join(app, '..');
+      execFileSync('git', ['clone', '--quiet', '--bare', app, join(base, 'bare.git')]);
+      const planet = join(base, 'bare-main');
+      git(join(base, 'bare.git'), 'worktree', 'add', '--quiet', planet, 'main');
+      const server = yield* fakeHcServer(acting([]));
+
+      yield* MultiplexerOutbound.use((hc) =>
+        hc.openWorktree({ cwd: planet, path: join(base, 'bare-task') }),
+      ).pipe(provide(server.path));
+
+      expect(runFolders(server.requests)).toEqual([join(base, 'bare-task')]);
+    }).pipe(Effect.scoped),
+  );
+});
