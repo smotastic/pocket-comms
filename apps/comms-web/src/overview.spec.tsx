@@ -75,13 +75,14 @@ describe('the overview', () => {
     expect(within(needsYou).getByText('2').parentElement?.textContent).toBe('2 need you');
   });
 
-  it("opens on a stage: Constellation, Pocket Comms' landmark, behind the top of the page", async () => {
+  it("opens on a stage: the Relay Station, Pocket Comms' landmark, behind the top of the page", async () => {
     renderApp({ client: fakeClient({ overview }).client });
 
     const header = (await screen.findByRole('heading', { level: 1, name: 'Agents' })).closest(
       'main > div',
     );
-    expect(document.querySelector('[data-landmark="constellation"]')).not.toBeNull();
+    expect(document.querySelector('[data-landmark="relay-station"]')).not.toBeNull();
+    expect(document.querySelector('[data-landmark="constellation"]')).toBeNull();
     expect(header?.querySelector('[data-landmark]')).toBeNull();
   });
 

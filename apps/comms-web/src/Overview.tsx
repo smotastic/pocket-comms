@@ -117,7 +117,8 @@ const Group = ({
  * `/`: every live agent on a stage (spec 024 of the kit): how many need the reader and every one
  * of them on the sky, then Everything else by planet, narrowed by a planet filter. Its Planets action opens every planet and the activity
  * timeline in a side sheet, and its Settings action opens the Settings page. It updates live.
- * Behind it lies the kit's Starfield, the one screen of comms with a sky you can touch.
+ * Behind it lies the kit's Starfield, the one screen of comms with a sky you can touch, and on its
+ * stage the Relay Station, comms' landmark.
  */
 export const Overview = ({
   client,
@@ -191,7 +192,7 @@ export const Overview = ({
       <Page
         kind="home"
         hero="stage"
-        landmark="constellation"
+        landmark="relay-station"
         sky="starfield"
         rain
         header={
