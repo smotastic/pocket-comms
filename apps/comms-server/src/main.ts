@@ -1,5 +1,6 @@
 import { NodeHttpServer, NodeRuntime } from '@effect/platform-node';
 import { Observability } from '@pocket-comms/backend-shared/observability';
+import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
@@ -7,11 +8,10 @@ import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { server } from './composition.js';
+import { configProvider, readConfigFile } from './config-file.js';
 import { HOST, serverConfig, speechSettings } from './config.js';
 
-// Serves the API and, when `COMMS_WEB_DIST` names the built web app, the app itself, on
-// 127.0.0.1 only. `tailscale serve` makes it reachable on the tailnet (see the README).
-const main = Layer.unwrap(
+const serve = (configFile: string | undefined) =>
   Effect.gen(function* () {
     const config = yield* serverConfig;
     const speech = speechSettings(config.speechUrl, config.speechModel);
@@ -39,6 +39,7 @@ const main = Layer.unwrap(
         brainstorm: Option.getOrElse(config.brainstormModel, () => 'not set up'),
         speech: speech._tag === 'On' ? speech.model : 'not set up',
         state: config.stateDir,
+        config: configFile ?? 'none',
       }),
     );
     return Observability.serve(
@@ -70,6 +71,17 @@ const main = Layer.unwrap(
       }),
       { serviceName: 'comms-server' },
     ).pipe(Layer.provide(NodeHttpServer.layer(createServer, { port: config.port, host: HOST })));
+  });
+
+// Serves the API and, when `COMMS_WEB_DIST` names the built web app, the app itself, on
+// 127.0.0.1 only. `tailscale serve` makes it reachable on the tailnet (see the README).
+// The settings come from the environment, then from the configuration file (ADR 0025).
+const main = Layer.unwrap(
+  Effect.gen(function* () {
+    const file = yield* readConfigFile(process.env, homedir());
+    return Layer.unwrap(serve(file.path)).pipe(
+      Layer.provide(ConfigProvider.layer(configProvider(file.values, process.env))),
+    );
   }),
 );
 
