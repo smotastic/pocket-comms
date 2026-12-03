@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   IconButton,
+  IconLinkButton,
   Inline,
   Link,
   LinkButton,
@@ -488,7 +489,12 @@ export const MissionControl = ({
       <AppBar
         start={<IconButton icon="back" label="Back to all agents" onClick={onBack} />}
         title="Mission Control"
-        end={<AutopilotChip client={client} />}
+        end={
+          <Inline gap="xs">
+            <IconLinkButton icon="book" label="Logbook" href="/logbook" />
+            <AutopilotChip client={client} />
+          </Inline>
+        }
       />
       <Page>
         <Stack gap="md">

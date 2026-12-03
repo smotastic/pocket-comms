@@ -4,6 +4,8 @@ import {
   Alert,
   AppBar,
   IconButton,
+  IconLinkButton,
+  Inline,
   LiveIndicator,
   Page,
   Stack,
@@ -80,7 +82,12 @@ export const ActivityPage = ({ client, onBack }: ActivityPageProps) => {
         start={<IconButton icon="back" label="Back to all agents" onClick={onBack} />}
         title="Activity"
         subtitle={<LiveIndicator live={live} label={live ? 'Live' : 'Connecting…'} />}
-        end={<BrainstormAction />}
+        end={
+          <Inline gap="xs">
+            <IconLinkButton icon="book" label="Logbook" href="/logbook?kind=agents" />
+            <BrainstormAction />
+          </Inline>
+        }
       />
       <Page>
         <Stack gap="lg">
