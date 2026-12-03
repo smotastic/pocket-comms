@@ -30,8 +30,9 @@ Use pnpm. Run `pnpm install` before the first build.
 ## Task guidance
 
 - Features and new behaviour fly the full flight (grilling, spec, plan, tasks, verify); fixes,
-  refactors, docs and chores fly the hop. The `flight-*` skills carry each step; see
-  [`specs/README.md`](specs/README.md).
+  refactors, docs and chores fly the hop. The `flight-*` skills carry each step. Specs, plans and
+  tasks live in the instance's flight archive under `pocket-comms/` (ADR 0023), never in this
+  repository.
 - For architecture work, read the [decision records](docs/architecture/adr/README.md).
 - For a new service or web app, build from the shapes of the
   [comms service](packages/comms/AGENTS.md) and its apps (`apps/comms-server`, `apps/comms-web`); the

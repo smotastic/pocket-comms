@@ -14,7 +14,6 @@
 │                                    # apps/comms-server/skills and reach every agent globally)
 ├── .github/                         # CI, pull request and issue templates, CODEOWNERS
 ├── AGENTS.md                        # root agent brief
-├── specs/NNN-slug/                  # spec.md, plan.md, tasks.md
 ├── docs/{architecture,engineering}/ # ADRs, this page, conventions
 ├── apps/                            # runnable applications: servers, web apps, CLIs
 ├── packages/
@@ -35,7 +34,9 @@ Package names are `@pocket-comms/<name>`; Nx tags are `scope:*` plus `layer:*`, 
 ## Delivery workflow
 
 Every piece of work flies one of two lanes of the flight rules (ADR 0016). The `flight-*` skills
-live in `apps/comms-server/skills` and reach every agent through the global skills folder.
+live in `apps/comms-server/skills` and reach every agent through the global skills folder. A full
+flight's spec, plan, tasks and verify findings live in the instance's flight archive, as
+`<planet>/NNN-slug/`, not in the planet (ADR 0023).
 
 ```text
 Full flight — features, new behaviour, architecture changes

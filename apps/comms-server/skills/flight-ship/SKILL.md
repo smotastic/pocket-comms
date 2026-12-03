@@ -41,15 +41,32 @@ Types: `feat` (behaviour a user or caller can observe) · `fix` · `refactor` ·
 
    The body has `## TL;DR`, `## Impact` (migrations, breaking changes, risks, follow-ups, the
    MEDIUM and LOW findings of `verify.md`) and `## Links` (spec, ADR, issue; `Closes #N` on a
-   mission). Do not list the checks you ran.
+   mission). In a full flight, name the spec by its place in the flight archive,
+   `<planet>/NNN-slug`. Do not list the checks you ran.
 
 3. Attach it to your conversation with the `comms-attach-pull-request` skill.
-4. In a full flight, set the spec's status to `Done` in the pull request.
+4. In a full flight, the flight archive gets the result right before the merge (below).
 
 ## CI and merge
 
 - Wait for CI. When it is red, fix the cause test-first and push again; after three failed
   attempts, stop (flight rules, section 3).
+- In a full flight, right before the merge, set the spec's status to `Done` in the flight
+  archive's checkout, push it with the ticked `tasks.md`, and remove the checkout (variables as
+  `flight-spec` sets them up):
+
+  ```sh
+  : "${archive:?}" "${planet:?}" "${default:?}" &&
+    git -C "$archive" commit -am "docs($planet): finish NNN-slug" &&
+    git -C "$archive" pull -q --rebase &&
+    (cd "$archive" && git push origin "$default") &&
+    [ -z "$(git -C "$archive" log --oneline "origin/$default..HEAD")" ] &&
+    rm -rf "$archive"
+  ```
+
+  When any step fails, the checkout stays: fix the cause and run the block again. Never remove a
+  checkout with commits that are not pushed.
+
 - When CI is green and no stop of the flight rules is open, squash-merge. The title becomes the
   commit on the default branch:
 

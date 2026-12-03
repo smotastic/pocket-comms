@@ -19,7 +19,7 @@ accompanied by a test"_ means RED → GREEN → REFACTOR, not tests-after. See
 
 ## When to Use
 
-**Always**, for every task in `specs/NNN-slug/tasks.md` and every other production code change:
+**Always**, for every task of a full flight's `tasks.md` (in the flight archive) and every other production code change:
 
 - New features
 - Bug fixes

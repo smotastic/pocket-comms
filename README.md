@@ -7,12 +7,10 @@ planet's open Gitea issues with "Implement with Claude" and "Close" actions. Ins
 iPhone home screen, and it pushes a notification when an agent needs you or is done. It complements the Moshi terminal
 app, which keeps approvals and the raw terminal.
 
-The behaviour is [spec 004](specs/004-pocket-comms-v1/spec.md), for new tasks
-[spec 005](specs/005-comms-new-task/spec.md), for Gitea issues
-[spec 006](specs/006-comms-gitea-issues/spec.md) and [spec 010](specs/010-comms-close-issues/spec.md) and for the overview
-[spec 007](specs/007-comms-sessions-by-project/spec.md) and [spec 012](specs/012-comms-flat-overview/spec.md), and for notifications
-[spec 018](specs/018-comms-push-notifications/spec.md); the approved look is spec 004's
-[mockup](specs/004-pocket-comms-v1/mockup.html).
+The behaviour is spec 004, for new tasks spec 005, for Gitea issues specs 006 and 010, for the
+overview specs 007 and 012, and for notifications spec 018; the approved look is spec 004's
+mockup (`pocket-comms/004-pocket-comms-v1/mockup.html`). Specs, plans and tasks live under
+`pocket-comms/` in the instance's flight archive (ADR 0023), not in this repository.
 
 ## Run it
 
@@ -166,7 +164,7 @@ apps/comms-server/     composition root and the committed OpenAPI document
 apps/comms-web/        React + Vite web app (TanStack Router and Query); its look and components
                        come from the shared design package @smotastic/pocket-design (ADR 0009)
 apps/buddy/            the pocket buddy: a voice client of the brainstorm (type:device)
-specs/                 feature specs; docs/ ADRs and conventions; tools/ template init
+docs/                  ADRs and conventions; tools/ template init; specs live in the flight archive
                        (the gates come from @smotastic/pocket-ci, ADR 0013)
 ```
 

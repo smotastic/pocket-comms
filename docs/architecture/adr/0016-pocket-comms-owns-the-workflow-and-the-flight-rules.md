@@ -1,6 +1,6 @@
 # ADR 0016 — Pocket Comms owns the workflow and the flight rules
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by ADR 0023: specs, plans and tasks live in the flight archive)
 - **Date:** 2026-11-26
 - **Related:** constitution principles 4, 5, 8, 9; ADR 0001; [Mission Control](../../mission-control.md)
 
