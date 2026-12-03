@@ -8,7 +8,10 @@
       "executor": "nx:run-commands",
       "inputs": ["default"],
       "cache": true,
-      "options": { "command": "node --test version.test.mjs", "cwd": "{projectRoot}" }
+      "options": {
+        "command": "node --test version.test.mjs publish.test.mjs",
+        "cwd": "{projectRoot}"
+      }
     }
   }
 }
