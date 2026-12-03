@@ -78,7 +78,9 @@ server's configuration:
 - **Workspaces.** Each adapter maps a workspace onto what its program has:
   - Herdr: a workspace.
   - hc: labels on each terminal (`comms.workspace`, `comms.project`), grouped by comms. hc has
-    nothing to show the group in.
+    nothing to show the group in. Since issue 187 each terminal also carries `herdr.space` (one
+    space per worktree) and `herdr.tab`, so every Herdr window connected to that hc shows the
+    workspace as a space, without focus; Herdr removes the space when its last terminal ends.
   - Rex: a session per workspace, labelled with it, and one window per agent.
 - **Status.** The hc and Rex adapters take agent status only from OSC 7501 records and never read
   it from the screen: `idle`, `working`, `blocked` and `done` map one to one, `error` maps to
