@@ -2,7 +2,11 @@ import { describe, expect, it } from '@effect/vitest';
 import { InvalidInputError, type Agent, type ConversationEntry } from '@pocket-comms/comms-domain';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import { AgentNotFoundError, MultiplexerRejectedError } from '../errors.js';
+import {
+  AgentNotFoundError,
+  MultiplexerRejectedError,
+  MultiplexerUnavailableError,
+} from '../errors.js';
 import { AgentsInbound } from '../ports/agents.inbound.port.js';
 import {
   activityIn,
@@ -124,6 +128,25 @@ describe('AgentsInbound.prompt', () => {
       );
 
       expect(error).toBeInstanceOf(MultiplexerRejectedError);
+    }).pipe(Effect.provide(layer())),
+  );
+
+  it.effect('says a prompt Herdr did not answer may have arrived', () =>
+    Effect.gen(function* () {
+      const state = yield* withKirk;
+      state.unanswered.add('w1:p1');
+
+      const error = yield* AgentsInbound.use((inbound) => inbound.prompt('kirk', 'hi')).pipe(
+        Effect.flip,
+      );
+
+      expect(error).toEqual(
+        new MultiplexerUnavailableError({
+          reason:
+            'The prompt may have arrived: Herdr did not answer in time. Read the conversation before you send it again.',
+        }),
+      );
+      expect(activityIn(state)).toEqual([]);
     }).pipe(Effect.provide(layer())),
   );
 });

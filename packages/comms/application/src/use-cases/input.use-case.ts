@@ -12,7 +12,7 @@ import {
 } from '@pocket-comms/comms-domain';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import { QuestionNotWaitingError } from '../errors.js';
+import { MultiplexerUnavailableError, QuestionNotWaitingError } from '../errors.js';
 import { MultiplexerOutbound } from '../ports/multiplexer.outbound.port.js';
 import { ConversationOutbound } from '../ports/conversation.outbound.port.js';
 import { makeRecordActivity } from './activity-log.js';
@@ -43,7 +43,16 @@ export const makeInput = Effect.gen(function* () {
     const parsed = yield* Effect.fromResult(parsePrompt(text, imageIds.length));
     const paths = yield* imagePaths(imageIds);
     const { agent, workspace } = yield* find(ref);
-    yield* herdrOutbound.prompt(agent.paneId, promptWithImages(parsed, paths));
+    // A multiplexer that did not answer may still deliver the prompt, so a retry could send it twice.
+    yield* herdrOutbound.prompt(agent.paneId, promptWithImages(parsed, paths)).pipe(
+      Effect.mapError((error) =>
+        error._tag === 'MultiplexerUnavailableError'
+          ? new MultiplexerUnavailableError({
+              reason: `The prompt may have arrived: ${error.reason} Read the conversation before you send it again.`,
+            })
+          : error,
+      ),
+    );
     yield* record([
       {
         type: 'prompt',

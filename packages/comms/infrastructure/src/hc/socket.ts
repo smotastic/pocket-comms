@@ -37,6 +37,11 @@ export interface SocketOptions {
   readonly path: string;
   /** How long a request may wait for its answer. Default 3 seconds. */
   readonly timeout?: Duration.Input;
+  /**
+   * How long a prompt (`terminal.send`) may wait for its answer. hc pastes it only after about
+   * 3 s of quiet, or up to 60 s after a person's last key at the terminal. Default 75 seconds.
+   */
+  readonly sendTimeout?: Duration.Input;
   /** How often `changes` emits without an event, and waits before a new subscription. Default 2 s. */
   readonly relistInterval?: Duration.Input;
   /** Extra arguments for every agent the app starts (`COMMS_AGENT_ARGS`). Default none. */
@@ -145,6 +150,7 @@ interface GitPlace {
 export const layerSocket = ({
   path,
   timeout = '3 seconds',
+  sendTimeout = '75 seconds',
   relistInterval = '2 seconds',
   agentArgs = [],
   keyGap = '50 millis',
@@ -154,7 +160,7 @@ export const layerSocket = ({
   let nextId = 0;
 
   // Sends `hello` and one request on a fresh connection, and reads the request's answer.
-  const exchange = (method: string, params: Record<string, unknown>) =>
+  const exchange = (method: string, params: Record<string, unknown>, wait: Duration.Input) =>
     Effect.callback<string, MultiplexerUnavailableError>((resume) => {
       const id = ++nextId;
       const socket = createConnection(path);
@@ -206,7 +212,7 @@ export const layerSocket = ({
       });
     }).pipe(
       Effect.timeoutOrElse({
-        duration: timeout,
+        duration: wait,
         orElse: () => Effect.fail(unavailable(`hc did not answer ${method} in time.`)),
       }),
     );
@@ -217,9 +223,10 @@ export const layerSocket = ({
     params: Record<string, unknown>,
     schema: Schema.Decoder<A>,
     ref: string,
+    wait: Duration.Input = timeout,
   ): Effect.Effect<A, MultiplexerUnavailableError | MultiplexerRejectedError> =>
     Effect.gen(function* () {
-      const line = yield* exchange(method, params);
+      const line = yield* exchange(method, params, wait);
       const answer = yield* decodeMessage(line).pipe(
         Effect.mapError(() => unavailable(`hc answered ${method} in an unknown shape.`)),
       );
@@ -587,10 +594,11 @@ export const layerSocket = ({
       };
     }).pipe(Effect.withSpan('Hc.startAgent'));
 
-  // hc pastes the text and presses Enter once the program is quiet; it refuses a waiting
-  // (`blocked`) program unless forced, and the app never forces.
+  // hc pastes the text and presses Enter once the program is quiet, so it answers later than other
+  // requests (`sendTimeout`); it refuses a waiting (`blocked`) program unless forced, and the app
+  // never forces.
   const prompt = (target: string, text: string) =>
-    request('terminal.send', { terminal: target, text }, Schema.Unknown, target).pipe(
+    request('terminal.send', { terminal: target, text }, Schema.Unknown, target, sendTimeout).pipe(
       Effect.asVoid,
       Effect.withSpan('Hc.prompt'),
     );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@effect/vitest';
-import { MultiplexerOutbound } from '@pocket-comms/comms-application';
+import { MultiplexerOutbound, MultiplexerUnavailableError } from '@pocket-comms/comms-application';
 import { OTHER_GROUP } from '@pocket-comms/comms-domain';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
@@ -509,6 +509,46 @@ describe('Hc.layerSocket acting', () => {
       expect(calls(server.requests)).toEqual([
         ['terminal.send', { terminal: 'feat-x', text: 'Do it' }],
       ]);
+    }).pipe(Effect.scoped),
+  );
+
+  // hc pastes a prompt only after the program is quiet, so its answer comes later than others.
+  it.live('waits longer for a prompt than for other requests', () =>
+    Effect.gen(function* () {
+      const server = yield* fakeHcServer((request) =>
+        request.method === 'terminal.send'
+          ? { after: 150, reply: { result: { sent: true } } }
+          : acting([])(request),
+      );
+
+      yield* MultiplexerOutbound.use((hc) => hc.prompt('feat-x', 'Do it')).pipe(
+        Effect.provide(
+          layerSocket({ path: server.path, timeout: '50 millis', sendTimeout: '1 second' }),
+        ),
+      );
+
+      expect(calls(server.requests)).toEqual([
+        ['terminal.send', { terminal: 'feat-x', text: 'Do it' }],
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live('fails a prompt hc does not answer within the send timeout', () =>
+    Effect.gen(function* () {
+      const server = yield* fakeHcServer((request) =>
+        request.method === 'terminal.send' ? 'silent' : acting([])(request),
+      );
+
+      const error = yield* MultiplexerOutbound.use((hc) => hc.prompt('feat-x', 'Do it')).pipe(
+        Effect.provide(
+          layerSocket({ path: server.path, timeout: '50 millis', sendTimeout: '100 millis' }),
+        ),
+        Effect.flip,
+      );
+
+      expect(error).toEqual(
+        new MultiplexerUnavailableError({ reason: 'hc did not answer terminal.send in time.' }),
+      );
     }).pipe(Effect.scoped),
   );
 
