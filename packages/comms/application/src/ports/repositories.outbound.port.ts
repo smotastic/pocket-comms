@@ -70,6 +70,11 @@ export class RepositoriesOutbound extends Context.Service<
     readonly fetchTags: (planet: Repository) => Effect.Effect<void, RepositoryGitError>;
     /** The planet's tags, as of the last fetch. */
     readonly tags: (planet: Repository) => Effect.Effect<ReadonlyArray<string>, RepositoryGitError>;
+    /** The tags, as of the last fetch, whose history contains `commit` (spec 046). */
+    readonly tagsContaining: (
+      planet: Repository,
+      commit: string,
+    ) => Effect.Effect<ReadonlyArray<string>, RepositoryGitError>;
     /** The commit a ref names, such as `origin/master`. */
     readonly commitOf: (
       planet: Repository,

@@ -10,10 +10,14 @@ export interface HcRequest {
   readonly params: Record<string, unknown>;
 }
 
-/** What the fake answers: a `result`, a JSON-RPC `error` with hc's `data.kind`, or nothing. */
+/**
+ * What the fake answers: a `result`, a JSON-RPC `error` with hc's `data.kind`, nothing, or one of
+ * these after a pause in milliseconds, as hc's `terminal.send` answers once the program is quiet.
+ */
 export type HcReply =
   | { readonly result: unknown }
   | { readonly error: { readonly kind: string; readonly message: string } }
+  | { readonly after: number; readonly reply: HcReply }
   | 'silent';
 
 /** One frame of hc's framed mode: `[channel u32 LE][kind u8][len u32 LE][payload]`. */
@@ -82,8 +86,10 @@ export const fakeHcServer = (
             result: { generation: 1, framed: request.params['framed'] === true },
           });
         }
-        const replied = reply(request);
-        if (replied === 'silent') return undefined;
+        return encode(request, reply(request));
+      };
+      const encode = (request: HcRequest, replied: HcReply): string | undefined => {
+        if (replied === 'silent' || 'after' in replied) return undefined;
         return JSON.stringify(
           'error' in replied
             ? {
@@ -156,7 +162,16 @@ export const fakeHcServer = (
               );
               continue;
             }
-            const answered = answer(request);
+            const replied = request.method === 'hello' ? undefined : reply(request);
+            if (replied !== undefined && replied !== 'silent' && 'after' in replied) {
+              const timer = setTimeout(() => {
+                const later = encode(request, replied.reply);
+                if (later !== undefined) socket.write(`${later}\n`);
+              }, replied.after);
+              socket.on('close', () => clearTimeout(timer));
+              continue;
+            }
+            const answered = replied === undefined ? answer(request) : encode(request, replied);
             if (answered !== undefined) socket.write(`${answered}\n`);
             if (request.method === 'hello' && request.params['framed'] === true) {
               framed = true;

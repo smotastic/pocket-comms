@@ -120,6 +120,19 @@ describe('missionEntries', () => {
     expect(entries[0]?.details).toMatchObject({ from: 'working', to: 'failed' });
   });
 
+  it('names a mission that a release cut elsewhere ended (spec 046)', () => {
+    const before = file(mission({ state: 'awaiting-deploy' }));
+    const after = file(
+      mission({
+        state: 'released',
+        reason: 'It shipped in home-v1.2.0, a release Mission Control did not cut.',
+      }),
+    );
+    expect(missionEntries(before, after)[0]?.text).toBe(
+      'Mission #7 Fix the header: waiting for the Deploy → merged, released elsewhere. It shipped in home-v1.2.0, a release Mission Control did not cut.',
+    );
+  });
+
   const deploy = (overrides: Partial<MissionDeploy> = {}): MissionDeploy => ({
     releases: [{ tag: 'home-v1.2.0', version: '1.2.0', app: 'pocket-home' }],
     step: 0,

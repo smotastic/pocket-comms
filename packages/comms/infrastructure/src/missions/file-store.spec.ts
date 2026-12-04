@@ -99,6 +99,18 @@ const file: MissionsFile = {
       limitedUntil: 13,
     },
     {
+      id: 'm8',
+      planet: 'pocket-comms',
+      repository: { owner: 'smotastic', name: 'pocket-comms' },
+      issue: { number: 175, title: 'Logbook', url: 'http://gitea/175' },
+      lane: 'full-flight',
+      state: 'released',
+      sentAt: 14,
+      finishedAt: 15,
+      versions: ['comms-v0.14.0'],
+      reason: 'It shipped in comms-v0.14.0, a release Mission Control did not cut.',
+    },
+    {
       id: 'm6',
       planet: 'pocket-lens',
       repository: { owner: 'smotastic', name: 'pocket-lens' },

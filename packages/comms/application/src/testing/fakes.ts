@@ -532,6 +532,23 @@ const planets = (state: FakeState['Service']) => {
     fetchTags: (planet) => ask(`fetchTags ${planet.name}`),
     tags: (planet) =>
       Effect.as(ask(`tags ${planet.name}`), [...(state.releaseGit.get(planet.name)?.tags ?? [])]),
+    // A tag contains a commit when the ref of its name is that commit or a later one.
+    tagsContaining: (planet, commit) =>
+      Effect.flatMap(ask(`tagsContaining ${planet.name} ${commit}`), () => {
+        const git = state.releaseGit.get(planet.name);
+        const at = git?.commits.findIndex((each) => each.sha === commit) ?? -1;
+        if (git === undefined || at === -1) {
+          return Effect.fail(
+            new RepositoryGitError({ planet: planet.name, reason: `no ${commit}` }),
+          );
+        }
+        return Effect.succeed(
+          git.tags.filter((tag) => {
+            const sha = git.refs.get(tag);
+            return sha !== undefined && git.commits.findIndex((each) => each.sha === sha) >= at;
+          }),
+        );
+      }),
     commitOf: (planet, ref) =>
       Effect.flatMap(ask(`commitOf ${planet.name} ${ref}`), () => {
         const sha = state.releaseGit.get(planet.name)?.refs.get(ref);
@@ -825,6 +842,7 @@ const gitea = (state: FakeState['Service']) => {
               title: found.title,
               state: found.state,
               url: found.url,
+              ...(found.mergeCommit === undefined ? {} : { mergeCommit: found.mergeCommit }),
             });
       }),
     pullRequestDiff: (ref) =>

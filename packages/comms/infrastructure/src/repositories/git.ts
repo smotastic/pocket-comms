@@ -181,6 +181,15 @@ export const layerGit = ({
       return listed.stdout.split('\n').filter((line) => line !== '');
     });
 
+  const tagsContaining = (planet: Repository, commit: string) =>
+    Effect.gen(function* () {
+      const listed = yield* run(planet, ['tag', '--list', `--contains=${commit}`]);
+      if (listed.code !== 0) {
+        return yield* failed(planet, `git tag --contains failed: ${lastLine(listed.stderr)}`);
+      }
+      return listed.stdout.split('\n').filter((line) => line !== '');
+    });
+
   const commitOf = (planet: Repository, ref: string) =>
     Effect.gen(function* () {
       const parsed = yield* run(planet, [
@@ -326,6 +335,7 @@ export const layerGit = ({
       readDoc,
       fetchTags,
       tags,
+      tagsContaining,
       commitOf,
       commits,
     }),

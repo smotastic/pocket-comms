@@ -45,7 +45,8 @@ export const pathMatches = (pattern: string, file: string): boolean => {
   return new RegExp(`^${source}`, 'u').test(`${file}/`);
 };
 
-const touches = (patterns: ReadonlyArray<string>, files: ReadonlyArray<string>): boolean =>
+/** Whether a change to `files` ships in a release of `patterns`; no patterns take every change. */
+export const touches = (patterns: ReadonlyArray<string>, files: ReadonlyArray<string>): boolean =>
   patterns.length === 0 || files.some((file) => patterns.some((each) => pathMatches(each, file)));
 
 /** A commit on the default branch, as the release plan reads it. */
@@ -104,7 +105,8 @@ export const versionOfTag = (prefix: string, tag: string): Version | undefined =
 export const formatVersion = ({ major, minor, patch }: Version): string =>
   `${major}.${minor}.${patch}`;
 
-const compare = (a: Version, b: Version): number =>
+/** Orders versions, oldest first. */
+export const compareVersions = (a: Version, b: Version): number =>
   a.major - b.major || a.minor - b.minor || a.patch - b.patch;
 
 /** The newest tag of the prefix with its version; none before the first release. */
@@ -117,7 +119,7 @@ export const latestTag = (
       const version = versionOfTag(prefix, tag);
       return version === undefined ? [] : [{ tag, version }];
     })
-    .sort((a, b) => compare(b.version, a.version))[0];
+    .sort((a, b) => compareVersions(b.version, a.version))[0];
 
 /**
  * The next version after `version` for a bump; a breaking change raises the major number, or the
@@ -201,7 +203,9 @@ export const releasePlan = (
     if (bump === 'none') continue;
     const next = nextVersion(last ?? ZERO_VERSION, bump);
     const version = formatVersion(
-      newest !== undefined && compare(next, newest) <= 0 ? nextVersion(newest, 'patch') : next,
+      newest !== undefined && compareVersions(next, newest) <= 0
+        ? nextVersion(newest, 'patch')
+        : next,
     );
     releases.push({
       tag: `${release.tag}${version}`,

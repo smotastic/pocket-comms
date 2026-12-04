@@ -1,5 +1,6 @@
 import type { GiteaRepository, Issue } from './issue.js';
-import type { PlannedRelease } from './release.js';
+import type { Release } from './profile.js';
+import { compareVersions, type PlannedRelease, touches, versionOfTag } from './release.js';
 
 // The rules of missions (spec 035, ADR 0019): the lanes and their labels, the mission record and
 // its file, what may be sent, the mission queue's next mission, the state a running mission is
@@ -46,7 +47,8 @@ export type FinishedState =
   | 'nothing-to-release'
   | 'awaiting-deploy'
   | 'deploy-lost'
-  | 'down';
+  | 'down'
+  | 'released';
 export type MissionState = OpenState | FinishedState;
 
 /** The states in which a mission is running: at most one mission is in one of them. */
@@ -71,6 +73,7 @@ const FINISHED_STATES: ReadonlySet<MissionState> = new Set([
   'awaiting-deploy',
   'deploy-lost',
   'down',
+  'released',
 ]);
 
 export const isRunning = (mission: Mission): boolean => RUNNING_STATES.has(mission.state);
@@ -451,6 +454,30 @@ export const unreleasedTags = (file: MissionsFile, planet: string): ReadonlySet<
     ),
   );
 };
+
+/**
+ * The releases that already hold a waiting mission's merge (spec 046): of each release whose paths
+ * the merge changed (`files`), the oldest released tag among `containing`, the tags that contain
+ * the merge, in the order of `releases`. A tag of no release, or a failed release (`unreleased`),
+ * counts for none.
+ */
+export const shippedIn = (
+  releases: ReadonlyArray<Pick<Release, 'tag' | 'paths'>>,
+  files: ReadonlyArray<string>,
+  containing: ReadonlyArray<string>,
+  unreleased: ReadonlySet<string>,
+): ReadonlyArray<string> =>
+  releases.flatMap((release) => {
+    if (!touches(release.paths, files)) return [];
+    const [oldest] = containing
+      .filter((tag) => !unreleased.has(tag))
+      .flatMap((tag) => {
+        const version = versionOfTag(release.tag, tag);
+        return version === undefined ? [] : [{ tag, version }];
+      })
+      .sort((a, b) => compareVersions(a.version, b.version));
+    return oldest === undefined ? [] : [oldest.tag];
+  });
 
 /** The planet's latest finished deploy: deployed or a deploy failure; none before the first. */
 export const lastDeploy = (file: MissionsFile, planet: string): Mission | undefined =>

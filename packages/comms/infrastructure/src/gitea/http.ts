@@ -75,6 +75,7 @@ const GiteaPullRequest = Schema.Struct({
   title: Schema.String,
   state: Schema.String,
   merged: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  merge_commit_sha: Schema.optional(Schema.NullOr(Schema.String)),
   html_url: Schema.String,
 });
 const GiteaChangedFile = Schema.Struct({
@@ -620,10 +621,17 @@ export const layerHttp = ({
       const answer = yield* get(pullRequestPath(ref));
       if (answer === undefined) return yield* notFound(ref);
       const decoded = yield* decodePullRequest(answer).pipe(Effect.mapError(unknownShape));
+      const state = pullRequestState(decoded.state, decoded.merged === true);
       return {
         title: decoded.title,
-        state: pullRequestState(decoded.state, decoded.merged === true),
+        state,
         url: decoded.html_url,
+        // Spec 046: an empty or missing merge commit names none.
+        ...(state === 'merged' &&
+        typeof decoded.merge_commit_sha === 'string' &&
+        decoded.merge_commit_sha !== ''
+          ? { mergeCommit: decoded.merge_commit_sha }
+          : {}),
       };
     }).pipe(pullRequestSpan('pullRequest', ref));
 

@@ -1417,6 +1417,198 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
       expect(state.deploy.started).toHaveLength(0);
     }).pipe(Effect.scoped, Effect.provide(layer())),
   );
+
+  describe('a waiting mission a release cut elsewhere holds (spec 046)', () => {
+    /** Mission #7 waits for the owner's Deploy; its pull request #12 merged as c1. */
+    const waiting = (overrides: Partial<Mission> = {}): Mission => ({
+      id: 'w',
+      planet: 'app',
+      repository: { owner: 'owner', name: 'app' },
+      issue: { number: 7, title: 'Fix the header', url: 'http://gitea.test/owner/app/issues/7' },
+      lane: 'hop',
+      state: 'awaiting-deploy',
+      sentAt: 0,
+      finishedAt: 0,
+      reason: 'master CI failed on c1.',
+      pullRequest: { number: 12, url: 'http://gitea.test/owner/app/pulls/12' },
+      ...overrides,
+    });
+
+    /** The planet `app` with the tag app-v0.3.0 on c0, #7 waiting, and its merge c1. */
+    const setUp = (state: FakeState['Service'], ...others: ReadonlyArray<Mission>) => {
+      deploys(state, [{ subject: 'fix: the header', files: ['apps/a.ts'] }]);
+      state.missions = { missions: [waiting(), ...others], seenAt: 0 };
+      state.pullRequests.set('owner/app#12', {
+        title: 'fix: the header',
+        state: 'merged',
+        url: 'http://gitea.test/owner/app/pulls/12',
+        mergeCommit: 'c1',
+        diff: '',
+        files: [changed('apps/a.ts')],
+      });
+    };
+
+    const changed = (path: string) =>
+      ({
+        path,
+        kind: 'modified',
+        additions: 1,
+        deletions: 0,
+        shown: { kind: 'too-large' },
+      }) as const;
+
+    const tag = (state: FakeState['Service'], name: string, sha: string) => {
+      state.releaseGit.get('app')?.tags.push(name);
+      state.releaseGit.get('app')?.refs.set(name, sha);
+    };
+
+    const stateOf = (state: FakeState['Service'], id = 'w') =>
+      state.missions.missions.find((each) => each.id === id);
+
+    it.effect('ends as released with the oldest tag that holds its merge, and no push', () =>
+      Effect.gen(function* () {
+        const state = yield* FakeState;
+        setUp(state);
+        tag(state, 'app-v0.3.2', 'c1');
+        tag(state, 'app-v0.3.1', 'c1');
+        const service = yield* missions;
+
+        yield* service.advance;
+
+        expect(stateOf(state)).toMatchObject({
+          state: 'released',
+          versions: ['app-v0.3.1'],
+          reason: 'It shipped in app-v0.3.1, a release Mission Control did not cut.',
+        });
+        const calls = state.gitCalls.filter(
+          (call) => call.startsWith('fetchTags app') || call.startsWith('tagsContaining'),
+        );
+        expect(calls).toEqual(['fetchTags app', 'tagsContaining app c1']);
+        expect(state.pushes).toEqual([]);
+        expect((yield* service.list).log[0]).toMatchObject({ id: 'w', state: 'released' });
+      }).pipe(Effect.scoped, Effect.provide(layer())),
+    );
+
+    it.effect(
+      'keeps waiting while no release holds its merge, and checks again after 5 minutes',
+      () =>
+        Effect.gen(function* () {
+          const state = yield* FakeState;
+          setUp(state);
+          const service = yield* missions;
+          const fetches = () => state.gitCalls.filter((call) => call === 'fetchTags app').length;
+
+          yield* service.advance;
+          expect(stateOf(state)?.state).toBe('awaiting-deploy');
+          expect(fetches()).toBe(1);
+
+          tag(state, 'app-v0.3.1', 'c1');
+          yield* TestClock.adjust('4 minutes');
+          yield* service.advance;
+          expect(stateOf(state)?.state).toBe('awaiting-deploy');
+          expect(fetches()).toBe(1);
+
+          yield* TestClock.adjust('1 minute');
+          yield* service.advance;
+          expect(fetches()).toBe(2);
+          expect(stateOf(state)).toMatchObject({ state: 'released', versions: ['app-v0.3.1'] });
+        }).pipe(Effect.scoped, Effect.provide(layer())),
+    );
+
+    it.effect('does not count a release whose paths its pull request did not change', () =>
+      Effect.gen(function* () {
+        const state = yield* FakeState;
+        setUp(state);
+        const pull = state.pullRequests.get('owner/app#12');
+        if (pull === undefined) return yield* Effect.die('no pull request');
+        state.pullRequests.set('owner/app#12', { ...pull, files: [changed('docs/a.md')] });
+        tag(state, 'app-v0.3.1', 'c1');
+        const service = yield* missions;
+
+        yield* service.advance;
+
+        expect(stateOf(state)?.state).toBe('awaiting-deploy');
+      }).pipe(Effect.scoped, Effect.provide(layer())),
+    );
+
+    it.effect('does not count a release the mission log records as failed', () =>
+      Effect.gen(function* () {
+        const state = yield* FakeState;
+        setUp(
+          state,
+          waiting({
+            id: 'f',
+            issue: { number: 9, title: 'Failed', url: 'http://gitea.test/owner/app/issues/9' },
+            state: 'rolled-back',
+            versions: ['app-v0.3.1'],
+            pullRequest: undefined,
+            reason: 'The deploy of app-v0.3.1 failed.',
+            resumedAt: 1,
+          }),
+        );
+        tag(state, 'app-v0.3.1', 'c1');
+        const service = yield* missions;
+
+        yield* service.advance;
+
+        expect(stateOf(state)?.state).toBe('awaiting-deploy');
+      }).pipe(Effect.scoped, Effect.provide(layer())),
+    );
+
+    it.effect('keeps waiting when Gitea fails, or knows no merge commit or pull request', () =>
+      Effect.gen(function* () {
+        const state = yield* FakeState;
+        setUp(
+          state,
+          waiting({
+            id: 'n',
+            issue: { number: 8, title: 'No PR', url: 'u' },
+            pullRequest: undefined,
+          }),
+          waiting({
+            id: 'm',
+            issue: { number: 10, title: 'No merge', url: 'u' },
+            pullRequest: { number: 13, url: 'http://gitea.test/owner/app/pulls/13' },
+          }),
+        );
+        state.pullRequests.set('owner/app#13', {
+          title: 'fix: open',
+          state: 'open',
+          url: 'http://gitea.test/owner/app/pulls/13',
+          diff: '',
+          files: [],
+        });
+        tag(state, 'app-v0.3.1', 'c1');
+        state.giteaConfigured = false;
+        const service = yield* missions;
+
+        yield* service.advance;
+        expect(stateOf(state)?.state).toBe('awaiting-deploy');
+
+        state.giteaConfigured = true;
+        yield* TestClock.adjust('5 minutes');
+        yield* service.advance;
+        expect(stateOf(state)?.state).toBe('released');
+        expect(stateOf(state, 'n')?.state).toBe('awaiting-deploy');
+        expect(stateOf(state, 'm')?.state).toBe('awaiting-deploy');
+      }).pipe(Effect.scoped, Effect.provide(layer())),
+    );
+
+    it.effect("does not check a mission that ships with the owner's Deploy", () =>
+      Effect.gen(function* () {
+        const state = yield* FakeState;
+        setUp(state);
+        state.missions = { missions: [waiting({ deployWith: 'lead' })], seenAt: 0 };
+        tag(state, 'app-v0.3.1', 'c1');
+        const service = yield* missions;
+
+        yield* service.advance;
+
+        expect(stateOf(state)?.state).toBe('awaiting-deploy');
+        expect(state.giteaCalls).not.toContain('pullRequest owner/app#12');
+      }).pipe(Effect.scoped, Effect.provide(layer())),
+    );
+  });
 });
 
 describe('the mission that pauses its planet (issue 162)', () => {
