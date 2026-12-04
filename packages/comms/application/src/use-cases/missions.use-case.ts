@@ -30,6 +30,7 @@ import {
   pruneMissions,
   runningMission,
   sendRefusal,
+  shippedIn,
   startComment,
   updateMission,
   type Lane,
@@ -37,6 +38,7 @@ import {
   type MissionFacts,
   type MissionsFile,
   type MissionWorktree,
+  type Release,
   type Repository,
 } from '@pocket-comms/comms-domain';
 import { notifyAll, PushSender, PushSubscriptions } from '@smotastic/pocket-push';
@@ -74,6 +76,8 @@ const TRUST_DIALOG = 'Yes, I trust this folder';
 const LOOP_SPACING_MS = 5_000;
 /** And at least this often anyway. */
 const LOOP_TICK = '30 seconds';
+/** How often a planet's waiting missions are checked for a release cut elsewhere (spec 046). */
+const RELEASED_CHECK_MS = 5 * 60_000;
 const SETTLE_PAUSE = '500 millis';
 const SETTLE_TRIES = 20;
 
@@ -165,6 +169,8 @@ export const makeMissions = Effect.gen(function* () {
   const lock = yield* Semaphore.make(1);
   const trigger = yield* PubSub.unbounded<void>();
   const lastRun = yield* Ref.make(0);
+  /** When each planet's waiting missions were last checked for a release cut elsewhere. */
+  const releasedCheckedAt = yield* Ref.make<ReadonlyMap<string, number>>(new Map());
 
   const settings = ['--settings', bot.settingsPath];
 
@@ -270,6 +276,16 @@ export const makeMissions = Effect.gen(function* () {
       Effect.catch(() => Effect.logWarning('The owner could not be told about a mission')),
     );
 
+  /** The release settings of the planet profile in the default branch's AGENTS.md. */
+  const releaseSettingsAt = (repository: Mission['repository']) =>
+    Effect.gen(function* () {
+      const branch = yield* gitea.defaultBranch(repository);
+      const text = Option.isNone(branch)
+        ? Option.none<string>()
+        : yield* gitea.fileText(repository, branch.value, 'AGENTS.md');
+      return releaseSettingsOf(Option.getOrUndefined(text));
+    });
+
   /**
    * The planet's release plan at the default branch's head, from its AGENTS.md and git. It starts
    * from the newest tag that was released: a tag the mission log records as a failed release or
@@ -281,11 +297,7 @@ export const makeMissions = Effect.gen(function* () {
       if (planet === undefined) {
         return yield* new MissionRefusedError({ reason: `${mission.planet} is not a planet now.` });
       }
-      const branch = yield* gitea.defaultBranch(mission.repository);
-      const text = Option.isNone(branch)
-        ? Option.none<string>()
-        : yield* gitea.fileText(mission.repository, branch.value, 'AGENTS.md');
-      const settings = releaseSettingsOf(Option.getOrUndefined(text));
+      const settings = yield* releaseSettingsAt(mission.repository);
       if (settings._tag === 'Invalid') {
         return { _tag: 'Unsettled', reason: settings.reason } as const;
       }
@@ -1397,6 +1409,102 @@ export const makeMissions = Effect.gen(function* () {
       return yield* repositories.addWorktree(planet, { branch, base });
     });
 
+  /** A mission waits for the owner's Deploy on its own, not with an owner's Deploy (spec 046). */
+  const waitsAlone = (mission: Mission) =>
+    mission.state === 'awaiting-deploy' && mission.deployWith === undefined;
+
+  /**
+   * The released tags that hold a waiting mission's merge (spec 046): none without a merged pull
+   * request or its merge commit.
+   */
+  const releasesHolding = (
+    planet: Repository,
+    mission: Mission,
+    releases: ReadonlyArray<Release>,
+    unreleased: ReadonlySet<string>,
+  ) =>
+    Effect.gen(function* () {
+      if (mission.pullRequest === undefined) return [];
+      const ref = {
+        owner: mission.repository.owner,
+        name: mission.repository.name,
+        number: mission.pullRequest.number,
+      };
+      const pull = yield* gitea.pullRequest(ref);
+      if (pull.state !== 'merged' || pull.mergeCommit === undefined) return [];
+      const files = yield* gitea.pullRequestFiles(ref);
+      return shippedIn(
+        releases,
+        files.map((file) => file.path),
+        yield* repositories.tagsContaining(planet, pull.mergeCommit),
+        unreleased,
+      );
+    });
+
+  /** The planet's waiting missions that a release cut elsewhere holds end as released. */
+  const releasedOn = (file: MissionsFile, name: string, now: number) =>
+    Effect.gen(function* () {
+      const waiting = file.missions.filter(
+        (mission) => mission.planet === name && waitsAlone(mission),
+      );
+      if (waiting[0] === undefined) return file;
+      const planet = yield* planetOf(waiting[0]);
+      if (planet === undefined) return file;
+      const settings = yield* releaseSettingsAt(waiting[0].repository);
+      if (settings._tag === 'Invalid' || settings.settings.releases.length === 0) return file;
+      const { releases } = settings.settings;
+      yield* repositories.fetchTags(planet);
+      const unreleased = unreleasedTags(file, name);
+      let next = file;
+      for (const mission of waiting) {
+        const tags = yield* releasesHolding(planet, mission, releases, unreleased).pipe(
+          Effect.catch((error) =>
+            Effect.logWarning('A waiting mission could not be checked for a release').pipe(
+              Effect.annotateLogs({ mission: mission.id, reason: reasonOf(error) }),
+              Effect.as([]),
+            ),
+          ),
+        );
+        if (tags.length === 0) continue;
+        next = updateMission(next, mission.id, (each) => ({
+          ...each,
+          state: 'released',
+          versions: tags,
+          reason: `It shipped in ${tags.join(' and ')}, ${tags.length === 1 ? 'a release' : 'releases'} Mission Control did not cut.`,
+          finishedAt: now,
+          ciRun: undefined,
+        }));
+      }
+      return next;
+    });
+
+  /**
+   * Checks each planet with missions waiting for the owner's Deploy, at most every 5 minutes
+   * (spec 046). It sends no notification: the owner has nothing to do.
+   */
+  const checkReleased = (file: MissionsFile, now: number) =>
+    Effect.gen(function* () {
+      const planets = new Set(file.missions.filter(waitsAlone).map((mission) => mission.planet));
+      const checked = yield* Ref.get(releasedCheckedAt);
+      let next = file;
+      for (const name of planets) {
+        const last = checked.get(name);
+        if (last !== undefined && now - last < RELEASED_CHECK_MS) continue;
+        // A planet that fails is tried again in 5 minutes, not at every tick.
+        yield* Ref.update(releasedCheckedAt, (all) => new Map(all).set(name, now));
+        const before = next;
+        next = yield* releasedOn(before, name, now).pipe(
+          Effect.catch((error) =>
+            Effect.logWarning('A planet could not be checked for a release').pipe(
+              Effect.annotateLogs({ planet: name, reason: reasonOf(error) }),
+              Effect.as(before),
+            ),
+          ),
+        );
+      }
+      return next;
+    });
+
   /** One step of the loop: follows the running mission, or starts the next one. */
   const advance = change((file, now) =>
     Effect.gen(function* () {
@@ -1436,6 +1544,7 @@ export const makeMissions = Effect.gen(function* () {
                     };
         if (moved !== running) next = updateMission(next, running.id, () => moved);
       }
+      next = yield* checkReleased(next, now);
       // A held mission frees the turn at once, so the one after it may start in the same step.
       for (let queued = nextMission(next); queued !== undefined; queued = nextMission(next)) {
         const started = yield* start(next, queued, now);

@@ -681,7 +681,9 @@ describe('Gitea.layerHttp', () => {
       if (url.pathname === '/api/v1/repos/owner/app/pulls/7') {
         return {
           status: 200,
-          body: merged ? { ...pull, state: 'closed', merged: true } : pull,
+          body: merged
+            ? { ...pull, state: 'closed', merged: true, merge_commit_sha: 'abc123' }
+            : pull,
         };
       }
       if (url.pathname === '/api/v1/repos/owner/app/pulls/7.diff')
@@ -712,6 +714,14 @@ describe('Gitea.layerHttp', () => {
         url: 'http://localhost:3000/owner/app/pulls/7',
       });
       expect(done.state).toBe('merged');
+      // Spec 046: the merge commit of a merged pull request.
+      expect(done.mergeCommit).toBe('abc123');
+      const empty = yield* fakeGitea(() => ({
+        status: 200,
+        body: { ...pull, state: 'closed', merged: true, merge_commit_sha: '' },
+      }));
+      const blank = yield* withGitea(empty.url, (outbound) => outbound.pullRequest(pr));
+      expect(blank.mergeCommit).toBeUndefined();
       expect(missing).toEqual(new PullRequestNotFoundError({ ...pr, number: 8 }));
       expect(open.seen).toEqual([
         { method: 'GET', url: '/api/v1/repos/owner/app/pulls/7', authorization: `token ${TOKEN}` },

@@ -460,4 +460,33 @@ describe('Planets.layerGit for releases (spec 036)', () => {
       expect(found.bad).toBeInstanceOf(RepositoryGitError);
     }),
   );
+
+  it.live('lists the tags that contain a commit (spec 046)', () =>
+    Effect.gen(function* () {
+      const { root, seed } = repositoriesRoot();
+      const merge = run(seed, 'rev-parse', 'HEAD').trim();
+      run(seed, 'tag', 'app-v0.1.0');
+      writeFileSync(join(seed, 'README.md'), 'seed 2\n');
+      run(seed, 'commit', '--quiet', '-am', 'fix: later');
+      run(seed, 'tag', 'app-v0.2.0');
+      const later = run(seed, 'rev-parse', 'HEAD').trim();
+      run(seed, 'push', '--quiet', '--tags', 'origin', 'HEAD:main');
+
+      const found = yield* RepositoriesOutbound.use((outbound) =>
+        Effect.gen(function* () {
+          const alpha = planet(root, 'alpha');
+          yield* outbound.fetchTags(alpha);
+          return {
+            merge: yield* outbound.tagsContaining(alpha, merge),
+            later: yield* outbound.tagsContaining(alpha, later),
+            bad: yield* outbound.tagsContaining(alpha, 'nope').pipe(Effect.flip),
+          };
+        }),
+      ).pipe(Effect.provide(layerGit({ root, worktreesRoot: worktreesOf(root) })));
+
+      expect([...found.merge].sort()).toEqual(['app-v0.1.0', 'app-v0.2.0']);
+      expect(found.later).toEqual(['app-v0.2.0']);
+      expect(found.bad).toBeInstanceOf(RepositoryGitError);
+    }),
+  );
 });

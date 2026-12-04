@@ -355,6 +355,35 @@ describe('Mission Control (spec 035)', () => {
     expect(within(sheet).queryByRole('button', { name: 'Abort' })).toBeNull();
   });
 
+  it('keeps a mission a release cut elsewhere ended out of Needs you, with its version (spec 046)', async () => {
+    const fake = fakeClient({
+      missions: {
+        queue: [],
+        log: [
+          mission({
+            id: 'x',
+            state: 'released',
+            finishedAt: Date.now(),
+            issue: issue(1, 'Shipped elsewhere'),
+            versions: ['home-v0.14.0'],
+            reason: 'It shipped in home-v0.14.0, a release Mission Control did not cut.',
+          }),
+        ],
+        newCount: 0,
+      },
+    });
+    renderApp({ client: fake.client, path: '/missions' });
+
+    const log = await screen.findByRole('list', { name: 'Mission log' });
+    const needs = screen.getByRole('region', { name: 'Needs you' });
+    expect(within(needs).getByText('Nothing waits for you.')).toBeDefined();
+    await userEvent.click(within(log).getByText('Shipped elsewhere'));
+    const sheet = screen.getByRole('dialog', { name: 'pocket-home #1' });
+    expect(within(sheet).getByText('Merged, released elsewhere')).toBeDefined();
+    expect(within(sheet).getByText('home-v0.14.0')).toBeDefined();
+    expect(within(sheet).queryByRole('button', { name: 'Deploy' })).toBeNull();
+  });
+
   it('shows a finished mission in a sheet with its outcome, versions, fix issue and Deploy (spec 036)', async () => {
     const now = Date.now();
     const fake = fakeClient({
