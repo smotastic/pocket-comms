@@ -46,6 +46,7 @@ const StoredMission = Schema.Struct({
     'awaiting-deploy',
     'deploy-lost',
     'down',
+    'released',
   ]),
   sentAt: Schema.Number,
   startedAt: optional(Schema.Number),

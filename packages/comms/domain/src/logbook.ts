@@ -134,6 +134,7 @@ const STATE_WORDS: Record<MissionState, string> = {
   'awaiting-deploy': 'waiting for the Deploy',
   'deploy-lost': 'deploy lost',
   down: 'down',
+  released: 'merged, released elsewhere',
 };
 
 /** The states of a failed deploy, each of which pauses its planet. */

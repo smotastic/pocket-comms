@@ -256,5 +256,9 @@ describe('the breaker and the summary (spec 038, requirements 15 and 19)', () =>
         mission('m1', 'working'),
       ]),
     ).toBe('Autopilot: 1 still running. Stopped: two missions in a row failed.');
+    // A release cut elsewhere holds the merge, so Mission Control did not deploy it (spec 046).
+    expect(nightSummary({ ...newNight('d'), sent: ['m1'] }, [mission('m1', 'released')])).toBe(
+      'Autopilot: 1 merged without a deploy.',
+    );
   });
 });

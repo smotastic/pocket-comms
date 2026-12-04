@@ -302,6 +302,7 @@ describe('deploy (spec 036)', () => {
       'awaiting-deploy',
       'deploy-lost',
       'down',
+      'released',
     ] as const) {
       expect(isFinished(mission({ state }))).toBe(true);
     }

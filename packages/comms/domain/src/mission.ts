@@ -46,7 +46,8 @@ export type FinishedState =
   | 'nothing-to-release'
   | 'awaiting-deploy'
   | 'deploy-lost'
-  | 'down';
+  | 'down'
+  | 'released';
 export type MissionState = OpenState | FinishedState;
 
 /** The states in which a mission is running: at most one mission is in one of them. */
@@ -71,6 +72,7 @@ const FINISHED_STATES: ReadonlySet<MissionState> = new Set([
   'awaiting-deploy',
   'deploy-lost',
   'down',
+  'released',
 ]);
 
 export const isRunning = (mission: Mission): boolean => RUNNING_STATES.has(mission.state);

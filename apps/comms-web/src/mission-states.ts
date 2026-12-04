@@ -23,4 +23,6 @@ export const STATE_NAMES: Readonly<Record<MissionView['state'], string>> = {
   // Spec 037.
   'deploy-lost': 'Deploy lost',
   down: 'Down',
+  // Spec 046.
+  released: 'Merged, released elsewhere',
 };

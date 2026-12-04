@@ -163,6 +163,7 @@ const STATE_TONES: Readonly<Record<MissionView['state'], ListRowTone>> = {
   'awaiting-deploy': 'warning',
   'deploy-lost': 'danger',
   down: 'danger',
+  released: 'accent',
 };
 
 /** The states of a mission that runs, whose dot pulses. */

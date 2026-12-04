@@ -324,7 +324,13 @@ export const nightSummary = (
   const of = (states: ReadonlyArray<string>) =>
     sent.filter((mission) => states.includes(mission.state)).length;
   const deployed = of(['deployed']);
-  const merged = of(['merged', 'not-deployed', 'nothing-to-release', 'awaiting-deploy']);
+  const merged = of([
+    'merged',
+    'not-deployed',
+    'nothing-to-release',
+    'awaiting-deploy',
+    'released',
+  ]);
   const failed = of(['failed', 'aborted', 'lost', 'held', 'rolled-back', 'down', 'deploy-lost']);
   const running = sent.length - deployed - merged - failed;
   const fullFlights = verdicts.filter((verdict) => verdict.verdict === 'full-flight').length;
