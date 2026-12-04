@@ -1,0 +1,42 @@
+name: Release pocket-comms
+
+# A tag `comms-vX.Y.Z` (Mission Control's mission bot cuts it after a merge, ADR 0020) builds the
+# release tarball pocket-comms-X.Y.Z.tar.gz and attaches it to the tag's Gitea release, creating
+# the release when the tag has none and replacing a tarball of the same name (spec 044, ADR 0025).
+# Standalone installs download it from there. This workflow is not part of the CI gate, and the
+# planet profile does not name it: the home server's deploy does not wait for it. It needs the
+# Actions secret REGISTRY_TOKEN (read:package) for the install, and the job's own token to write
+# the release.
+
+on:
+  push:
+    tags: ['comms-v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tarball:
+    name: Build and attach the release tarball
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: '26'
+          registry-token: ${{ secrets.REGISTRY_TOKEN }}
+      - name: Build the tarball
+        run: pnpm release:tarball
+      - name: Attach it to the release
+        env:
+          GITEA_API: ${{ github.api_url }}
+          GITEA_REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          GITEA_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tools/release/publish.mjs "dist/release/pocket-comms-${TAG#comms-v}.tar.gz"

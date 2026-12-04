@@ -37,6 +37,7 @@ const serve = (
   speech?: { readonly url: string; readonly model: string },
   multiplexer: 'herdr' | 'hc' = 'herdr',
   seedExclude: ReadonlyArray<string> = [],
+  giteaUrl: Option.Option<string> = Option.some('http://127.0.0.1:9'),
 ) => {
   const web = HttpRouter.toWebHandler(
     server({
@@ -48,7 +49,7 @@ const serve = (
       repositoriesRoot: planets,
       worktreesRoot: mkdtempSync(join(tmpdir(), 'worktrees-')),
       agentArgs: [],
-      gitea: { url: 'http://127.0.0.1:9', token: Option.none(), hosts: ['gitea'] },
+      gitea: { url: giteaUrl, token: Option.none(), hosts: ['gitea'] },
       missionToken: Option.none(),
       missionSettings: '/release/mission/claude-settings.json',
       seedExclude,
@@ -113,6 +114,24 @@ describe('the composed server', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ _tag: 'NotConfigured' });
+  });
+
+  it('shows no issues for a planet of an instance without a forge (spec 044)', async () => {
+    // Without a forge the seed registers nothing; the owner registered `app` by hand.
+    const stateDir = mkdtempSync(join(tmpdir(), 'state-'));
+    writeFileSync(
+      join(stateDir, 'planets.json'),
+      JSON.stringify({
+        version: 1,
+        appsSeeded: true,
+        planets: [{ name: 'app', autonomy: 'manual', apps: [] }],
+      }),
+    );
+    const call = serve(repositoriesRoot(), stateDir, undefined, 'herdr', [], Option.none());
+    const response = await call('/api/v1/planets/app/issues');
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ _tag: 'NoGiteaRemote' });
   });
 
   it('answers 404 for the issues of an unknown planet', async () => {
