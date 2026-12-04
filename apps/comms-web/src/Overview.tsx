@@ -3,10 +3,8 @@ import {
   Alert,
   AppBar,
   ChipGroup,
-  Figure,
   Heading,
   IconButton,
-  Inline,
   LiveIndicator,
   Page,
   SectionHeader,
@@ -64,30 +62,17 @@ const Rows = ({
 );
 
 /**
- * The overview's main action, on its stage: how many agents need the reader and every one of them,
- * or that nobody does.
+ * The overview's title on its compact stage (spec 047): how many agents need the reader, that
+ * nobody does, or that none runs; "Agents" while the agents are unknown.
  */
-const NeedsYou = ({
-  agents,
-  running,
-  planets,
-  now,
-}: {
-  readonly agents: ReadonlyArray<AgentView>;
-  readonly running: number;
-  readonly planets: ReadonlyArray<string>;
-  readonly now: number;
-}) =>
-  agents.length === 0 ? (
-    <Heading level={2}>{running === 0 ? 'No agents are running' : 'Nobody needs you'}</Heading>
-  ) : (
-    <section aria-label="Needs you">
-      <Stack gap="lg">
-        <Figure value={agents.length} unit={agents.length === 1 ? 'needs you' : 'need you'} />
-        <Rows label="Needs you" agents={agents} planets={planets} now={now} />
-      </Stack>
-    </section>
-  );
+const statusOf = (needs: number, running: number | undefined) =>
+  running === undefined
+    ? 'Agents'
+    : needs > 0
+      ? `${String(needs)} ${needs === 1 ? 'needs' : 'need'} you`
+      : running === 0
+        ? 'No agents are running'
+        : 'Nobody needs you';
 
 const Group = ({
   title,
@@ -114,8 +99,9 @@ const Group = ({
 );
 
 /**
- * `/`: every live agent on a stage (spec 024 of the kit): how many need the reader and every one
- * of them on the sky, then Everything else by planet, narrowed by a planet filter. Its Planets action opens every planet and the activity
+ * `/`: every live agent on a compact stage (spec 047): how many need the reader as the title and
+ * every one of them right under the city, then Everything else by planet, narrowed by a planet
+ * filter. Its Planets action opens every planet and the activity
  * timeline in a side sheet, and its Settings action opens the Settings page. It updates live.
  * Behind it lies the kit's Starfield, the one screen of comms with a sky you can touch, and on its
  * stage the Relay Station, comms' landmark.
@@ -191,16 +177,14 @@ export const Overview = ({
       />
       <Page
         kind="home"
-        hero="stage"
+        hero="compact"
         landmark="relay-station"
         sky="starfield"
         rain
-        header={
-          <Inline gap="sm">
-            <Heading level={1}>Agents</Heading>
-            {running === undefined ? null : <Text tone="muted">{`${running} running`}</Text>}
-          </Inline>
-        }
+        {...(running === undefined
+          ? {}
+          : { kicker: { label: `Agents · ${String(running)} running`, icon: 'automation' } })}
+        header={<Heading level={1}>{statusOf(data?.needsYou.length ?? 0, running)}</Heading>}
       >
         <Stack gap="lg">
           {away === undefined ? null : (
@@ -218,7 +202,11 @@ export const Overview = ({
             ) : null
           ) : (
             <>
-              <NeedsYou agents={data.needsYou} running={running ?? 0} planets={names} now={now} />
+              {data.needsYou.length === 0 ? null : (
+                <section aria-label="Needs you">
+                  <Rows label="Needs you" agents={data.needsYou} planets={names} now={now} />
+                </section>
+              )}
               {groups.length === 0 ? null : (
                 <Group
                   title="Everything else"

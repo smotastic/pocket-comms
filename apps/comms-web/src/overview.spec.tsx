@@ -66,22 +66,52 @@ describe('the overview', () => {
     ).toEqual(['/agents/kirk', '/agents/w4%3Ap1']);
   });
 
-  it('heads the page with Agents and how many run, then how many need the reader', async () => {
+  it('heads the page with how many need the reader, under Agents and how many run', async () => {
     renderApp({ client: fakeClient({ overview }).client });
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Agents' })).toBeDefined();
-    expect(await screen.findByText('4 running')).toBeDefined();
+    expect(await screen.findByRole('heading', { level: 1, name: '2 need you' })).toBeDefined();
+    expect(screen.getByText('Agents · 4 running')).toBeDefined();
     const needsYou = screen.getByRole('region', { name: 'Needs you' });
-    expect(within(needsYou).getByText('2').parentElement?.textContent).toBe('2 need you');
+    expect(within(needsYou).queryByText('2')).toBeNull();
+    expect(within(needsYou).queryByText('need you')).toBeNull();
   });
 
-  it("opens on a stage: the Relay Station, Pocket Comms' landmark, behind the top of the page", async () => {
+  it('heads the page with Agents and no count when the agents cannot be read', async () => {
+    const { client } = fakeClient({ overview });
+    renderApp({ client: { ...client, overview: () => Promise.reject(new Error('Gone')) } });
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Gone');
+    expect(screen.getByRole('heading', { level: 1, name: 'Agents' })).toBeDefined();
+    expect(screen.queryByText(/running/u)).toBeNull();
+  });
+
+  it('says that one agent needs the reader', async () => {
+    renderApp({
+      client: fakeClient({ overview: { needsYou: [blocked], groups: overview.groups } }).client,
+    });
+
+    expect(await screen.findByRole('heading', { level: 1, name: '1 needs you' })).toBeDefined();
+  });
+
+  it('heads the page with Agents and no count while the agents load', async () => {
+    const { client } = fakeClient({ overview });
+    renderApp({ client: { ...client, overview: () => new Promise(() => undefined) } });
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Agents' })).toBeDefined();
+    expect(screen.getByText('Loading the agents…')).toBeDefined();
+    expect(screen.queryByText(/running/u)).toBeNull();
+  });
+
+  it("opens on a compact stage: the Relay Station, Pocket Comms' landmark, small behind the top of the page", async () => {
     renderApp({ client: fakeClient({ overview }).client });
 
-    const header = (await screen.findByRole('heading', { level: 1, name: 'Agents' })).closest(
+    const header = (await screen.findByRole('heading', { level: 1, name: '2 need you' })).closest(
       'main > div',
     );
-    expect(document.querySelector('[data-landmark="relay-station"]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-landmark="relay-station"]')).toHaveLength(1);
+    expect(
+      document.querySelector('[data-landmark="relay-station"]')?.closest('[class*="compactMark"]'),
+    ).not.toBeNull();
     expect(document.querySelector('[data-landmark="constellation"]')).toBeNull();
     expect(header?.querySelector('[data-landmark]')).toBeNull();
   });
@@ -89,7 +119,7 @@ describe('the overview', () => {
   it('draws the Starfield behind the page, a canvas hidden from assistive technology', async () => {
     renderApp({ client: fakeClient({ overview }).client });
 
-    await screen.findByRole('heading', { level: 1, name: 'Agents' });
+    await screen.findByRole('heading', { level: 1, name: '2 need you' });
     const field = document.querySelector('[data-sky] canvas');
     expect(field).not.toBeNull();
     expect(field?.getAttribute('aria-hidden')).toBe('true');
@@ -141,7 +171,8 @@ describe('the overview', () => {
 
     await screen.findByRole('region', { name: 'Everything else' });
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
-    expect(screen.getByRole('heading', { level: 2, name: 'Nobody needs you' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'Nobody needs you' })).toBeDefined();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Nobody needs you' })).toBeNull();
   });
 
   it('names an agent without a Herdr name by its workspace, never by its pane id', async () => {
@@ -275,8 +306,10 @@ describe('the overview', () => {
   it('says when no agent runs', async () => {
     renderApp({ client: fakeClient().client });
 
-    expect(await screen.findByRole('heading', { name: 'No agents are running' })).toBeDefined();
-    expect(screen.getByText('0 running')).toBeDefined();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'No agents are running' }),
+    ).toBeDefined();
+    expect(screen.getByText('Agents · 0 running')).toBeDefined();
   });
 
   it('shows that the live connection is up', async () => {
