@@ -223,6 +223,7 @@ export {
   isDeployFailure,
   lastDeploy,
   unreleasedTags,
+  shippedIn,
   pausingDeploy,
   planetWaitsForOwner,
   releaseOutcomes,

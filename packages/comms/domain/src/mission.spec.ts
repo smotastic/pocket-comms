@@ -25,6 +25,7 @@ import {
   pruneMissions,
   runningMission,
   sendRefusal,
+  shippedIn,
   type Mission,
   type MissionDeploy,
   type MissionsFile,
@@ -456,5 +457,43 @@ describe('deploy (spec 036)', () => {
       'pocket-lens is down: deploy and rollback failed',
     );
     expect(failureWords('deploy-lost', 'pocket-lens').next).toContain('by hand');
+  });
+});
+
+describe('a merge a release already holds (spec 046)', () => {
+  const none: ReadonlySet<string> = new Set();
+
+  it('names the tag that holds the merge', () => {
+    expect(shippedIn(['comms-v'], ['comms-v0.14.0'], none)).toEqual(['comms-v0.14.0']);
+  });
+
+  it('names the oldest tag of a prefix, by version', () => {
+    expect(
+      shippedIn(['comms-v'], ['comms-v0.19.0', 'comms-v0.9.1', 'comms-v0.14.0'], none),
+    ).toEqual(['comms-v0.9.1']);
+  });
+
+  it('names one tag for each prefix, in the order of the prefixes', () => {
+    expect(
+      shippedIn(
+        ['coach-v', 'coach-web-v'],
+        ['coach-web-v0.4.0', 'coach-v0.15.0', 'coach-web-v0.3.0', 'coach-v0.14.1'],
+        none,
+      ),
+    ).toEqual(['coach-v0.14.1', 'coach-web-v0.3.0']);
+  });
+
+  it('ignores a tag of no prefix, and a failed release', () => {
+    expect(
+      shippedIn(
+        ['comms-v'],
+        ['other-v1.0.0', 'comms-vx', 'comms-v0.5.0'],
+        new Set(['comms-v0.5.0']),
+      ),
+    ).toEqual([]);
+  });
+
+  it('names none when no tag holds the merge', () => {
+    expect(shippedIn(['comms-v'], [], none)).toEqual([]);
   });
 });

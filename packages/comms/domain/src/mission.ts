@@ -1,5 +1,5 @@
 import type { GiteaRepository, Issue } from './issue.js';
-import type { PlannedRelease } from './release.js';
+import { compareVersions, type PlannedRelease, versionOfTag } from './release.js';
 
 // The rules of missions (spec 035, ADR 0019): the lanes and their labels, the mission record and
 // its file, what may be sent, the mission queue's next mission, the state a running mission is
@@ -453,6 +453,27 @@ export const unreleasedTags = (file: MissionsFile, planet: string): ReadonlySet<
     ),
   );
 };
+
+/**
+ * The releases that already hold a waiting mission's merge (spec 046): from `containing`, the tags
+ * that contain the merge, the oldest released tag of each prefix, in the order of `prefixes`. A
+ * tag of no prefix, or a failed release (`unreleased`), counts for none.
+ */
+export const shippedIn = (
+  prefixes: ReadonlyArray<string>,
+  containing: ReadonlyArray<string>,
+  unreleased: ReadonlySet<string>,
+): ReadonlyArray<string> =>
+  prefixes.flatMap((prefix) => {
+    const [oldest] = containing
+      .filter((tag) => !unreleased.has(tag))
+      .flatMap((tag) => {
+        const version = versionOfTag(prefix, tag);
+        return version === undefined ? [] : [{ tag, version }];
+      })
+      .sort((a, b) => compareVersions(a.version, b.version));
+    return oldest === undefined ? [] : [oldest.tag];
+  });
 
 /** The planet's latest finished deploy: deployed or a deploy failure; none before the first. */
 export const lastDeploy = (file: MissionsFile, planet: string): Mission | undefined =>
