@@ -88,8 +88,16 @@ Report one paragraph for the owner's mission log: `done` right before the merge 
 worktree and branch kept.
 
 ```sh
-pane="${HERDR_PANE_ID:-${HC_TERMINAL_ID:-}}"
 base="${COMMS_URL:-https://$(tailscale status --json | jq -r '.Self.DNSName | rtrimstr(".")')}"
+# The agent's terminal in hc or its pane in Herdr: the one the server knows.
+agents="$(curl -sS "$base/api/v1/agents")"
+pane=''
+for id in "${HC_TERMINAL_ID:-}" "${HERDR_PANE_ID:-}"; do
+  if [ -n "$id" ] && jq -e --arg id "$id" \
+    '[.. | objects | .paneId? // empty] | index($id) != null' >/dev/null <<<"$agents"; then
+    pane="$id"; break
+  fi
+done
 agent="$(jq -rn --arg pane "$pane" '$pane | @uri')"
 curl -sS -w '\n%{http_code}\n' -X POST "$base/api/v1/agents/$agent/mission/outcome" \
   -H 'content-type: application/json' \
