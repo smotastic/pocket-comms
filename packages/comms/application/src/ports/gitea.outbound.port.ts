@@ -56,6 +56,8 @@ export interface PullRequestInfo {
   readonly state: PullRequestState;
   /** Its page in Gitea. */
   readonly url: string;
+  /** The commit its merge made on the base branch, once it is merged (spec 046). */
+  readonly mergeCommit?: string | undefined;
 }
 
 /**
