@@ -45,7 +45,8 @@ export const pathMatches = (pattern: string, file: string): boolean => {
   return new RegExp(`^${source}`, 'u').test(`${file}/`);
 };
 
-const touches = (patterns: ReadonlyArray<string>, files: ReadonlyArray<string>): boolean =>
+/** Whether a change to `files` ships in a release of `patterns`; no patterns take every change. */
+export const touches = (patterns: ReadonlyArray<string>, files: ReadonlyArray<string>): boolean =>
   patterns.length === 0 || files.some((file) => patterns.some((each) => pathMatches(each, file)));
 
 /** A commit on the default branch, as the release plan reads it. */
