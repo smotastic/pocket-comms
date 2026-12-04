@@ -67,7 +67,9 @@
         "parallel": true,
         "cwd": "{projectRoot}",
         "env": {
-          "COMMS_DATABASE_URL": "postgres://comms:comms@127.0.0.1:5436/comms"
+          "COMMS_DATABASE_URL": "postgres://comms:comms@127.0.0.1:5436/comms",
+          "COMMS_ALLOWED_LOGIN": "smotastic@",
+          "COMMS_GITEA_URL": "http://localhost:3000"
         }
       }
     },
@@ -86,7 +88,9 @@
         "command": "node --enable-source-maps dist/main.js",
         "cwd": "{projectRoot}",
         "env": {
-          "COMMS_WEB_DIST": "../comms-web/dist"
+          "COMMS_WEB_DIST": "../comms-web/dist",
+          "COMMS_ALLOWED_LOGIN": "smotastic@",
+          "COMMS_GITEA_URL": "http://localhost:3000"
         }
       }
     }

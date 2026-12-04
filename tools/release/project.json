@@ -1,0 +1,17 @@
+{
+  "name": "release",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "tags": ["scope:tools", "type:release"],
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "inputs": ["default"],
+      "cache": true,
+      "options": {
+        "command": "node --test version.test.mjs publish.test.mjs",
+        "cwd": "{projectRoot}"
+      }
+    }
+  }
+}

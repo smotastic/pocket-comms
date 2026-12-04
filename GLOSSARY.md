@@ -268,3 +268,15 @@ _Avoid_: alert, push (as a noun), message (unqualified)
 **Device**:
 A phone or browser of the owner's that receives notifications.
 _Avoid_: client, subscriber, device (for the pocket buddy)
+
+### The install
+
+**Instance**:
+One running Pocket Comms with its own configuration file, state folder, logbook and flight
+archive; instances share nothing. An instance without a Gitea URL has no forge.
+_Avoid_: deployment, server (for the whole install), tenant
+
+**Release tarball**:
+The file `pocket-comms-<version>.tar.gz` that a `comms-v` release carries: the built server and
+web app with their dependencies and the `pocket-comms` command that installs them as a service.
+_Avoid_: bundle, package, artifact

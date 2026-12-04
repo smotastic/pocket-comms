@@ -11,6 +11,7 @@
     "prepare": "husky",
     "dev": "nx run-many -t dev --output-style=stream",
     "start": "nx run comms-server:start --output-style=stream",
+    "release:tarball": "node tools/release/tarball.mjs",
     "dev:down": "nx run comms-server:db-down",
     "build": "nx affected:build",
     "test": "nx affected --target=test",

@@ -18,10 +18,18 @@ Run this once per pull request, with its Gitea page as `PR_URL`:
 
 ```sh
 PR_URL='http://localhost:3000/<owner>/<repo>/pulls/<number>'
-# The agent's pane in Herdr, or its terminal in hc.
-pane="${HERDR_PANE_ID:-${HC_TERMINAL_ID:-}}"
-if [ -z "$pane" ]; then echo 'Not inside Herdr or hc: nothing to attach to.'; else
-  base="${COMMS_URL:-https://$(tailscale status --json | jq -r '.Self.DNSName | rtrimstr(".")')}"
+base="${COMMS_URL:-https://$(tailscale status --json | jq -r '.Self.DNSName | rtrimstr(".")')}"
+# The agent's terminal in hc or its pane in Herdr: the one the server knows. A task in hc that
+# shows in a Herdr space has both, and the server knows only the one of its multiplexer.
+agents="$(curl -sS "$base/api/v1/agents")"
+pane=''
+for id in "${HC_TERMINAL_ID:-}" "${HERDR_PANE_ID:-}"; do
+  if [ -n "$id" ] && jq -e --arg id "$id" \
+    '[.. | objects | .paneId? // empty] | index($id) != null' >/dev/null <<<"$agents"; then
+    pane="$id"; break
+  fi
+done
+if [ -z "$pane" ]; then echo 'pocket-comms knows no agent in this terminal: nothing to attach to.'; else
   agent="$(jq -rn --arg pane "$pane" '$pane | @uri')"
   # The answer stays in this shell, so agents attaching at once never read each other's.
   answer="$(curl -sS -w '\n%{http_code}' -X POST \

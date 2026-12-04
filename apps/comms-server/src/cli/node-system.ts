@@ -1,0 +1,132 @@
+import { spawnSync } from 'node:child_process';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { linkSkills } from '../skills.js';
+import { UNPACK_PREFIX, type System } from './commands.js';
+import type { Platform } from './service.js';
+
+// The `pocket-comms` command's machine: the real file system, programs and network.
+
+const isMissing = (error: unknown) =>
+  typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT';
+
+const PROBE_TIMEOUT = 2_000;
+
+export const nodeSystem = (platform: Platform): System => ({
+  platform,
+  home: homedir(),
+  uid: process.getuid?.() ?? 0,
+  // The `node` of the PATH, which `bin/pocket-comms` names: a stable link, where the running
+  // binary may be a versioned path a package manager removes on its next upgrade.
+  node: {
+    path: process.env['POCKET_COMMS_NODE']?.trim() || process.execPath,
+    version: process.versions.node,
+  },
+  env: process.env,
+  out: (line) => console.log(line),
+  err: (line) => console.error(line),
+  readText: (path) => {
+    try {
+      return readFileSync(path, 'utf8');
+    } catch (error) {
+      if (isMissing(error)) return undefined;
+      throw error;
+    }
+  },
+  writeText: (path, text) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  },
+  ensureFolder: (path) => void mkdirSync(path, { recursive: true }),
+  exists: (path) => {
+    try {
+      statSync(path);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  // pnpm's node_modules is made of relative links; they are copied as they are.
+  copyFolder: (from, to) => {
+    mkdirSync(dirname(to), { recursive: true });
+    cpSync(from, to, { recursive: true, verbatimSymlinks: true, errorOnExist: true });
+  },
+  move: (from, to) => renameSync(from, to),
+  remove: (path) => rmSync(path, { recursive: true, force: true }),
+  folders: (folder) => {
+    try {
+      return readdirSync(folder, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => ({
+          name: entry.name,
+          modified: statSync(join(folder, entry.name)).mtimeMs,
+        }));
+    } catch (error) {
+      if (isMissing(error)) return [];
+      throw error;
+    }
+  },
+  linkTarget: (link) => {
+    try {
+      return readlinkSync(link);
+    } catch {
+      return undefined;
+    }
+  },
+  // A new link renamed over the old one: `current` is never missing in between.
+  pointLink: (link, target) => {
+    const next = `${link}.next`;
+    rmSync(next, { force: true });
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(target, next);
+    renameSync(next, link);
+  },
+  run: (program, args, env) => {
+    const result = spawnSync(program, [...args], {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      env: { ...process.env, ...env },
+    });
+    if (result.error !== undefined) {
+      return { code: isMissing(result.error) ? -1 : 1, output: String(result.error) };
+    }
+    return { code: result.status ?? 1, output: `${result.stdout}${result.stderr}` };
+  },
+  probe: async (port) => {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/`, {
+        signal: AbortSignal.timeout(PROBE_TIMEOUT),
+      });
+      return response.status;
+    } catch {
+      return 0;
+    }
+  },
+  sleep: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+  linkSkills: (from) => {
+    const report = linkSkills({
+      from,
+      targets: [join(homedir(), '.claude', 'skills'), join(homedir(), '.pi', 'agent', 'skills')],
+    });
+    for (const path of report.conflicts) {
+      console.error(`Skill not linked, a different skill has this name: ${path}`);
+    }
+  },
+  tempFolder: (parent) => {
+    mkdirSync(parent, { recursive: true });
+    return mkdtempSync(join(parent, UNPACK_PREFIX));
+  },
+});
