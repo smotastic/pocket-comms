@@ -105,6 +105,31 @@ describe('the entry file format', () => {
   });
 });
 
+describe('the entry file format, against hostile content', () => {
+  it('keeps a description and a diagnosis with headings of their own', () => {
+    const written = todo({
+      description: 'Intro\n\n## Labels\n\n- fake: x\n\n## Diagnosis\n\nNot one.',
+      diagnosis: 'Cause.\n\n## Labels\n\n## Links\n\nMore.',
+    });
+    expect(parseEntry(renderTodo(written))).toEqual(written);
+  });
+
+  it('never reads a diagnosis from a label', () => {
+    const forged = todo({ labels: { 'x\n## Diagnosis\nfake': 'y' } });
+    expect(renderTodo(forged)).not.toContain('\n## Diagnosis\n');
+  });
+
+  it('skips an id that is not a safe file name, or not the file name', () => {
+    const named = (id: string) =>
+      renderTodo(todo()).replace(/^id: .*$/mu, `id: ${JSON.stringify(id)}`);
+    expect(parseEntry(named('../../x'))).toBeUndefined();
+    expect(parseEntry(named('.hidden'))).toBeUndefined();
+    expect(parseEntry(named('a/b'))).toBeUndefined();
+    expect(parseEntry(renderTodo(todo()), 'other-file')).toBeUndefined();
+    expect(parseEntry(renderTodo(todo()), '2026-12-05-vm-disk-filling')).toEqual(todo());
+  });
+});
+
 describe('todoIdFor', () => {
   it('is the start date and the alert name as kebab case', () => {
     expect(todoIdFor('VmDiskFilling', '2026-12-05T08:14:00Z', new Set())).toBe(
@@ -221,6 +246,54 @@ describe('applyAlerts', () => {
       title: 'VmDiskFilling',
       description: '',
     });
+  });
+});
+
+describe('applyAlerts, against odd alerts', () => {
+  it('never takes the id of a file it could not read', () => {
+    const change = applyAlerts([], [firing()], {
+      ...context,
+      taken: new Set(['2026-12-05-vm-disk-filling']),
+    });
+    expect(change.created[0]?.id).toBe('2026-12-05-vm-disk-filling-2');
+  });
+
+  it('drops label names Prometheus would not allow and cuts long values', () => {
+    const odd = firing({
+      labels: { alertname: 'A', 'bad key': 'x', 'x\ny': 'z', long: 'v'.repeat(2_000) },
+    });
+    const labels = applyAlerts([], [odd], context).created[0]?.labels ?? {};
+    expect(Object.keys(labels)).toEqual(['alertname', 'long']);
+    expect(labels['long']?.length).toBeLessThanOrEqual(500);
+  });
+
+  it('keeps labels in another order as the same content', () => {
+    const reordered = firing({
+      labels: { mountpoint: '/', severity: 'warning', alertname: 'VmDiskFilling' },
+    });
+    expect(applyAlerts([todo()], [reordered], context).writes).toEqual([]);
+  });
+
+  it('writes nothing when an investigated to-do resolves again at the same time', () => {
+    const investigated = todo({
+      agent: { branch: 'b', agent: 'a' },
+      resolved: '2026-12-05T09:00:00Z',
+    });
+    const resolved = firing({ status: 'resolved', endsAt: '2026-12-05T09:00:00Z' });
+    expect(applyAlerts([investigated], [resolved], context).writes).toEqual([]);
+  });
+
+  it('fits the first prompt even with many long labels', () => {
+    const labels = Object.fromEntries(
+      Array.from({ length: 60 }, (_, index) => [`l${String(index)}`, 'v'.repeat(800)]),
+    );
+    const created = applyAlerts([], [firing({ labels: { alertname: 'A', ...labels } })], context)
+      .created[0];
+    expect(created).toBeDefined();
+    if (created !== undefined) {
+      const task = investigationTask({ ...created, description: 'd'.repeat(20_000) });
+      expect(task.length).toBeLessThanOrEqual(MAX_TASK_LENGTH);
+    }
   });
 });
 

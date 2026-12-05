@@ -99,6 +99,26 @@ describe('TodosInbound.receive', () => {
     }).pipe(Effect.provide(layer())),
   );
 
+  it.effect('pushes a commit left behind even when the alerts change nothing', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      yield* receive([firing()]);
+      state.memoryCore.pushFailure = 'Gitea is down';
+
+      const failed = yield* Effect.flip(receive([firing()]));
+      expect(failed._tag).toBe('MemoryCorePushError');
+      expect(state.memoryCore.commits).toHaveLength(1);
+    }).pipe(Effect.provide(layer())),
+  );
+
+  it.effect('never gives a new to-do the id of a file it cannot read', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      state.memoryCore.unreadable.add(ID);
+      expect((yield* receive([firing()])).created).toEqual([`${ID}-2`]);
+    }).pipe(Effect.provide(layer())),
+  );
+
   it.effect('notifies no one when the write fails', () =>
     Effect.gen(function* () {
       const state = yield* FakeState;

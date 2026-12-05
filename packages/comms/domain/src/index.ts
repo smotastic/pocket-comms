@@ -382,6 +382,7 @@ export {
   applyAlerts,
   DEFAULT_ALERT_PLANET,
   investigationBranch,
+  isEntryId,
   investigationTask,
   MEMORY_CORE_README,
   NOTES_FOLDER,

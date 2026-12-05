@@ -130,6 +130,14 @@ export const todoIdFor = (
   return `${base}-${number}`;
 };
 
+/**
+ * An entry id that is safe as a file name: letters, digits, `.`, `_` and `-`, not starting with
+ * a dot, at most 100 characters. A file whose id is not one is skipped.
+ */
+const ENTRY_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/u;
+
+export const isEntryId = (id: string): boolean => ENTRY_ID.test(id);
+
 /** The branch of a to-do's investigation. */
 export const investigationBranch = (id: string): string => `${INVESTIGATION_PREFIX}${id}`;
 
@@ -138,6 +146,21 @@ export const investigationBranch = (id: string): string => `${INVESTIGATION_PREF
 const value = (field: unknown): string => JSON.stringify(field ?? null);
 
 const oneLine = (text: string) => text.replace(/\s+/gu, ' ').trim();
+
+/** The labels and links sections, exactly as a to-do's file holds them. */
+const labelsAndLinks = (
+  labels: Readonly<Record<string, string>>,
+  links: ReadonlyArray<TodoLink>,
+): string => {
+  const labelLines = Object.entries(labels).map(
+    ([key, label]) => `- ${oneLine(key)}: ${oneLine(label)}`,
+  );
+  const linkLines = links.map((link) => `- [${oneLine(link.label)}](<${oneLine(link.url)}>)`);
+  return [
+    `## Labels\n\n${labelLines.length === 0 ? 'None.' : labelLines.join('\n')}`,
+    `## Links\n\n${linkLines.length === 0 ? 'None.' : linkLines.join('\n')}`,
+  ].join('\n\n');
+};
 
 /** A to-do as its file. */
 export const renderTodo = (todo: Todo): string => {
@@ -158,13 +181,10 @@ export const renderTodo = (todo: Todo): string => {
   ]
     .map(([key, field]) => `${String(key)}: ${value(field)}`)
     .join('\n');
-  const labels = Object.entries(todo.labels).map(([key, label]) => `- ${key}: ${oneLine(label)}`);
-  const links = todo.links.map((link) => `- [${oneLine(link.label)}](<${link.url}>)`);
   const sections = [
     `# ${oneLine(todo.title)}`,
     ...(todo.description.trim() === '' ? [] : [todo.description.trim()]),
-    `## Labels\n\n${labels.length === 0 ? 'None.' : labels.join('\n')}`,
-    `## Links\n\n${links.length === 0 ? 'None.' : links.join('\n')}`,
+    labelsAndLinks(todo.labels, todo.links),
     ...(todo.diagnosis === undefined ? [] : [`## Diagnosis\n\n${todo.diagnosis}`]),
   ];
   return `---\n${frontmatter}\n---\n\n${sections.join('\n\n')}\n`;
@@ -247,20 +267,31 @@ const linkList = (field: unknown): ReadonlyArray<TodoLink> | undefined => {
   return links;
 };
 
-const LABELS_HEADING = '\n## Labels\n';
-const DIAGNOSIS_HEADING = '\n## Diagnosis\n';
+const DIAGNOSIS_HEADING = '## Diagnosis\n';
 
-/** The title, description and diagnosis of a to-do's body. */
-const bodyParts = (body: string) => {
+/**
+ * The title, description and diagnosis of a to-do's body. The labels and links come from the
+ * frontmatter, so their sections are found as the exact text they render to: a description or a
+ * diagnosis with headings of its own never moves the borders.
+ */
+const bodyParts = (
+  body: string,
+  labels: Readonly<Record<string, string>>,
+  links: ReadonlyArray<TodoLink>,
+) => {
   const lines = `\n${body}`;
   const titleLine = /\n# (.*)\n/u.exec(lines);
   const title = titleLine?.[1]?.trim() ?? '';
   const afterTitle = titleLine === null ? 0 : titleLine.index + titleLine[0].length;
-  const labelsAt = lines.indexOf(LABELS_HEADING, afterTitle);
-  const description = lines.slice(afterTitle, labelsAt === -1 ? undefined : labelsAt).trim();
-  const diagnosisAt = labelsAt === -1 ? -1 : lines.indexOf(DIAGNOSIS_HEADING, labelsAt);
-  const diagnosis =
-    diagnosisAt === -1 ? undefined : lines.slice(diagnosisAt + DIAGNOSIS_HEADING.length).trim();
+  const block = `\n${labelsAndLinks(labels, links)}\n`;
+  const blockAt = lines.indexOf(block, afterTitle - 1);
+  if (blockAt === -1)
+    return { title, description: lines.slice(afterTitle).trim(), diagnosis: undefined };
+  const description = lines.slice(afterTitle, blockAt).trim();
+  const rest = lines.slice(blockAt + block.length).replace(/^\n+/u, '');
+  const diagnosis = rest.startsWith(DIAGNOSIS_HEADING)
+    ? rest.slice(DIAGNOSIS_HEADING.length).trim()
+    : undefined;
   return { title, description, diagnosis };
 };
 
@@ -287,7 +318,7 @@ const todoOf = (fields: Record<string, unknown>, base: EntryBase, body: string) 
   ) {
     return undefined;
   }
-  const { title, description, diagnosis } = bodyParts(body);
+  const { title, description, diagnosis } = bodyParts(body, labels, links);
   return {
     ...base,
     kind: 'todo',
@@ -306,8 +337,11 @@ const todoOf = (fields: Record<string, unknown>, base: EntryBase, body: string) 
   } satisfies Todo;
 };
 
-/** An entry read from its file; undefined when the file is not one Pocket Comms can read. */
-export const parseEntry = (file: string): Entry | undefined => {
+/**
+ * An entry read from its file; undefined when the file is not one Pocket Comms can read. With
+ * `fileId`, the name of the file without `.md`, the entry's id must be that name.
+ */
+export const parseEntry = (file: string, fileId?: string): Entry | undefined => {
   const split = splitFile(file);
   if (split === undefined) return undefined;
   const { fields, body } = split;
@@ -316,6 +350,7 @@ export const parseEntry = (file: string): Entry | undefined => {
   const created = text(fields['created']);
   const tags = stringList(fields['tags'] ?? []);
   if (id === undefined || created === undefined || tags === undefined) return undefined;
+  if (!isEntryId(id) || (fileId !== undefined && id !== fileId)) return undefined;
   const base = { id, created, tags };
   if (kind === 'note') return { ...base, kind, body: body.trim() };
   if (kind === 'todo') return todoOf(fields, { ...base, kind }, body);
@@ -325,6 +360,25 @@ export const parseEntry = (file: string): Entry | undefined => {
 // --- Alerts ---
 
 const URL_VALUE = /^https?:\/\//u;
+/** A label name as Prometheus allows it; others are dropped. */
+const LABEL_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,99}$/u;
+const MAX_LABELS = 50;
+const MAX_LABEL_VALUE = 500;
+const MAX_LINKS = 20;
+const MAX_URL = 2_000;
+const MAX_DESCRIPTION = 10_000;
+
+const cut = (text: string, length: number) =>
+  text.length <= length ? text : `${text.slice(0, length - 1)}…`;
+
+/** The alert's labels that a to-do keeps: valid names, at most 50, each value cut. */
+const labelsOf = (labels: Readonly<Record<string, string>>): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    Object.entries(labels)
+      .filter(([key]) => LABEL_KEY.test(key))
+      .slice(0, MAX_LABELS)
+      .map(([key, label]) => [key, cut(oneLine(label), MAX_LABEL_VALUE)]),
+  );
 
 const linksOf = (alert: AlertFiring): ReadonlyArray<TodoLink> => {
   const candidates: ReadonlyArray<readonly [string, string | undefined]> = [
@@ -335,31 +389,35 @@ const linksOf = (alert: AlertFiring): ReadonlyArray<TodoLink> => {
   ];
   const links: Array<TodoLink> = [];
   for (const [label, url] of candidates) {
-    if (url === undefined || !URL_VALUE.test(url)) continue;
+    if (links.length === MAX_LINKS) break;
+    if (url === undefined || !URL_VALUE.test(url) || url.length > MAX_URL) continue;
+    if (!LABEL_KEY.test(label) && !['Source', 'Dashboard', 'Panel'].includes(label)) continue;
     if (links.some((link) => link.url === url)) continue;
     links.push({ label, url });
   }
   return links;
 };
 
-const alertName = (alert: AlertFiring) => alert.labels['alertname'] ?? 'Alert';
+const alertName = (alert: AlertFiring) => oneLine(alert.labels['alertname'] ?? '') || 'Alert';
 
 /** What an alert says about its to-do: title, labels, description and links. */
 const alertContent = (alert: AlertFiring) => ({
-  title: oneLine(alert.annotations['summary'] ?? '') || alertName(alert),
-  labels: alert.labels,
-  description: (alert.annotations['description'] ?? '').trim(),
+  title: cut(oneLine(alert.annotations['summary'] ?? '') || alertName(alert), 200),
+  labels: labelsOf(alert.labels),
+  description: cut((alert.annotations['description'] ?? '').trim(), MAX_DESCRIPTION),
   links: linksOf(alert),
 });
 
-const sameFiring = (todo: Todo, alert: AlertFiring) =>
-  todo.alert.fingerprint === alert.fingerprint && todo.alert.startsAt === alert.startsAt;
+const sortedLabels = (labels: Readonly<Record<string, string>>) =>
+  JSON.stringify(Object.entries(labels).sort(([a], [b]) => a.localeCompare(b)));
 
 const sameContent = (todo: Todo, content: ReturnType<typeof alertContent>) =>
   todo.title === content.title &&
   todo.description === content.description &&
-  JSON.stringify(todo.labels) === JSON.stringify(content.labels) &&
+  sortedLabels(todo.labels) === sortedLabels(content.labels) &&
   JSON.stringify(todo.links) === JSON.stringify(content.links);
+
+const firingKeyOf = (key: FiringKey) => `${key.fingerprint}|${key.startsAt}`;
 
 export interface AlertsChange {
   /** The to-dos to write, new or changed. */
@@ -376,14 +434,21 @@ export interface AlertsChange {
 export const applyAlerts = (
   todos: ReadonlyArray<Todo>,
   alerts: ReadonlyArray<AlertFiring>,
-  context: { readonly planets: ReadonlySet<string>; readonly now: string },
+  context: {
+    readonly planets: ReadonlySet<string>;
+    readonly now: string;
+    /** Further ids in use, such as files that cannot be read, which a new to-do never takes. */
+    readonly taken?: ReadonlySet<string>;
+  },
 ): AlertsChange => {
   const current = new Map(todos.map((todo) => [todo.id, todo]));
-  const taken = new Set(current.keys());
+  const byFiring = new Map(todos.map((todo) => [firingKeyOf(todo.alert), todo.id]));
+  const taken = new Set([...current.keys(), ...(context.taken ?? [])]);
   const changed = new Map<string, Todo>();
   const created: Array<Todo> = [];
   for (const alert of alerts) {
-    const existing = [...current.values()].find((todo) => sameFiring(todo, alert));
+    const existingId = byFiring.get(firingKeyOf(alert));
+    const existing = existingId === undefined ? undefined : current.get(existingId);
     if (existing === undefined) {
       if (alert.status === 'resolved') continue;
       const id = todoIdFor(alertName(alert), alert.startsAt, taken);
@@ -406,6 +471,7 @@ export const applyAlerts = (
         diagnosis: undefined,
       };
       taken.add(id);
+      byFiring.set(firingKeyOf(todo.alert), id);
       current.set(id, todo);
       changed.set(id, todo);
       created.push(todo);
@@ -418,10 +484,8 @@ export const applyAlerts = (
       if (!sameContent(existing, content)) next = { ...existing, ...content };
     } else {
       const resolved = alert.endsAt ?? context.now;
-      next =
-        existing.agent === undefined
-          ? { ...existing, status: 'done', resolved }
-          : { ...existing, resolved };
+      if (existing.agent === undefined) next = { ...existing, status: 'done', resolved };
+      else if (existing.resolved !== resolved) next = { ...existing, resolved };
     }
     if (next === existing) continue;
     current.set(next.id, next);
@@ -453,6 +517,8 @@ export const withDiagnosis = (todo: Todo, diagnosis: string): Todo => ({
 // --- The investigation ---
 
 const CUT = '[…] The description is longer; read the to-do.';
+/** The most the labels and links take of the first prompt. */
+const MAX_PROMPT_TAIL = 6_000;
 
 /**
  * The first prompt of a to-do's investigation (spec 051, requirement 24): the rules, then the
@@ -478,10 +544,13 @@ export const investigationTask = (todo: Todo): string => {
   ].join('\n');
   const labels = Object.entries(todo.labels).map(([key, label]) => `- ${key}: ${oneLine(label)}`);
   const links = todo.links.map((link) => `- ${oneLine(link.label)}: ${link.url}`);
-  const tail = [
-    ...(labels.length === 0 ? [] : ['### Labels', '', ...labels, '']),
-    ...(links.length === 0 ? [] : ['### Links', '', ...links, '']),
-  ].join('\n');
+  const tail = cut(
+    [
+      ...(labels.length === 0 ? [] : ['### Labels', '', ...labels, '']),
+      ...(links.length === 0 ? [] : ['### Links', '', ...links, '']),
+    ].join('\n'),
+    MAX_PROMPT_TAIL,
+  );
   const room = MAX_TASK_LENGTH - head.length - tail.length - 40;
   const description =
     todo.description.length <= room

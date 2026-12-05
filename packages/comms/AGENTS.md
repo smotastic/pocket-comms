@@ -249,7 +249,9 @@ The older files still name a planet `project`, the word from before spec 034.
   `apps/comms-web/src/sw.ts`, which the build bundles on its own into `/sw.js`, never skips one), or the browser drops the subscription.
 - The memory core (spec 051, ADR 0026) is written only by this server, in its clone, as the
   mission bot: every change pulls with a rebase, commits once and pushes, never forces. A refused
-  push keeps the commit for the next write. Agents reach it only through the API (the
+  push keeps the commit for the next write, even one that changes nothing; when such a commit
+  conflicts with the memory core, the memory core wins and the change at hand is written again.
+  A to-do is read only from the file its id names, and written only inside `todos/`. Agents reach it only through the API (the
   `comms-memory-core` skill); never give an agent the clone or the bot's credentials. The domain
   owns the file format and skips any file it cannot read. Alerts come through the identity guard
   like every request: pocket-cloud's containers call the tailnet URL and carry the owner's login.

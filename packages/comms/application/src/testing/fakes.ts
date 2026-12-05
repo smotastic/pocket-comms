@@ -288,6 +288,8 @@ export class FakeState extends Context.Service<
     readonly memoryCore: {
       configured: boolean;
       readonly entries: Map<string, Entry>;
+      /** Ids of files in the memory core that cannot be read. */
+      readonly unreadable: Set<string>;
       readonly commits: Array<{ readonly message: string; readonly ids: ReadonlyArray<string> }>;
       failure: string | undefined;
       pushFailure: string | undefined;
@@ -1003,7 +1005,11 @@ const memoryCore = (fake: FakeState['Service']): MemoryCoreOutbound['Service'] =
   entries: () =>
     Effect.suspend(() => {
       if (!fake.memoryCore.configured) return Effect.fail(new MemoryCoreNotConfiguredError());
-      return Effect.succeed([...fake.memoryCore.entries.values()]);
+      const entries = [...fake.memoryCore.entries.values()];
+      return Effect.succeed({
+        entries,
+        fileIds: new Set([...entries.map((entry) => entry.id), ...fake.memoryCore.unreadable]),
+      });
     }),
   write: (todos, message) =>
     Effect.suspend(
@@ -1017,7 +1023,7 @@ const memoryCore = (fake: FakeState['Service']): MemoryCoreOutbound['Service'] =
           return Effect.fail(new MemoryCoreError({ reason: core.failure }));
         }
         for (const todo of todos) core.entries.set(todo.id, todo);
-        core.commits.push({ message, ids: todos.map((todo) => todo.id) });
+        if (todos.length > 0) core.commits.push({ message, ids: todos.map((todo) => todo.id) });
         return core.pushFailure === undefined
           ? Effect.void
           : Effect.fail(new MemoryCorePushError({ reason: core.pushFailure }));
@@ -1155,6 +1161,7 @@ export const fakeLayer = () => {
         memoryCore: {
           configured: true,
           entries: new Map(),
+          unreadable: new Set(),
           commits: [],
           failure: undefined,
           pushFailure: undefined,

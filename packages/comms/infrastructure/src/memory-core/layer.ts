@@ -6,6 +6,7 @@ import {
   MissionBotOutbound,
 } from '@pocket-comms/comms-application';
 import {
+  isEntryId,
   MEMORY_CORE_README,
   NOTES_FOLDER,
   parseEntry,
@@ -22,7 +23,7 @@ import * as Semaphore from 'effect/Semaphore';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { gitEnvironment } from '../repositories/git.js';
 
 // The memory core (spec 051, ADR 0026): a clone of the instance's memory core in the state folder,
@@ -87,21 +88,45 @@ const readEntries = (clone: string) =>
   Effect.tryPromise({
     try: async () => {
       const entries: Array<Entry> = [];
+      const fileIds = new Set<string>();
       for (const folder of [TODOS_FOLDER, NOTES_FOLDER]) {
         const path = join(clone, folder);
         if (!existsSync(path)) continue;
         for (const name of (await readdir(path)).sort()) {
           if (!name.endsWith('.md')) continue;
-          const entry = parseEntry(await readFile(join(path, name), 'utf-8'));
+          const fileId = name.slice(0, -'.md'.length);
+          if (folder === TODOS_FOLDER) fileIds.add(fileId);
+          // An entry counts only in the file its id names.
+          const entry = parseEntry(await readFile(join(path, name), 'utf-8'), fileId);
           if (entry !== undefined) entries.push(entry);
         }
       }
-      return entries;
+      return { entries, fileIds };
     },
     catch: fileError('read'),
   });
 
+/** The file of a to-do, only ever inside the clone's `todos` folder. */
+const todoPath = (clone: string, id: string): string | undefined => {
+  const folder = resolve(clone, TODOS_FOLDER);
+  const path = resolve(folder, `${id}.md`);
+  return isEntryId(id) && path.startsWith(`${folder}${sep}`) ? path : undefined;
+};
+
 const writeFiles = (clone: string, todos: ReadonlyArray<Todo>) =>
+  Effect.gen(function* () {
+    const paths: Array<readonly [string, Todo]> = [];
+    for (const todo of todos) {
+      const path = todoPath(clone, todo.id);
+      if (path === undefined) {
+        return yield* new MemoryCoreError({ reason: `${todo.id} is not a to-do id.` });
+      }
+      paths.push([path, todo]);
+    }
+    yield* writeAll(clone, paths);
+  });
+
+const writeAll = (clone: string, todos: ReadonlyArray<readonly [string, Todo]>) =>
   Effect.tryPromise({
     try: async () => {
       await mkdir(join(clone, TODOS_FOLDER), { recursive: true });
@@ -110,9 +135,7 @@ const writeFiles = (clone: string, todos: ReadonlyArray<Todo>) =>
       if (!existsSync(keep)) await writeFile(keep, '');
       const readme = join(clone, 'README.md');
       if (!existsSync(readme)) await writeFile(readme, MEMORY_CORE_README, 'utf-8');
-      for (const todo of todos) {
-        await writeFile(join(clone, TODOS_FOLDER, `${todo.id}.md`), renderTodo(todo), 'utf-8');
-      }
+      for (const [path, todo] of todos) await writeFile(path, renderTodo(todo), 'utf-8');
     },
     catch: fileError('write'),
   });
@@ -148,10 +171,10 @@ export const layer = (options: MemoryCoreOptions) =>
             catch: fileError('folder'),
           });
           yield* run(clone, ['init', '-q', '-b', BRANCH]);
-          yield* run(clone, ['remote', 'add', 'origin', origin]);
-        } else {
-          yield* run(clone, ['remote', 'set-url', 'origin', origin]);
         }
+        // A start that stopped after `init` has no remote yet.
+        const added = yield* git(clone, ['remote', 'add', 'origin', origin]);
+        if (added.code !== 0) yield* run(clone, ['remote', 'set-url', 'origin', origin]);
         yield* bot
           .prepareWorktree(clone, repository)
           .pipe(Effect.mapError((error) => new MemoryCoreError({ reason: error.reason })));
@@ -177,10 +200,13 @@ export const layer = (options: MemoryCoreOptions) =>
         } else {
           const rebased = yield* git(clone, ['rebase', '-q', `origin/${BRANCH}`]);
           if (rebased.code !== 0) {
+            // The clone's unpushed commits conflict with the memory core: the memory core wins,
+            // and the change at hand is written again on top of it.
             yield* git(clone, ['rebase', '--abort']);
-            return yield* new MemoryCoreError({
-              reason: `The memory core changed in a way that conflicts with the server's clone: ${lastLine(rebased.stderr)}`,
-            });
+            yield* run(clone, ['reset', '-q', '--hard', `origin/${BRANCH}`]);
+            yield* Effect.logWarning(
+              'The memory core dropped unpushed commits that conflicted',
+            ).pipe(Effect.annotateLogs({ reason: lastLine(rebased.stderr) }));
           }
         }
         pulledAt = yield* Clock.currentTimeMillis;
@@ -205,10 +231,18 @@ export const layer = (options: MemoryCoreOptions) =>
           }),
         );
 
+      /** Drops what a failed write left in the clone, so it never blocks the next pull. */
+      const discard = Effect.gen(function* () {
+        const head = yield* git(clone, ['rev-parse', '-q', '--verify', 'HEAD']);
+        if (head.code === 0) yield* git(clone, ['reset', '-q', '--hard', 'HEAD']);
+        yield* git(clone, ['clean', '-fdq', '--', TODOS_FOLDER, NOTES_FOLDER]);
+      });
+
       const write = (todos: ReadonlyArray<Todo>, message: string) =>
         lock.withPermits(1)(
           Effect.gen(function* () {
             yield* ensure;
+            yield* discard;
             yield* pull;
             yield* writeFiles(clone, todos);
             yield* run(clone, ['add', '-A', '--', TODOS_FOLDER, NOTES_FOLDER, 'README.md']);
@@ -225,7 +259,11 @@ export const layer = (options: MemoryCoreOptions) =>
                 reason: `The memory core was committed but not pushed: ${lastLine(pushed.stderr)}`,
               });
             }
-          }),
+          }).pipe(
+            Effect.tapError((error) =>
+              error._tag === 'MemoryCoreError' && prepared ? discard : Effect.void,
+            ),
+          ),
         );
 
       return MemoryCoreOutbound.of({ configured: true, entries, write });

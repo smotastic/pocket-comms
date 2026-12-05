@@ -89,7 +89,7 @@ export const makeTodos = Effect.gen(function* () {
   const lock = yield* Semaphore.make(1);
 
   const todosOf = (fresh: boolean) =>
-    Effect.map(memoryCore.entries({ fresh }), (entries) => entries.filter(isTodo));
+    Effect.map(memoryCore.entries({ fresh }), (read) => read.entries.filter(isTodo));
 
   const find = Effect.fnUntraced(function* (id: string, fresh: boolean) {
     const todo = (yield* todosOf(fresh)).find((each) => each.id === id);
@@ -122,14 +122,22 @@ export const makeTodos = Effect.gen(function* () {
   const receive = Effect.fn('Todos.receive')(function* (alerts: ReadonlyArray<AlertFiring>) {
     return yield* lock.withPermits(1)(
       Effect.gen(function* () {
-        const todos = yield* todosOf(true);
+        const read = yield* memoryCore.entries({ fresh: true });
         const now = new Date(yield* Clock.currentTimeMillis).toISOString();
         const names = new Set((yield* planets).map((planet) => planet.name));
-        const change = applyAlerts(todos, alerts, { planets: names, now });
+        const change = applyAlerts(read.entries.filter(isTodo), alerts, {
+          planets: names,
+          now,
+          taken: read.fileIds,
+        });
         const created = change.created.map((todo) => todo.id);
         const changed = change.writes.map((todo) => todo.id).filter((id) => !created.includes(id));
         const received: AlertsReceivedDto = { created, changed };
-        if (change.writes.length === 0) return received;
+        // Nothing to change still pushes a commit an earlier push left behind.
+        if (change.writes.length === 0) {
+          yield* memoryCore.write([], 'Push the memory core');
+          return received;
+        }
         // A to-do whose commit exists notifies once, even when the push failed: the next call
         // finds it and pushes, and notifies no one again.
         yield* memoryCore

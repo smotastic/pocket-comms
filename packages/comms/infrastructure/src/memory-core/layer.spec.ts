@@ -124,11 +124,12 @@ describe('the memory core', () => {
       git(owner, 'commit', '-q', '-m', 'Add by hand');
       git(owner, 'push', '-q');
 
-      const entries = yield* core.entries({ fresh: true });
-      expect(entries.map((entry) => entry.id).sort()).toEqual([
+      const read = yield* core.entries({ fresh: true });
+      expect(read.entries.map((entry) => entry.id).sort()).toEqual([
         '2026-12-05-vm-disk-filling',
         'other',
       ]);
+      expect([...read.fileIds].sort()).toEqual(['2026-12-05-vm-disk-filling', 'broken', 'other']);
     }),
   );
 
@@ -185,6 +186,85 @@ describe('the memory core', () => {
         'Done',
         'Add',
       ]);
+    }),
+  );
+
+  it.effect('reads an entry only from the file its id names', () =>
+    Effect.gen(function* () {
+      const { root, bare } = forge();
+      const core = yield* outbound(root, state());
+      yield* core.write([todo()], 'Add');
+      const owner = checkout(bare);
+      writeFileSync(join(owner, 'todos', 'renamed.md'), renderTodo(todo({ id: 'elsewhere' })));
+      git(owner, 'add', '-A');
+      git(owner, 'commit', '-q', '-m', 'Rename by hand');
+      git(owner, 'push', '-q');
+
+      const read = yield* core.entries({ fresh: true });
+      expect(read.entries.map((entry) => entry.id)).toEqual(['2026-12-05-vm-disk-filling']);
+    }),
+  );
+
+  it.effect('refuses to write a to-do whose id is not a file name', () =>
+    Effect.gen(function* () {
+      const { root, bare } = forge();
+      const core = yield* outbound(root, state());
+      const failed = yield* Effect.flip(core.write([todo({ id: '../escape' })], 'Add'));
+      expect(failed).toMatchObject({ _tag: 'MemoryCoreError' });
+      expect(git(bare, 'rev-list', '--all', '--count').trim()).toBe('0');
+    }),
+  );
+
+  it.effect('lets the memory core win when an unpushed commit conflicts, and writes again', () =>
+    Effect.gen(function* () {
+      const { root, bare } = forge();
+      const core = yield* outbound(root, state());
+      yield* core.write([todo()], 'Add');
+      const hook = join(bare, 'hooks', 'pre-receive');
+      writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+      yield* Effect.flip(core.write([todo({ planet: 'local' })], 'Done locally'));
+      writeFileSync(hook, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+      const owner = checkout(bare);
+      const file = join(owner, 'todos', '2026-12-05-vm-disk-filling.md');
+      writeFileSync(file, renderTodo(todo({ planet: 'owner', title: 'Edited by hand' })));
+      git(owner, 'commit', '-q', '-am', 'Edit by hand');
+      git(owner, 'push', '-q');
+
+      yield* core.write([todo({ diagnosis: 'Cache.' })], 'Diagnosis');
+      expect(git(bare, 'log', '--format=%s', 'main').trim().split('\n')).toEqual([
+        'Diagnosis',
+        'Edit by hand',
+        'Add',
+      ]);
+    }),
+  );
+
+  it.effect('recovers from a clone that a failed write left dirty', () =>
+    Effect.gen(function* () {
+      const { root, bare } = forge();
+      const stateDir = state();
+      const core = yield* outbound(root, stateDir);
+      yield* core.write([todo()], 'Add');
+      const clone = join(stateDir, 'memory-core');
+      writeFileSync(join(clone, 'todos', '2026-12-05-vm-disk-filling.md'), 'half written');
+      writeFileSync(join(clone, 'todos', 'stray.md'), 'stray');
+
+      yield* core.write([todo({ status: 'done' })], 'Done');
+      const owner = checkout(bare);
+      expect(existsSync(join(owner, 'todos', 'stray.md'))).toBe(false);
+      expect(git(bare, 'rev-list', '--count', 'main').trim()).toBe('2');
+    }),
+  );
+
+  it.effect('finishes a start that stopped after git init', () =>
+    Effect.gen(function* () {
+      const { root, bare } = forge();
+      const stateDir = state();
+      mkdirSync(join(stateDir, 'memory-core'));
+      git(join(stateDir, 'memory-core'), 'init', '-q', '-b', 'main');
+      const core = yield* outbound(root, stateDir);
+      yield* core.write([todo()], 'Add');
+      expect(git(bare, 'rev-list', '--count', 'main').trim()).toBe('1');
     }),
   );
 
