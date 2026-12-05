@@ -400,9 +400,9 @@ describe('Herdr.layerSocket', () => {
   it.live('sends Tab as its terminal sequence and the higher digits by name', () =>
     Effect.gen(function* () {
       const server = yield* fakeHerdrServer(lists);
-      yield* MultiplexerOutbound.use((herdr) =>
-        herdr.sendKeys('wJ:p1', ['5', 'tab', '6']),
-      ).pipe(Effect.provide(layerSocket({ path: server.path, keyGap: '1 millis' })));
+      yield* MultiplexerOutbound.use((herdr) => herdr.sendKeys('wJ:p1', ['5', 'tab', '6'])).pipe(
+        Effect.provide(layerSocket({ path: server.path, keyGap: '1 millis' })),
+      );
 
       expect(server.requests.map((request) => [request.method, request.params])).toEqual([
         ['agent.send_keys', { target: 'wJ:p1', keys: ['5'] }],
