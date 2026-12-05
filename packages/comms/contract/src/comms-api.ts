@@ -801,7 +801,11 @@ export const AgentToStart = Schema.Struct({
     description: 'A model of `GET /models` for the kind; none starts on the Settings default.',
     examples: ['sonnet'],
   }),
-}).annotate({ identifier: 'AgentToStart', description: 'The agent to start.' });
+}).annotate({
+  identifier: 'AgentToStart',
+  description: 'The agent to start.',
+  examples: [{ kind: 'claude' }],
+});
 
 export const CreateTaskRequest = Schema.Struct({
   planet: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)).annotate({
@@ -2707,7 +2711,7 @@ const IsoTime = Schema.String.annotate({
 const todoSummaryFields = {
   id: TodoIdParam,
   title: Schema.String.annotate({ description: 'The title.', examples: ['Disk is 84 % full'] }),
-  source: Schema.Literals(['alert']).annotate({
+  source: Schema.Literal('alert').annotate({
     description: 'Where the to-do comes from.',
     examples: ['alert'],
   }),

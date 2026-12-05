@@ -542,6 +542,11 @@
       "AgentToStart": {
         "additionalProperties": false,
         "description": "The agent to start.",
+        "examples": [
+          {
+            "kind": "claude"
+          }
+        ],
         "properties": {
           "kind": {
             "description": "The agent to start.",
@@ -5043,14 +5048,10 @@
             "examples": [null]
           },
           "source": {
-            "anyOf": [
-              {
-                "enum": ["alert"],
-                "type": "string"
-              }
-            ],
             "description": "Where the to-do comes from.",
-            "examples": ["alert"]
+            "enum": ["alert"],
+            "examples": ["alert"],
+            "type": "string"
           },
           "startsAt": {
             "description": "An ISO time.",
@@ -5193,14 +5194,10 @@
             "examples": [null]
           },
           "source": {
-            "anyOf": [
-              {
-                "enum": ["alert"],
-                "type": "string"
-              }
-            ],
             "description": "Where the to-do comes from.",
-            "examples": ["alert"]
+            "enum": ["alert"],
+            "examples": ["alert"],
+            "type": "string"
           },
           "status": {
             "description": "Open work, or done.",

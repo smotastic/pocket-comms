@@ -1,6 +1,5 @@
-import { TodosInbound } from '@pocket-comms/comms-application';
+import { TodosInbound, type AlertFiring } from '@pocket-comms/comms-application';
 import { CommsApi } from '@pocket-comms/comms-contract';
-import type { AlertFiring } from '@pocket-comms/comms-domain';
 import * as Effect from 'effect/Effect';
 import { HttpApiBuilder } from 'effect/http-api';
 import { problems } from './problems.js';
