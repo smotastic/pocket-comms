@@ -156,14 +156,13 @@ describe('the overview', () => {
     renderApp({ client: fakeClient({ overview }).client });
 
     await screen.findByRole('region', { name: 'Everything else' });
-    // The usage (spec 048) closes the page, under the agents.
-    await screen.findByRole('region', { name: 'Usage' });
+    // The usage lives in the kicker and its sheet (spec 050), not on the page.
     expect(
       screen.getAllByRole('region').map((region) => region.getAttribute('aria-label')),
-    ).toEqual(['Needs you', 'Everything else', 'Usage']);
+    ).toEqual(['Needs you', 'Everything else']);
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(['Everything else 2', 'Usage']);
+    ).toEqual(['Everything else 2']);
   });
 
   it('leaves out an empty group', async () => {

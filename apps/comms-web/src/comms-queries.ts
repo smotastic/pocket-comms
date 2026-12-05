@@ -1,5 +1,6 @@
 import {
   infiniteQueryOptions,
+  keepPreviousData,
   queryOptions,
   type InfiniteData,
   type QueryKey,
@@ -213,10 +214,14 @@ export const agentUsageQuery = (client: CommsClient, ref: string) =>
     retry: false,
   });
 
-/** Claude's usage limits and today's usage since `since`, read again every minute. */
+/**
+ * Claude's usage limits and today's usage since `since`, read again every minute. At midnight the
+ * day's usage keeps showing until the new day's arrives, so the usage chip does not blink out.
+ */
 export const usageQuery = (client: CommsClient, since: number) =>
   queryOptions({
     queryKey: [...usageKey, since],
     queryFn: () => client.usage(since),
     refetchInterval: 60_000,
+    placeholderData: keepPreviousData,
   });

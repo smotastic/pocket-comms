@@ -14,10 +14,12 @@ const trim = (value: number) =>
 
 type Cost = AgentUsageView['cost'];
 
+const dollars = (usd: number): string => (usd < 0.01 && usd > 0 ? '< $0.01' : `$${usd.toFixed(2)}`);
+
 /** A cost in dollars, "estimated" when Comms worked it out; none without a price. */
 export const costWords = (cost: Cost): string | undefined => {
   if (cost === undefined || cost === null) return undefined;
-  const usd = cost.usd < 0.01 && cost.usd > 0 ? '< $0.01' : `$${cost.usd.toFixed(2)}`;
+  const usd = dollars(cost.usd);
   return cost.estimated ? `${usd} · estimated` : usd;
 };
 
@@ -31,7 +33,47 @@ const WINDOW_LABELS: Record<string, string> = { five_hour: '5 hours', seven_day:
 export const windowLabel = (name: string): string =>
   WINDOW_LABELS[name] ?? name.replaceAll('_', ' ');
 
+const SHORT_WINDOWS: Record<string, string> = { five_hour: '5h', seven_day: '7d' };
+
+/** The short name of one of Claude's limit windows, as the usage chip shows it (spec 050). */
+export const shortWindow = (name: string): string => SHORT_WINDOWS[name] ?? windowLabel(name);
+
 type Window = NonNullable<OverallUsageView['limits']>['windows'][number];
+
+/** What the overview's kicker shows of the usage (spec 050). */
+export interface UsageChip {
+  readonly label: string;
+  readonly accessibleLabel: string;
+  readonly tone: 'default' | 'warning';
+}
+
+/** From this percent on, a usage limit window shows in the warning tone. */
+const WARNING_PERCENT = 80;
+
+/**
+ * The usage chip: the usage limit window with the highest percent, or today's cost when no window
+ * is known; none without either.
+ */
+export const usageChip = (usage: OverallUsageView): UsageChip | undefined => {
+  const windows = usage.limits?.windows ?? [];
+  const top = windows.reduce<Window | undefined>(
+    (highest, window) =>
+      highest === undefined || window.usedPercent > highest.usedPercent ? window : highest,
+    undefined,
+  );
+  if (top !== undefined) {
+    const percent = Math.floor(top.usedPercent);
+    return {
+      label: `${shortWindow(top.name)} ${String(percent)}%`,
+      accessibleLabel: `Usage, ${windowLabel(top.name)} at ${String(percent)}%`,
+      tone: top.usedPercent >= WARNING_PERCENT ? 'warning' : 'default',
+    };
+  }
+  const cost = usage.today.cost;
+  if (cost === undefined || cost === null) return undefined;
+  const today = `${dollars(cost.usd)} today`;
+  return { label: today, accessibleLabel: `Usage, ${today}`, tone: 'default' };
+};
 
 /** When a limit window resets, as "in 3h", "in 12m" or "now". */
 export const resetsIn = (window: Window, now: number): string => {
