@@ -2,6 +2,7 @@ import {
   activitySubject,
   answerExcerpt,
   answerSteps,
+  chatKeys,
   parseKeys,
   parsePrompt,
   parseTyped,
@@ -87,12 +88,7 @@ export const makeInput = Effect.gen(function* () {
   // The keys answer a fresh dialog of this very call, so each check reads the session file and the
   // screen again: a question answered at the terminal or moved on is refused, and nothing is
   // pressed. Herdr's status does not count: it shows an agent whose question waits as done.
-  const answer = Effect.fn('Input.answer')(function* (
-    ref: string,
-    call: string,
-    answers: ReadonlyArray<ReadonlyArray<number>>,
-    texts: ReadonlyArray<string> = [],
-  ) {
+  const pendingCall = Effect.fn('Input.pendingCall')(function* (ref: string, call: string) {
     const { agent, workspace } = yield* find(ref);
     const notWaiting = (reason: string) =>
       Effect.fail(new QuestionNotWaitingError({ ref, reason }));
@@ -112,16 +108,35 @@ export const makeInput = Effect.gen(function* () {
     ) {
       return yield* notWaiting('This question was answered or moved on.');
     }
-    const steps = yield* Effect.fromResult(answerSteps(latest.questions, answers, texts));
-    const screen = yield* herdrOutbound.readScreen(agent.paneId);
-    if (!showsQuestion(screen, latest.questions)) {
-      return yield* notWaiting("The agent's screen does not show this question.");
-    }
+    const questions = latest.questions;
+    // Read only once the request fits the call, so a refused request reads no screen.
+    const checkScreen = (needsRows: boolean) =>
+      herdrOutbound
+        .readScreen(agent.paneId)
+        .pipe(
+          Effect.flatMap((screen) =>
+            !showsQuestion(screen, questions)
+              ? notWaiting("The agent's screen does not show this question.")
+              : needsRows && !showsDialogRows(screen, questions)
+                ? notWaiting(
+                    "The agent's screen does not show Type something and Chat about this where expected.",
+                  )
+                : Effect.void,
+          ),
+        );
+    return { agent, subject: activitySubject(agent, workspace), questions, checkScreen };
+  });
+
+  const answer = Effect.fn('Input.answer')(function* (
+    ref: string,
+    call: string,
+    answers: ReadonlyArray<ReadonlyArray<number>>,
+    texts: ReadonlyArray<string> = [],
+  ) {
+    const { agent, subject, questions, checkScreen } = yield* pendingCall(ref, call);
+    const steps = yield* Effect.fromResult(answerSteps(questions, answers, texts));
     // An own answer goes to a row the call only implies, so the screen must show it there.
-    const typesOwnAnswer = steps.some((step) => 'text' in step);
-    if (typesOwnAnswer && !showsDialogRows(screen, latest.questions)) {
-      return yield* notWaiting("The agent's screen does not show Type something where expected.");
-    }
+    yield* checkScreen(steps.some((step) => 'text' in step));
     // Each step finishes before the next, so typed text never overtakes the keys before it.
     yield* Effect.forEach(
       steps,
@@ -132,13 +147,18 @@ export const makeInput = Effect.gen(function* () {
       { discard: true },
     );
     yield* record([
-      {
-        type: 'answered',
-        excerpt: answerExcerpt(latest.questions, answers, texts),
-        agent: activitySubject(agent, workspace),
-      },
+      { type: 'answered', excerpt: answerExcerpt(questions, answers, texts), agent: subject },
     ]);
   });
 
-  return { screen, prompt, type, sendKeys, answer };
+  // Chat about this ends the call unanswered; Claude then waits for the owner's message.
+  const chat = Effect.fn('Input.chat')(function* (ref: string, call: string) {
+    const { agent, subject, questions, checkScreen } = yield* pendingCall(ref, call);
+    const keys = yield* Effect.fromResult(chatKeys(questions));
+    yield* checkScreen(true);
+    yield* herdrOutbound.sendKeys(agent.paneId, keys);
+    yield* record([{ type: 'chatted', agent: subject }]);
+  });
+
+  return { screen, prompt, type, sendKeys, answer, chat };
 });

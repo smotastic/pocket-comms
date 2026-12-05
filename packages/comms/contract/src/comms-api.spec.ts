@@ -64,6 +64,7 @@ describe('CommsApi', () => {
       '/api/v1/agents',
       '/api/v1/agents/{agent}',
       '/api/v1/agents/{agent}/answer',
+      '/api/v1/agents/{agent}/chat',
       '/api/v1/agents/{agent}/close',
       '/api/v1/agents/{agent}/conversation',
       '/api/v1/agents/{agent}/events',
@@ -165,9 +166,10 @@ describe('CommsApi', () => {
           { type: 'gone', ...common },
           { type: 'typed', ...common, excerpt: 'Use SQLite' },
           { type: 'answered', ...common, excerpt: 'Blue; Cat, Fish' },
+          { type: 'chatted', ...common },
         ],
       }).events.map((event) => event.type),
-    ).toEqual(['keys', 'prompt', 'status', 'gone', 'typed', 'answered']);
+    ).toEqual(['keys', 'prompt', 'status', 'gone', 'typed', 'answered', 'chatted']);
     expect(() => decode({ events: [{ type: 'status', ...common, status: 'idle' }] })).toThrow();
     expect(() => decode({ events: [{ type: 'keys', ...common, keys: ['x'] }] })).toThrow();
   });

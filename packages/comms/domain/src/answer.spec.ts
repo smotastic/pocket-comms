@@ -164,6 +164,12 @@ describe('answerSteps', () => {
       );
     });
 
+    it('refuses an own answer of control characters alone', () => {
+      expect(answerSteps([three], [[]], ['\u0001\u0002'])).toEqual(
+        invalid('Write your own answer for "Pick a colour?" in words.'),
+      );
+    });
+
     it('refuses own answers for a different number of questions', () => {
       expect(answerSteps([three, sizes], [[0], [1]], ['Purple'])).toEqual(
         invalid('Give one own answer per question, empty for none.'),
@@ -353,6 +359,11 @@ describe('chatKeys', () => {
     );
   });
 
+  // Probed: on a multiple choice's tab, Chat about this's digit ends the call as on a single choice.
+  it('chooses Chat about this by its digit below a multiple choice', () => {
+    expect(chatKeys([multiple('Pick sizes?', 'Small', 'Large')])).toEqual(Result.succeed(['4']));
+  });
+
   it('reaches Chat about this after a fourth option with the digit 6', () => {
     expect(chatKeys([color])).toEqual(Result.succeed(['6']));
   });
@@ -454,6 +465,10 @@ describe('answerExcerpt', () => {
     expect(answerExcerpt([color, pets], [[], [1]], ['Purple', 'Hamster'])).toBe(
       'Purple; Dog, Hamster',
     );
+  });
+
+  it('records an own answer as it is typed, on one line', () => {
+    expect(answerExcerpt([color], [[]], [' Light\tblue '])).toBe('Light blue');
   });
 
   it('joins the labels of each question, and the questions', () => {

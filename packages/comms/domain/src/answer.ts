@@ -70,11 +70,12 @@ const ownAnswerOf = (
     return invalid(`"${question.text}" has more options than the app can choose.`);
   }
   const typed = parseTyped(text);
-  return Result.isFailure(typed)
-    ? invalid(
-        `The own answer for "${question.text}" is longer than ${MAX_TYPED_LENGTH} characters.`,
-      )
-    : typed;
+  if (Result.isSuccess(typed)) return typed;
+  return invalid(
+    typed.failure.issues[0]?.message === 'Write an answer first.'
+      ? `Write your own answer for "${question.text}" in words.`
+      : `The own answer for "${question.text}" is longer than ${MAX_TYPED_LENGTH} characters.`,
+  );
 };
 
 // Steps with neighbouring keys merged into one step.
@@ -247,6 +248,12 @@ export const showsDialogRows = (screen: string, questions: ReadonlyArray<Questio
         shows(rowPattern(options + 2, 'Chat about this'));
 };
 
+// An own answer as it is typed, or none.
+const typedOrNone = (text: string | undefined): ReadonlyArray<string> => {
+  const typed = parseTyped(text ?? '');
+  return Result.isSuccess(typed) ? [typed.success] : [];
+};
+
 /**
  * The answers for the timeline, as Claude records them: each question's chosen labels and own
  * answer joined with ", ", the questions with "; ".
@@ -261,7 +268,7 @@ export const answerExcerpt = (
       .map((question, index) =>
         [
           ...(answers[index] ?? []).map((option) => question.options?.[option]?.label ?? ''),
-          ...((texts[index] ?? '').trim() === '' ? [] : [texts[index] ?? '']),
+          ...typedOrNone(texts[index]),
         ].join(', '),
       )
       .join('; '),

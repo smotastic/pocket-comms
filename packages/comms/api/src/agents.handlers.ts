@@ -104,6 +104,16 @@ export const agentsHandlers = HttpApiBuilder.group(
           }),
         ),
       )
+      .handle('chat', ({ params, payload }) =>
+        agentsInbound.chat(params.agent, payload.call).pipe(
+          Effect.catchTags({
+            ...lookup,
+            MultiplexerRejectedError: problems.herdrRejected,
+            InvalidInputError: problems.invalidInput,
+            QuestionNotWaitingError: problems.questionNotWaiting,
+          }),
+        ),
+      )
       .handle('seen', ({ params }) =>
         agentsInbound.markSeen(params.agent).pipe(Effect.catchTags(lookup)),
       )

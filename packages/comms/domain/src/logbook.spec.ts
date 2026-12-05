@@ -281,6 +281,20 @@ describe('agents entries', () => {
     expect(activityOfEntry({ id: 'e3', at: 5, kind: 'planets', details })).toBeUndefined();
   });
 
+  it('words Chat about this and reads it back', () => {
+    const change: NewActivity = { type: 'chatted', agent: subject };
+    expect(activityEntry(change).text).toBe(
+      'The owner chose to chat with kirk about its questions.',
+    );
+    const saved: unknown = JSON.parse(JSON.stringify(activityEntry(change).details));
+    const details = typeof saved === 'object' && saved !== null ? { ...saved } : {};
+    expect(activityOfEntry({ id: 'e4', at: 5, kind: 'agents', details })).toEqual({
+      ...change,
+      id: 'e4',
+      at: 5,
+    });
+  });
+
   it('records a task start with its agent and delivery', () => {
     const entry = taskStartEntry({
       folder: '/w/app/feature',

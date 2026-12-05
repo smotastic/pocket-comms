@@ -370,6 +370,8 @@ const activityText = (change: NewActivity): string => {
       return `The owner typed to ${who}: ${change.excerpt}`;
     case 'answered':
       return `The owner answered ${who}: ${change.excerpt}`;
+    case 'chatted':
+      return `The owner chose to chat with ${who} about its questions.`;
   }
 };
 
@@ -424,6 +426,7 @@ const ActivityDetails = Schema.Union([
   Schema.Struct({ type: Schema.tag('keys'), agent: Subject, keys: Schema.Array(AgentKey) }),
   Schema.Struct({ type: Schema.tag('typed'), agent: Subject, excerpt: Schema.String }),
   Schema.Struct({ type: Schema.tag('answered'), agent: Subject, excerpt: Schema.String }),
+  Schema.Struct({ type: Schema.tag('chatted'), agent: Subject }),
 ]);
 
 const decodeActivity = Schema.decodeUnknownOption(ActivityDetails);

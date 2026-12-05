@@ -459,6 +459,53 @@ describe('AgentsInbound.answer', () => {
     );
   });
 
+  describe('chat', () => {
+    const chat = (call = 'toolu-q') => AgentsInbound.use((inbound) => inbound.chat('kirk', call));
+    // The first question's rows as Claude Code v2.1.323 draws them below four options.
+    const withRows = [
+      '←  ☐ Color  ☐ Pets  ✔ Submit  →',
+      'Pick a color?',
+      '❯ 1. Red',
+      '  4. Yellow',
+      '  5. Type something.',
+      '  6. Chat about this',
+    ].join('\n');
+
+    it.effect('chooses Chat about this and records it', () =>
+      Effect.gen(function* () {
+        const state = yield* waiting({}, [asks], withRows);
+
+        yield* chat();
+
+        expect(pressed(state)).toEqual([{ method: 'sendKeys', target: 'w1:p1', params: ['6'] }]);
+        expect(activityIn(state)).toMatchObject([{ type: 'chatted' }]);
+      }).pipe(Effect.provide(layer())),
+    );
+
+    it.effect.each(refusals)('refuses %s and presses nothing', ([, agent, entries, screen, call]) =>
+      Effect.gen(function* () {
+        const state = yield* waiting(agent, entries, screen === dialog ? withRows : screen);
+
+        const error = yield* chat(call).pipe(Effect.flip);
+
+        expect(error._tag).toBe('QuestionNotWaitingError');
+        expect(pressed(state)).toEqual([]);
+        expect(activityIn(state)).toEqual([]);
+      }).pipe(Effect.provide(layer())),
+    );
+
+    it.effect('refuses a dialog whose Chat about this is not where the call puts it', () =>
+      Effect.gen(function* () {
+        const state = yield* waiting();
+
+        const error = yield* chat().pipe(Effect.flip);
+
+        expect(error._tag).toBe('QuestionNotWaitingError');
+        expect(pressed(state)).toEqual([]);
+      }).pipe(Effect.provide(layer())),
+    );
+  });
+
   it.effect('refuses answers that do not fit the call and presses nothing', () =>
     Effect.gen(function* () {
       const state = yield* waiting();

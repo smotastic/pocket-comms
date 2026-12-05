@@ -445,6 +445,32 @@ describe('the agents API', () => {
     expect(response.status).toBe(422);
   });
 
+  it("chooses Chat about this in an agent's waiting question", async () => {
+    const chatted: Array<unknown> = [];
+    const call = serve({
+      chat: (ref, toolCall) => Effect.sync(() => void chatted.push([ref, toolCall])),
+    });
+
+    const response = await call('/api/v1/agents/kirk/chat', json({ call: 'toolu-q' }));
+
+    expect(response.status).toBe(204);
+    expect(chatted).toEqual([['kirk', 'toolu-q']]);
+  });
+
+  it('answers 409 when the question to chat about is no longer waiting', async () => {
+    const call = serve({
+      chat: (ref) =>
+        Effect.fail(new QuestionNotWaitingError({ ref, reason: 'The agent is not waiting.' })),
+    });
+
+    const response = await call('/api/v1/agents/kirk/chat', json({ call: 'q' }));
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      type: 'urn:pocket-comms:problem:question-not-waiting',
+    });
+  });
+
   it('answers 404 when answering an unknown agent', async () => {
     const call = serve({ answer: (ref) => Effect.fail(new AgentNotFoundError({ ref })) });
 

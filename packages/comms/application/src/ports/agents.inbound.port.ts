@@ -85,6 +85,17 @@ export class AgentsInbound extends Context.Service<
       void,
       Lookup | InvalidInputError | QuestionNotWaitingError | MultiplexerRejectedError
     >;
+    /**
+     * Chooses Chat about this in the dialog of the waiting question call `call`: Claude stops
+     * the questions unanswered and waits for the owner's message.
+     */
+    readonly chat: (
+      ref: string,
+      call: string,
+    ) => Effect.Effect<
+      void,
+      Lookup | InvalidInputError | QuestionNotWaitingError | MultiplexerRejectedError
+    >;
     /** Removes the agent's worktree and closes its workspace; `force` drops its changes. */
     readonly close: (
       ref: string,

@@ -72,3 +72,4 @@ POST /api/v1/planets/{planet}/issues/{number}/mission added the new `released` e
 GET /api/v1/missions added the new `released` enum value to the `log/items/state` response property for the response status `200`
 GET /api/v1/autopilot added the new `released` enum value to the `night/anyOf[subschema #1]/sent/items/state` response property for the response status `200`
 PUT /api/v1/autopilot/settings added the new `released` enum value to the `night/anyOf[subschema #1]/sent/items/state` response property for the response status `200`
+GET /api/v1/activity added `subschema #8` to the `events/items/` response property `anyOf` list for the response status `200`
