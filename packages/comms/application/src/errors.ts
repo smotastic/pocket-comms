@@ -254,3 +254,29 @@ export class DeployError extends Data.TaggedError('DeployError')<{
 export class LogbookStoreError extends Data.TaggedError('LogbookStoreError')<{
   readonly reason: string;
 }> {}
+
+/** The instance names no memory core (`COMMS_MEMORY_CORE`, spec 051). */
+export class MemoryCoreNotConfiguredError extends Data.TaggedError(
+  'MemoryCoreNotConfiguredError',
+) {}
+
+/** The memory core cannot be read or written; nothing was committed. */
+export class MemoryCoreError extends Data.TaggedError('MemoryCoreError')<{
+  readonly reason: string;
+}> {}
+
+/** The change is committed in the server's clone but not pushed; the next write pushes it. */
+export class MemoryCorePushError extends Data.TaggedError('MemoryCorePushError')<{
+  readonly reason: string;
+}> {}
+
+/** The memory core has no to-do with this id. */
+export class TodoNotFoundError extends Data.TaggedError('TodoNotFoundError')<{
+  readonly id: string;
+}> {}
+
+/** The to-do already has an investigation. */
+export class InvestigationExistsError extends Data.TaggedError('InvestigationExistsError')<{
+  readonly id: string;
+  readonly branch: string;
+}> {}
