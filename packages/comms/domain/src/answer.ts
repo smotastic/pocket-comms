@@ -95,10 +95,21 @@ const showsEndOf = (lines: ReadonlyArray<string>, questions: ReadonlyArray<Quest
   return ends[0] === true && ends.filter(Boolean).length === 1;
 };
 
+// Claude cuts a question too tall for the dialog and ends what it shows with an ellipsis: that start
+// counts when the question begins with it.
+const showsStartOf = (dialog: ReadonlyArray<string>, question: Question): boolean => {
+  const options = lastIndexOf(dialog, FIRST_OPTION);
+  if (options <= 0) return false;
+  const shown = withoutSpace(dialog.slice(1, options).join(''));
+  if (!shown.endsWith('…')) return false;
+  const start = shown.slice(0, -1);
+  return start !== '' && withoutSpace(question.text).startsWith(start);
+};
+
 /**
  * Whether the screen ends in the dialog of these questions, still fresh: no tab answered, not the
- * review, and the first question shown, or its end when it does not fit on the screen. The dialog
- * wraps its text, so spaces and box drawing do not count.
+ * review, and the first question shown, its start when Claude cuts it short, or its end when it does
+ * not fit on the screen. The dialog wraps its text, so spaces and box drawing do not count.
  */
 export const showsQuestion = (screen: string, questions: ReadonlyArray<Question>): boolean => {
   const first = questions[0];
@@ -106,11 +117,12 @@ export const showsQuestion = (screen: string, questions: ReadonlyArray<Question>
   const lines = screen.replace(ESCAPES, '').split('\n');
   const tabRow = lastIndexOf(lines, TAB_ROW);
   if (tabRow === -1) return showsEndOf(lines, questions);
-  const dialog = lines.slice(tabRow).join('\n');
+  const dialog = lines.slice(tabRow);
   return (
     !(lines[tabRow] ?? '').includes('☒') &&
-    !dialog.includes('Review your answers') &&
-    withoutSpace(dialog).includes(withoutSpace(first.text))
+    !dialog.join('\n').includes('Review your answers') &&
+    (withoutSpace(dialog.join('\n')).includes(withoutSpace(first.text)) ||
+      showsStartOf(dialog, first))
   );
 };
 
