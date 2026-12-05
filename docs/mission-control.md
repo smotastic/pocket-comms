@@ -116,8 +116,8 @@ Each step is a full flight with its own issue, spec and ADR, in this order.
    GitHub, registers at **manual**: task starts, agents, conversations, the logbook and the specs
    repository work; preflight says the forge is not supported, so no missions and no Autopilot.
    ADR: what a planet declares, what an instance configures, and what no forge means for each
-   autonomy level. _Done:_ spec 041, ADR 0022; the other pocket planets still declare their
-   `verify` (and `deploy`) in a hop each.
+   autonomy level. _Done:_ spec 041, ADR 0022; the eight other pocket planets declared their
+   profiles on 2026-12-03.
 7. **Flight archive.** One repository per instance holds every planet's specs, plans, tasks and
    verify findings, as `<planet>/NNN-slug/`, numbered per planet; it is never a planet, and its
    default branch is never `main` or `master`. ADRs, the glossary, `AGENTS.md` and the
@@ -126,8 +126,8 @@ Each step is a full flight with its own issue, spec and ADR, in this order.
    planet's pull request names the spec. Every planet's `specs/` moves there once, with its
    history, and is then removed from the planet (a destructive step that waits for the owner).
    The instance names it in `COMMS_FLIGHT_ARCHIVE`. ADR: amends ADR 0016 on where flight
-   artifacts live. _Done:_ spec 042 (`pocket-comms/042-flight-archive`), ADR 0023; the other
-   eight planets remove their `specs/` in a hop each.
+   artifacts live. _Done:_ spec 042 (`pocket-comms/042-flight-archive`), ADR 0023; the eight
+   other planets removed their `specs/` in a hop each.
 8. **Logbook.** A durable, append-only record, kept forever, of what happened: a planet
    registered or unregistered, preflight turning go or no-go (with the failing check), an
    autonomy level changed; every mission state, release, deploy, pause and resume; Autopilot's
