@@ -27,10 +27,10 @@ export const AgentKey = Schema.Literals([
 export type AgentKey = typeof AgentKey.Type;
 
 /**
- * The keys the server presses to answer a question dialog: the app's keys and the
- * fourth option's digit, which the keys API does not offer.
+ * The keys the server presses to answer a question dialog: the app's keys, the digits up to
+ * Chat about this after a fourth option, and Tab, which the keys API does not offer.
  */
-export type DialogKey = AgentKey | '4';
+export type DialogKey = AgentKey | '4' | '5' | '6' | 'tab';
 
 const isAgentKey = Schema.is(AgentKey);
 

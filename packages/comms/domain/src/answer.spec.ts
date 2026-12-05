@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@effect/vitest';
 import * as Result from 'effect/Result';
-import { answerExcerpt, answerKeys, showsQuestion } from './answer.js';
+import { answerExcerpt, answerSteps, chatKeys, showsDialogRows, showsQuestion } from './answer.js';
 import { InvalidInputError } from './errors.js';
 import type { Question } from './conversation.js';
 
@@ -25,77 +25,167 @@ const withPreviews: Question = {
 const invalid = (message: string) =>
   Result.fail(new InvalidInputError({ issues: [{ field: 'answers', message }] }));
 
-describe('answerKeys', () => {
+describe('answerSteps', () => {
+  const pressing = (...keys: ReadonlyArray<string>) => Result.succeed([{ keys }]);
+
   // Each sequence answered the call as intended in Claude Code v2.1.323.
   it('chooses the only single choice with its digit, which submits', () => {
-    expect(answerKeys([single('Pick a color?', 'Red', 'Green', 'Blue')], [[1]])).toEqual(
-      Result.succeed(['2']),
+    expect(answerSteps([single('Pick a color?', 'Red', 'Green', 'Blue')], [[1]])).toEqual(
+      pressing('2'),
     );
   });
 
   it('toggles a lone multiple choice, moves on to the review and submits', () => {
-    expect(answerKeys([pets], [[0, 2]])).toEqual(Result.succeed(['1', '3', 'right', '1']));
+    expect(answerSteps([pets], [[0, 2]])).toEqual(pressing('1', '3', 'right', '1'));
   });
 
   it('answers two single choices, then submits the review', () => {
-    expect(answerKeys([color, size], [[3], [1]])).toEqual(Result.succeed(['4', '2', '1']));
+    expect(answerSteps([color, size], [[3], [1]])).toEqual(pressing('4', '2', '1'));
   });
 
   it('answers a single and a multiple choice, then submits the review', () => {
-    expect(answerKeys([color, pets], [[2], [0, 2]])).toEqual(
-      Result.succeed(['3', '1', '3', 'right', '1']),
+    expect(answerSteps([color, pets], [[2], [0, 2]])).toEqual(
+      pressing('3', '1', '3', 'right', '1'),
     );
   });
 
   it('moves to a single choice with previews and chooses it with Enter, which submits', () => {
-    expect(answerKeys([withPreviews], [[1]])).toEqual(Result.succeed(['2', 'enter']));
+    expect(answerSteps([withPreviews], [[1]])).toEqual(pressing('2', 'enter'));
   });
 
   it('answers a single choice with previews and a multiple choice, then submits the review', () => {
-    expect(answerKeys([withPreviews, pets], [[1], [0, 2]])).toEqual(
-      Result.succeed(['2', 'enter', '1', '3', 'right', '1']),
+    expect(answerSteps([withPreviews, pets], [[1], [0, 2]])).toEqual(
+      pressing('2', 'enter', '1', '3', 'right', '1'),
     );
   });
 
   it('refuses answers for a different number of questions', () => {
-    expect(answerKeys([color, size], [[0]])).toEqual(invalid('Answer each of the 2 questions.'));
+    expect(answerSteps([color, size], [[0]])).toEqual(invalid('Answer each of the 2 questions.'));
   });
 
   it('refuses no answers for a single question in the singular', () => {
-    expect(answerKeys([color], [])).toEqual(invalid('Answer the question.'));
+    expect(answerSteps([color], [])).toEqual(invalid('Answer the question.'));
   });
 
   it('refuses a question without a chosen option', () => {
-    expect(answerKeys([color, pets], [[0], []])).toEqual(
+    expect(answerSteps([color, pets], [[0], []])).toEqual(
       invalid('Choose an option for "Which pets?".'),
     );
   });
 
   it('refuses two options for a single choice', () => {
-    expect(answerKeys([color], [[0, 1]])).toEqual(
+    expect(answerSteps([color], [[0, 1]])).toEqual(
       invalid('Choose only one option for "Pick a color?".'),
     );
   });
 
   it.each([[[3]], [[-1]], [[0.5]]])('refuses the option %j that the question lacks', (chosen) => {
-    expect(answerKeys([pets], [chosen])).toEqual(invalid('"Which pets?" has no such option.'));
+    expect(answerSteps([pets], [chosen])).toEqual(invalid('"Which pets?" has no such option.'));
   });
 
   it('refuses the same option twice', () => {
-    expect(answerKeys([pets], [[1, 1]])).toEqual(
+    expect(answerSteps([pets], [[1, 1]])).toEqual(
       invalid('Choose each option of "Which pets?" once.'),
     );
   });
 
   it('refuses a question whose options are unknown', () => {
-    expect(answerKeys([{ text: 'Keep Nx?' }], [[0]])).toEqual(
+    expect(answerSteps([{ text: 'Keep Nx?' }], [[0]])).toEqual(
       invalid('"Keep Nx?" offers no options to choose.'),
     );
   });
 
+  describe('with own answers', () => {
+    const three = single('Pick a colour?', 'Red', 'Green', 'Blue');
+    const sizes = multiple('Pick sizes?', 'Small', 'Large');
+
+    // Each sequence answered the call as intended in Claude Code v2.1.323 (spec 049).
+    it('moves to Type something, types the answer and chooses it with Enter, which submits', () => {
+      expect(answerSteps([three], [[]], ['Purple'])).toEqual(
+        Result.succeed([{ keys: ['4'] }, { text: 'Purple' }, { keys: ['enter'] }]),
+      );
+    });
+
+    it('types into a multiple choice after its options, leaves with Tab and moves on with Enter', () => {
+      expect(answerSteps([three, sizes], [[0], [1]], ['', 'Medium'])).toEqual(
+        Result.succeed([
+          { keys: ['1', '2', 'down', 'down'] },
+          { text: 'Medium' },
+          { keys: ['tab', 'enter', '1'] },
+        ]),
+      );
+    });
+
+    it('answers a single choice in its own words before a multiple choice', () => {
+      expect(answerSteps([three, sizes], [[], [0]], ['Purple', ''])).toEqual(
+        Result.succeed([
+          { keys: ['4'] },
+          { text: 'Purple' },
+          { keys: ['enter', '1', 'right', '1'] },
+        ]),
+      );
+    });
+
+    it('takes a multiple choice with an own answer alone', () => {
+      expect(answerSteps([sizes], [[]], ['Medium'])).toEqual(
+        Result.succeed([
+          { keys: ['down', 'down'] },
+          { text: 'Medium' },
+          { keys: ['tab', 'enter', '1'] },
+        ]),
+      );
+    });
+
+    it('reaches Type something after a fourth option with the digit 5', () => {
+      expect(answerSteps([color], [[]], ['Purple'])).toEqual(
+        Result.succeed([{ keys: ['5'] }, { text: 'Purple' }, { keys: ['enter'] }]),
+      );
+    });
+
+    it('sends an own answer as typed text: one line, trimmed', () => {
+      expect(answerSteps([three], [[]], ['  Light\nblue '])).toEqual(
+        Result.succeed([{ keys: ['4'] }, { text: 'Light blue' }, { keys: ['enter'] }]),
+      );
+    });
+
+    it('takes blank own answers as none', () => {
+      expect(answerSteps([three], [[1]], ['  '])).toEqual(pressing('2'));
+    });
+
+    it('refuses an option and an own answer for a single choice', () => {
+      expect(answerSteps([three], [[0]], ['Purple'])).toEqual(
+        invalid('Choose an option or write your own answer for "Pick a colour?", not both.'),
+      );
+    });
+
+    it('refuses an own answer for a question with previews', () => {
+      expect(answerSteps([withPreviews], [[]], ['Purple'])).toEqual(
+        invalid('"Pick a color?" takes no own answer.'),
+      );
+    });
+
+    it('refuses an own answer of control characters alone', () => {
+      expect(answerSteps([three], [[]], ['\u0001\u0002'])).toEqual(
+        invalid('Write your own answer for "Pick a colour?" in words.'),
+      );
+    });
+
+    it('refuses own answers for a different number of questions', () => {
+      expect(answerSteps([three, sizes], [[0], [1]], ['Purple'])).toEqual(
+        invalid('Give one own answer per question, empty for none.'),
+      );
+    });
+
+    it('refuses an own answer longer than typed text may be', () => {
+      expect(answerSteps([three], [[]], ['x'.repeat(2_001)])).toEqual(
+        invalid('The own answer for "Pick a colour?" is longer than 2000 characters.'),
+      );
+    });
+  });
+
   it('refuses an option that has no digit in the dialog', () => {
     const many = single('Pick one?', 'A', 'B', 'C', 'D', 'E');
-    expect(answerKeys([many], [[4]])).toEqual(
+    expect(answerSteps([many], [[4]])).toEqual(
       invalid('"Pick one?" has more options than the app can choose.'),
     );
   });
@@ -262,7 +352,125 @@ describe('showsQuestion', () => {
   });
 });
 
+describe('chatKeys', () => {
+  it('chooses Chat about this by its digit after the options of the first question', () => {
+    expect(chatKeys([single('Pick a colour?', 'Red', 'Green', 'Blue'), pets])).toEqual(
+      Result.succeed(['5']),
+    );
+  });
+
+  // Probed: on a multiple choice's tab, Chat about this's digit ends the call as on a single choice.
+  it('chooses Chat about this by its digit below a multiple choice', () => {
+    expect(chatKeys([multiple('Pick sizes?', 'Small', 'Large')])).toEqual(Result.succeed(['4']));
+  });
+
+  it('reaches Chat about this after a fourth option with the digit 6', () => {
+    expect(chatKeys([color])).toEqual(Result.succeed(['6']));
+  });
+
+  it('moves down to Chat about this below options with previews and chooses it with Enter', () => {
+    expect(chatKeys([withPreviews])).toEqual(Result.succeed(['down', 'down', 'down', 'enter']));
+  });
+
+  it('refuses a first question whose options are unknown', () => {
+    expect(chatKeys([{ text: 'Keep Nx?' }])).toEqual(
+      invalid('"Keep Nx?" offers no options to choose.'),
+    );
+  });
+});
+
+describe('showsDialogRows', () => {
+  // As Claude Code v2.1.323 draws them (spec 049).
+  const three = single('Pick a colour?', 'Red', 'Green', 'Blue');
+  const singleDialog = [
+    ' ☐ Colour',
+    '',
+    'Pick a colour?',
+    '',
+    '❯ 1. Red',
+    '     Choose red.',
+    '  2. Green',
+    '  3. Blue',
+    '  4. Type something.',
+    '────────────────────────',
+    '  5. Chat about this',
+    '',
+    'Enter to select · ↑/↓ to navigate · Esc to cancel',
+  ];
+
+  it('finds Type something and Chat about this after the options of a single choice', () => {
+    expect(showsDialogRows(singleDialog.join('\n'), [three])).toBe(true);
+  });
+
+  it('reads through the colours of the screen', () => {
+    const coloured = singleDialog.map((line) => `\u001b[2m${line}\u001b[0m`).join('\n');
+
+    expect(showsDialogRows(coloured, [three])).toBe(true);
+  });
+
+  it('finds the rows of a multiple choice', () => {
+    const sizes = multiple('Pick sizes?', 'Small', 'Large');
+    const screen = [
+      '←  ☐ Size  ☐ Colour  ✔ Submit  →',
+      'Pick sizes?',
+      '❯ 1. [ ] Small',
+      '  2. [ ] Large',
+      '  3. [ ] Type something',
+      '     Submit',
+      '────────────────────────',
+      '  4. Chat about this',
+    ].join('\n');
+
+    expect(showsDialogRows(screen, [sizes])).toBe(true);
+  });
+
+  it('finds Chat about this without a digit below options with previews', () => {
+    const screen = [
+      ' ☐ Color',
+      'Pick a color?',
+      '❯ 1. Red                  ┌──────────┐',
+      '  2. Green                │ red      │',
+      '  3. Blue                 └──────────┘',
+      '                          Notes: press n to add notes',
+      '────────────────────────',
+      '  Chat about this',
+    ].join('\n');
+
+    expect(showsDialogRows(screen, [withPreviews])).toBe(true);
+  });
+
+  it('refuses rows at other digits than the question puts them', () => {
+    expect(showsDialogRows(singleDialog.join('\n'), [color])).toBe(false);
+  });
+
+  it('refuses a dialog without Chat about this', () => {
+    const screen = singleDialog.filter((line) => !line.includes('Chat about this')).join('\n');
+
+    expect(showsDialogRows(screen, [three])).toBe(false);
+  });
+
+  it('refuses a dialog without Type something', () => {
+    const screen = singleDialog.filter((line) => !line.includes('Type something')).join('\n');
+
+    expect(showsDialogRows(screen, [three])).toBe(false);
+  });
+
+  it('refuses a numbered Chat about this for a question with previews', () => {
+    expect(showsDialogRows(singleDialog.join('\n'), [withPreviews])).toBe(false);
+  });
+});
+
 describe('answerExcerpt', () => {
+  it('adds the own answers after the chosen labels, as Claude records them', () => {
+    expect(answerExcerpt([color, pets], [[], [1]], ['Purple', 'Hamster'])).toBe(
+      'Purple; Dog, Hamster',
+    );
+  });
+
+  it('records an own answer as it is typed, on one line', () => {
+    expect(answerExcerpt([color], [[]], [' Light\tblue '])).toBe('Light blue');
+  });
+
   it('joins the labels of each question, and the questions', () => {
     expect(answerExcerpt([color, pets], [[2], [0, 2]])).toBe('Blue; Cat, Fish');
   });

@@ -36,7 +36,9 @@ export type ActivityChange =
   /** Text the owner typed into a waiting dialog from the app, cut short. */
   | { readonly type: 'typed'; readonly excerpt: string }
   /** The options the owner chose for a waiting question from the app, cut short. */
-  | { readonly type: 'answered'; readonly excerpt: string };
+  | { readonly type: 'answered'; readonly excerpt: string }
+  /** The owner chose Chat about this for a waiting question from the app (spec 049). */
+  | { readonly type: 'chatted' };
 
 /** A change of one agent, before it gets its id and time. */
 export type NewActivity = ActivityChange & { readonly agent: ActivitySubject };

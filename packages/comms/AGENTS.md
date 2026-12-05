@@ -6,8 +6,8 @@ closes and marks in progress the planets' Gitea issues, it runs the brainstorm w
 the owner attaches to a prompt or a brainstorm message and attaches the chosen ones to approved issues in Gitea, it pushes a notification to the owner's devices when an agent
 needs them, it follows the background work and the subagents of Claude agents, and it keeps the
 pull requests agents attach to their conversation and reads their changes from Gitea. Its behaviour is specs 004, 005, 006, 007, 010,
-011, 013, 014, 015, 017, 018, 019, 020, 022, 023, 024, 025, 026, 027, 030, 031, 032, 034, 035 and
-038, under `pocket-comms/` in the flight archive (ADR 0023).
+011, 013, 014, 015, 017, 018, 019, 020, 022, 023, 024, 025, 026, 027, 030, 031, 032, 034, 035,
+038 and 049, under `pocket-comms/` in the flight archive (ADR 0023).
 Its one database, PostgreSQL, holds only the logbook (ADR 0024), and is optional
 (`COMMS_DATABASE_URL`). Seen completions, last status changes and the background work read from
 each session file live in server memory; the brainstorm is a JSON file in the state folder, attached images are files in its `images` folder, the push devices and the
@@ -91,14 +91,20 @@ The older files still name a planet `project`, the word from before spec 034.
   presses Enter: the owner submits a waiting agent question with the `enter` key. Do not add Enter to it,
   and do not route it through `prompt`, which submits.
 - Answering an agent question from the conversation (spec 030) presses the keys of Claude's `AskUserQuestion`
-  dialog, worked out in `answerKeys` from its behaviour as of Claude Code v2.1.323: a single
+  dialog, worked out in `answerSteps` from its behaviour as of Claude Code v2.1.323: a single
   choice's digit chooses and moves on, a multiple choice's digit toggles and `right` moves on, and
   `1` submits the review, which a lone single choice skips; a single choice whose options show
   previews moves by its digit and chooses with `enter`. `Input.answer` presses nothing unless
   the call is the latest entry of a Claude agent, has no result, and `showsQuestion` finds the
   fresh dialog on the screen; Herdr's status does not count, as it reports such an agent as done.
-  When Claude Code changes its dialog, probe it live and change `answerKeys` and its tests
-  together; never widen the keys API for it. The dialog ignores keys that reach it together as
+  Below a question's N options Claude draws `N+1. Type something` and `N+2. Chat about this`
+  (spec 049): `answerSteps` types an own answer there (a single choice: the digit, the text,
+  Enter; a multiple choice: Down N times, the text, Tab, Enter) between the keys, and `chatKeys`
+  chooses Chat about this (its digit, or Down past options with previews, which have no Type
+  something, and Enter). Both press nothing unless `showsDialogRows` finds the first question's
+  rows where the call puts them. When Claude Code changes its dialog, probe it live and change
+  `answerSteps`, `chatKeys` and their tests together; never widen the keys API for it (`5`, `6`
+  and `tab` are server-only dialog keys). The dialog ignores keys that reach it together as
   one input, so `sendKeys` sends each key in a request of its own, a pause (`keyGap`) apart.
 - Claude Code writes a waiting `AskUserQuestion` call to its session file only once it is
   answered, so the waiting call comes from the server's Claude hook

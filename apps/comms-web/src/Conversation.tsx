@@ -258,21 +258,29 @@ export const Conversation = ({
       if (fromField) setDialogText('');
     },
   });
-  // The options the owner chose for a waiting question, kept by its call so a new question starts
-  // empty and a failed send keeps them.
+  // The options and own answers the owner chose for a waiting question, kept by its call so a new
+  // question starts empty and a failed send keeps them.
   const [choices, setChoices] = useState<{
     readonly call: string;
     readonly chosen: ReadonlyArray<ReadonlyArray<number>>;
+    readonly texts: ReadonlyArray<string>;
   }>();
   const answer = useMutation({
     mutationFn: ({
       call,
       answers,
+      texts,
     }: {
       call: string;
       answers: ReadonlyArray<ReadonlyArray<number>>;
-    }) => client.answer(agentRef, call, answers),
+      texts: ReadonlyArray<string>;
+    }) =>
+      // Without an own answer the request stays as it was before own answers (spec 049).
+      texts.some((text) => text.trim() !== '')
+        ? client.answer(agentRef, call, answers, texts)
+        : client.answer(agentRef, call, answers),
   });
+  const chat = useMutation({ mutationFn: (call: string) => client.chat(agentRef, call) });
   // Only the latest send can fail visibly: a new one clears the reason of the others.
   const failure = prompt.error ?? keys.error ?? typed.error;
   // The keys wait for a send too, so an Enter can never overtake the text it should submit.
@@ -364,36 +372,56 @@ export const Conversation = ({
       ? { call: latest.id, questions: latest.questions }
       : undefined;
   const sentCall = answer.isSuccess ? answer.variables.call : undefined;
+  const chattedCall = chat.isSuccess ? chat.variables : undefined;
   const answerable = asking !== undefined && view === 'conversation';
-  const picked =
-    asking !== undefined && choices?.call === asking.call
-      ? choices.chosen
-      : (asking?.questions.map(() => []) ?? []);
+  const ownChoices = asking !== undefined && choices?.call === asking.call ? choices : undefined;
+  const picked = ownChoices?.chosen ?? asking?.questions.map(() => []) ?? [];
+  const texts = ownChoices?.texts ?? asking?.questions.map(() => '') ?? [];
+  // Only the latest of a send and a Chat about this can fail visibly: each clears the other.
+  const failedFor =
+    answer.error !== null
+      ? { error: answer.error, call: answer.variables?.call }
+      : chat.error !== null
+        ? { error: chat.error, call: chat.variables }
+        : undefined;
   const answerError =
-    asking === undefined || answer.error === null || answer.variables?.call !== asking.call
+    asking === undefined || failedFor === undefined || failedFor.call !== asking.call
       ? undefined
-      : answer.error instanceof RequestError && answer.error.problem === 'question-not-waiting'
-        ? `${answer.error.message} Check the Screen view.`
-        : answer.error.message;
+      : failedFor.error instanceof RequestError &&
+          failedFor.error.problem === 'question-not-waiting'
+        ? `${failedFor.error.message} Check the Screen view.`
+        : failedFor.error.message;
   const answering =
     asking === undefined || !answerable
       ? undefined
       : {
           call: asking.call,
           chosen: picked,
-          onChange: (question: number, options: ReadonlyArray<number>) =>
+          texts,
+          onChange: (question: number, options: ReadonlyArray<number>, text: string) =>
             setChoices({
               call: asking.call,
               chosen: picked.map((current, index) => (index === question ? options : current)),
+              texts: texts.map((current, index) => (index === question ? text : current)),
             }),
           onSend: () => {
             prompt.reset();
             keys.reset();
             typed.reset();
-            answer.mutate({ call: asking.call, answers: picked });
+            chat.reset();
+            answer.mutate({ call: asking.call, answers: picked, texts });
           },
           sending: answer.isPending && answer.variables.call === asking.call,
           sent: sentCall === asking.call,
+          onChat: () => {
+            prompt.reset();
+            keys.reset();
+            typed.reset();
+            answer.reset();
+            chat.mutate(asking.call);
+          },
+          chatting: chat.isPending && chat.variables === asking.call,
+          chatted: chattedCall === asking.call,
           ...(answerError === undefined ? {} : { error: answerError }),
         };
 
@@ -567,7 +595,7 @@ export const Conversation = ({
               <Activity label={conversation.data?.currentStep ?? 'Thinking…'} />
             ) : null}
             {/* Once answers are sent, a dialog still up shows again, so the owner sees what is left. */}
-            {dialogWaits && (answering === undefined || answering.sent) ? (
+            {dialogWaits && (answering === undefined || answering.sent || answering.chatted) ? (
               <Card title={`${kindLabel} needs your answer`}>
                 {/* Wrapped, so the whole question reads on a phone; the Screen view keeps the lines. */}
                 <TerminalScreen label={`Screen of ${name}`} text={screenText} wrap />

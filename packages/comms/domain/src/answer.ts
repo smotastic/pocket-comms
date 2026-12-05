@@ -1,7 +1,7 @@
 import * as Result from 'effect/Result';
 import { promptExcerpt } from './activity.js';
 import { InvalidInputError } from './errors.js';
-import type { DialogKey } from './input.js';
+import { MAX_TYPED_LENGTH, parseTyped, type DialogKey } from './input.js';
 import type { Question } from './conversation.js';
 
 // Claude's question dialog, as of Claude Code v2.1.323: each question is a tab and the dialog
@@ -9,20 +9,36 @@ import type { Question } from './conversation.js';
 // show previews: then the digit moves to the option and Enter chooses it. A multiple
 // choice's digit toggles its option and `right` moves on. One single-choice question is
 // submitted once chosen; any other call ends on a review whose option 1 submits it.
+//
+// Below the N options of a question without previews come `N+1. Type something` and
+// `N+2. Chat about this` (spec 049). A single choice's Type something digit moves to the row,
+// typed text fills it and Enter chooses it. A multiple choice's digit only toggles, so the keys
+// move down to the row, the text fills and checks it, Tab moves on to the tab's Submit row and
+// Enter leaves the tab. Chat about this ends the call at once; below options with previews it
+// has no digit and is reached by moving down past them.
 
-/** The digits of a question's options, in order; Claude offers at most four. */
-const DIGITS: ReadonlyArray<DialogKey> = ['1', '2', '3', '4'];
+/** The digits of the dialog's rows, in order: four options, Type something and Chat about this. */
+const DIGITS: ReadonlyArray<DialogKey> = ['1', '2', '3', '4', '5', '6'];
+
+/** Claude offers at most four options. */
+const MAX_OPTIONS = 4;
+
+/** One step of answering a dialog: keys to press, or text to type into it. */
+export type DialogStep = { readonly keys: ReadonlyArray<DialogKey> } | { readonly text: string };
 
 const invalid = (message: string) =>
   Result.fail(new InvalidInputError({ issues: [{ field: 'answers', message }] }));
 
+const optionsOf = (question: Question) => question.options ?? [];
+
 const checkChosen = (
   question: Question,
   chosen: ReadonlyArray<number>,
+  ownAnswer: boolean,
 ): Result.Result<void, InvalidInputError> => {
-  const options = question.options ?? [];
+  const options = optionsOf(question);
   if (options.length === 0) return invalid(`"${question.text}" offers no options to choose.`);
-  if (chosen.length === 0) return invalid(`Choose an option for "${question.text}".`);
+  if (chosen.length === 0 && !ownAnswer) return invalid(`Choose an option for "${question.text}".`);
   if (question.multiple !== true && chosen.length > 1) {
     return invalid(`Choose only one option for "${question.text}".`);
   }
@@ -32,20 +48,63 @@ const checkChosen = (
   if (new Set(chosen).size !== chosen.length) {
     return invalid(`Choose each option of "${question.text}" once.`);
   }
-  if (chosen.some((index) => index >= DIGITS.length)) {
+  if (chosen.some((index) => index >= MAX_OPTIONS)) {
     return invalid(`"${question.text}" has more options than the app can choose.`);
   }
   return Result.succeed(undefined);
 };
 
+// The own answer of a question as it is typed: none when blank, refused where the dialog offers
+// no Type something row or a single choice has an option too.
+const ownAnswerOf = (
+  question: Question,
+  chosen: ReadonlyArray<number>,
+  text: string | undefined,
+): Result.Result<string | undefined, InvalidInputError> => {
+  if (text === undefined || text.trim() === '') return Result.succeed(undefined);
+  if (question.previews === true) return invalid(`"${question.text}" takes no own answer.`);
+  if (question.multiple !== true && chosen.length > 0) {
+    return invalid(`Choose an option or write your own answer for "${question.text}", not both.`);
+  }
+  if (optionsOf(question).length > MAX_OPTIONS) {
+    return invalid(`"${question.text}" has more options than the app can choose.`);
+  }
+  const typed = parseTyped(text);
+  if (Result.isSuccess(typed)) return typed;
+  return invalid(
+    typed.failure.issues[0]?.message === 'Write an answer first.'
+      ? `Write your own answer for "${question.text}" in words.`
+      : `The own answer for "${question.text}" is longer than ${MAX_TYPED_LENGTH} characters.`,
+  );
+};
+
+// Steps with neighbouring keys merged into one step.
+const stepList = () => {
+  const steps: Array<DialogStep> = [];
+  return {
+    steps,
+    press: (...keys: ReadonlyArray<DialogKey>) => {
+      if (keys.length === 0) return;
+      const last = steps.at(-1);
+      if (last !== undefined && 'keys' in last)
+        steps[steps.length - 1] = { keys: [...last.keys, ...keys] };
+      else steps.push({ keys });
+    },
+    type: (text: string) => steps.push({ text }),
+  };
+};
+
+const digitOf = (row: number): DialogKey => DIGITS[row] ?? '1';
+
 /**
- * The keys that answer a fresh dialog with the chosen options' indexes, one list per question,
- * and submit it.
+ * The steps that answer a fresh dialog with the chosen options' indexes, one list per question,
+ * and each question's own answer (`texts`, one per question, empty for none), and submit it.
  */
-export const answerKeys = (
+export const answerSteps = (
   questions: ReadonlyArray<Question>,
   answers: ReadonlyArray<ReadonlyArray<number>>,
-): Result.Result<ReadonlyArray<DialogKey>, InvalidInputError> => {
+  texts: ReadonlyArray<string> = [],
+): Result.Result<ReadonlyArray<DialogStep>, InvalidInputError> => {
   if (answers.length !== questions.length) {
     return invalid(
       questions.length === 1
@@ -53,18 +112,55 @@ export const answerKeys = (
         : `Answer each of the ${questions.length} questions.`,
     );
   }
-  const keys: Array<DialogKey> = [];
+  if (texts.length !== 0 && texts.length !== questions.length) {
+    return invalid('Give one own answer per question, empty for none.');
+  }
+  const { steps, press, type } = stepList();
   for (const [index, question] of questions.entries()) {
     const chosen = answers[index] ?? [];
-    const checked = checkChosen(question, chosen);
+    const own = ownAnswerOf(question, chosen, texts[index]);
+    if (Result.isFailure(own)) return Result.fail(own.failure);
+    const checked = checkChosen(question, chosen, own.success !== undefined);
     if (Result.isFailure(checked)) return Result.fail(checked.failure);
-    keys.push(...chosen.flatMap((option) => DIGITS[option] ?? []));
-    if (question.multiple === true) keys.push('right');
-    else if (question.previews === true) keys.push('enter');
+    const options = optionsOf(question).length;
+    press(...chosen.map(digitOf));
+    if (question.multiple === true) {
+      if (own.success === undefined) press('right');
+      else {
+        press(...Array.from({ length: options }, (): DialogKey => 'down'));
+        type(own.success);
+        press('tab', 'enter');
+      }
+    } else if (own.success !== undefined) {
+      press(digitOf(options));
+      type(own.success);
+      press('enter');
+    } else if (question.previews === true) press('enter');
   }
   const submitsAtOnce = questions.length === 1 && questions[0]?.multiple !== true;
-  if (!submitsAtOnce) keys.push('1');
-  return Result.succeed(keys);
+  if (!submitsAtOnce) press('1');
+  return Result.succeed(steps);
+};
+
+/**
+ * The keys that choose Chat about this in a fresh dialog: below the first question's options, by
+ * its digit, or past options with previews and Enter.
+ */
+export const chatKeys = (
+  questions: ReadonlyArray<Question>,
+): Result.Result<ReadonlyArray<DialogKey>, InvalidInputError> => {
+  const first = questions[0];
+  if (first === undefined) return invalid('Answer the question.');
+  const options = optionsOf(first).length;
+  if (options === 0) return invalid(`"${first.text}" offers no options to choose.`);
+  if (options > MAX_OPTIONS) {
+    return invalid(`"${first.text}" has more options than the app can choose.`);
+  }
+  return Result.succeed(
+    first.previews === true
+      ? [...Array.from({ length: options }, (): DialogKey => 'down'), 'enter']
+      : [digitOf(options + 1)],
+  );
 };
 
 const TAB_ROW = /^\s*(?:←\s+)?[☐☒]/u;
@@ -126,15 +222,54 @@ export const showsQuestion = (screen: string, questions: ReadonlyArray<Question>
   );
 };
 
-/** The chosen labels for the timeline: each question's joined with ", ", the questions with "; ". */
+const rowPattern = (digit: number | undefined, label: string) =>
+  new RegExp(
+    `^\\s*(?:❯\\s*)?${digit === undefined ? '' : `${digit}\\.\\s+`}(?:\\[.\\]\\s+)?${label}`,
+    'u',
+  );
+
+/**
+ * Whether the dialog on the screen shows the rows below the first question's options where the
+ * call puts them: `N+1. Type something` and `N+2. Chat about this`, or, below options with previews, Chat
+ * about this without a digit and no Type something.
+ */
+export const showsDialogRows = (screen: string, questions: ReadonlyArray<Question>): boolean => {
+  const question = questions[0];
+  if (question === undefined) return false;
+  const lines = screen.replace(ESCAPES, '').split('\n');
+  const tabRow = lastIndexOf(lines, TAB_ROW);
+  const dialog = tabRow === -1 ? lines : lines.slice(tabRow);
+  const shows = (pattern: RegExp) => dialog.some((line) => pattern.test(line));
+  const options = optionsOf(question).length;
+  return question.previews === true
+    ? shows(rowPattern(undefined, 'Chat about this')) &&
+        !shows(rowPattern(undefined, '(?:\\d+\\.\\s+)?(?:\\[.\\]\\s+)?Type something'))
+    : shows(rowPattern(options + 1, 'Type something')) &&
+        shows(rowPattern(options + 2, 'Chat about this'));
+};
+
+// An own answer as it is typed, or none.
+const typedOrNone = (text: string | undefined): ReadonlyArray<string> => {
+  const typed = parseTyped(text ?? '');
+  return Result.isSuccess(typed) ? [typed.success] : [];
+};
+
+/**
+ * The answers for the timeline, as Claude records them: each question's chosen labels and own
+ * answer joined with ", ", the questions with "; ".
+ */
 export const answerExcerpt = (
   questions: ReadonlyArray<Question>,
   answers: ReadonlyArray<ReadonlyArray<number>>,
+  texts: ReadonlyArray<string> = [],
 ): string =>
   promptExcerpt(
     questions
       .map((question, index) =>
-        (answers[index] ?? []).map((option) => question.options?.[option]?.label ?? '').join(', '),
+        [
+          ...(answers[index] ?? []).map((option) => question.options?.[option]?.label ?? ''),
+          ...typedOrNone(texts[index]),
+        ].join(', '),
       )
       .join('; '),
   );

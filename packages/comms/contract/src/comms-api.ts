@@ -291,6 +291,11 @@ export const ConversationEntry = Schema.Union([
             description: 'Several options may be chosen; given together with `options`.',
             examples: [false],
           }),
+          previews: optional(Schema.Boolean, {
+            description:
+              "The options show previews; Claude's dialog then offers no own answer. Left out otherwise.",
+            examples: [true],
+          }),
         }).annotate({ identifier: 'Question', description: 'One question and its answer.' }),
       ),
       {
@@ -460,9 +465,33 @@ export const AnswerRequest = Schema.Struct({
       description: "One list per question of the call, in the call's order.",
       examples: [[[2], [0, 2]]],
     }),
+  texts: optional(
+    Schema.Array(Schema.String.check(Schema.isMaxLength(2_000)))
+      .check(Schema.isMaxLength(4))
+      .annotate({
+        description:
+          "The owner's own answer for each question, typed into Claude's Type something row; empty for none.",
+        examples: [['', 'Medium']],
+      }),
+    {
+      description:
+        "One own answer per question of the call, in the call's order; left out for none. A single choice takes an option or an own answer, a multiple choice both.",
+      examples: [['', 'Medium']],
+    },
+  ),
 }).annotate({
   identifier: 'AnswerRequest',
   description: "The owner's answer to a waiting question.",
+});
+
+export const ChatRequest = Schema.Struct({
+  call: Schema.String.annotate({
+    description: "The waiting question call: its conversation entry's id.",
+    examples: ['toolu_01ABC'],
+  }),
+}).annotate({
+  identifier: 'ChatRequest',
+  description: 'Chat about this for a waiting question, instead of answering it.',
 });
 
 export const ActivityAgent = Schema.Struct({
@@ -558,6 +587,13 @@ export const ActivityEvent = Schema.Union([
         'The chosen options, each question\'s joined with ", " and the questions with "; ", at most 80 characters.',
       examples: ['Blue; Cat, Fish'],
     }),
+  }),
+  Schema.Struct({
+    type: activityType(
+      'chatted',
+      "The owner chose Chat about this for an agent's question from the app; the question stays unanswered.",
+    ),
+    ...activityFields,
   }),
 ]).annotate({ identifier: 'ActivityEvent', description: 'One event of the activity timeline.' });
 
@@ -1824,6 +1860,18 @@ const group = HttpApiGroup.make('agents')
         summary: 'Answer a question',
         description:
           "Answers the agent's waiting question call with the chosen options by pressing the keys of its dialog, and submits it. Answers `409` and presses nothing when the call is not the latest entry of a blocked Claude agent, has a result, or is not on the agent's screen.",
+      }),
+    ),
+    HttpApiEndpoint.post('chat', '/agents/:agent/chat', {
+      params: agent,
+      payload: ChatRequest,
+      success: HttpApiSchema.NoContent,
+      error: [...problems, Problems.Conflict, Problems.Validation],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Chat about a question',
+        description:
+          "Chooses Chat about this in the agent's waiting question dialog: Claude stops the questions unanswered and waits for the owner's message. Answers `409` and presses nothing when the call is not the latest entry of a Claude agent, has a result, or its fresh dialog with Chat about this where the call puts it is not on the agent's screen.",
       }),
     ),
     HttpApiEndpoint.post('seen', '/agents/:agent/seen', {

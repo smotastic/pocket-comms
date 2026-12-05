@@ -145,13 +145,20 @@ export interface CommsClient {
   readonly keys: (ref: string, keys: ReadonlyArray<Key>) => Promise<void>;
   /**
    * Answers the waiting question call `call` with the chosen options' indexes, one list per
-   * question; a `question-not-waiting` problem says why the dialog cannot take the answer.
+   * question, and the own answers (`texts`, one per question, empty for none); a
+   * `question-not-waiting` problem says why the dialog cannot take the answer.
    */
   readonly answer: (
     ref: string,
     call: string,
     answers: ReadonlyArray<ReadonlyArray<number>>,
+    texts?: ReadonlyArray<string>,
   ) => Promise<void>;
+  /**
+   * Chooses Chat about this for the waiting question call `call`: Claude stops the questions
+   * unanswered and waits for a message.
+   */
+  readonly chat: (ref: string, call: string) => Promise<void>;
   readonly seen: (ref: string) => Promise<void>;
   /** Removes the agent's worktree and closes its workspace; `force` discards its changes. */
   readonly closeAgent: (ref: string, force: boolean) => Promise<void>;
@@ -425,10 +432,15 @@ export const makeCommsClient = (baseUrl: string): CommsClient => {
       run((api) => api.agents.text({ ...agent(ref), payload: { text } })).then(() => undefined),
     keys: (ref, keys) =>
       run((api) => api.agents.keys({ ...agent(ref), payload: { keys } })).then(() => undefined),
-    answer: (ref, call, answers) =>
-      run((api) => api.agents.answer({ ...agent(ref), payload: { call, answers } })).then(
-        () => undefined,
-      ),
+    answer: (ref, call, answers, texts) =>
+      run((api) =>
+        api.agents.answer({
+          ...agent(ref),
+          payload: { call, answers, ...(texts === undefined ? {} : { texts }) },
+        }),
+      ).then(() => undefined),
+    chat: (ref, call) =>
+      run((api) => api.agents.chat({ ...agent(ref), payload: { call } })).then(() => undefined),
     seen: (ref) => run((api) => api.agents.seen(agent(ref))).then(() => undefined),
     closeAgent: (ref, force) =>
       run((api) => api.agents.close({ ...agent(ref), payload: { force } })).then(() => undefined),

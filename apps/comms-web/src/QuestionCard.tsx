@@ -3,6 +3,7 @@ import {
   Button,
   Card,
   ChoiceList,
+  Input,
   List,
   ListItem,
   Stack,
@@ -20,17 +21,27 @@ export type QuestionCardQuestion = {
   readonly options?: ReadonlyArray<{ readonly label: string; readonly description?: string }>;
   /** Several options may be chosen. */
   readonly multiple?: boolean;
+  /** The options show previews, so Claude offers no own answer. */
+  readonly previews?: boolean;
 };
 
 /** What the owner chose so far in a question the app can answer, and how the send went. */
 export type QuestionAnswering = {
   /** The chosen options' indexes, one list per question. */
   readonly chosen: ReadonlyArray<ReadonlyArray<number>>;
-  readonly onChange: (question: number, chosen: ReadonlyArray<number>) => void;
+  /** The own answers, one per question, empty for none. */
+  readonly texts: ReadonlyArray<string>;
+  /** One question's new options and own answer. */
+  readonly onChange: (question: number, chosen: ReadonlyArray<number>, text: string) => void;
   readonly onSend: () => void;
   readonly sending: boolean;
   /** The answers reached the agent; the card shows them until the session records them. */
   readonly sent: boolean;
+  /** Chooses Chat about this instead of answering. */
+  readonly onChat: () => void;
+  readonly chatting: boolean;
+  /** Chat about this reached the agent. */
+  readonly chatted: boolean;
   readonly error?: string;
 };
 
@@ -48,11 +59,18 @@ const Answer = ({ text }: { readonly text: string }) => (
   </Text>
 );
 
-const chosenLabels = (question: QuestionCardQuestion, chosen: ReadonlyArray<number>) =>
-  chosen.map((index) => question.options?.[index]?.label ?? '').join(', ');
+const sentAnswer = (question: QuestionCardQuestion, chosen: ReadonlyArray<number>, text: string) =>
+  [
+    ...chosen.map((index) => question.options?.[index]?.label ?? ''),
+    ...(text.trim() === '' ? [] : [text.trim()]),
+  ].join(', ');
 
-// The options of each question to choose from, and one send for all of them, so a mis-tap never
-// leaves the agent's dialog half answered.
+const CHAT_NOTE =
+  'Your choices are not sent. Claude stops the questions and waits for your message.';
+
+// The options of each question to choose from, with an own answer where Claude offers one, and
+// one send for all of them, so a mis-tap never leaves the agent's dialog half answered. A single
+// choice takes an option or an own answer: one clears the other.
 const Answerable = ({
   questions,
   answering,
@@ -61,41 +79,81 @@ const Answerable = ({
   readonly answering: QuestionAnswering;
 }) => {
   const chosenOf = (index: number) => answering.chosen[index] ?? [];
-  const complete = questions.every((_, index) => chosenOf(index).length > 0);
+  const textOf = (index: number) => answering.texts[index] ?? '';
+  const complete = questions.every(
+    (_, index) => chosenOf(index).length > 0 || textOf(index).trim() !== '',
+  );
+  const busy = answering.sending || answering.chatting;
   return (
     <Stack gap="md">
-      {questions.map((question, index) => (
-        // Questions never move, and two may share a text.
-        <Stack gap="xs" key={index}>
-          <Header question={question} />
-          <ChoiceList
-            label={question.text}
-            multiple={question.multiple === true}
-            options={(question.options ?? []).map((option, value) => ({
-              value: String(value),
-              label: option.label,
-              ...(option.description === undefined ? {} : { description: option.description }),
-            }))}
-            value={chosenOf(index).map(String)}
-            onChange={(values) =>
-              answering.onChange(
-                index,
-                values.map(Number).sort((a, b) => a - b),
-              )
-            }
-            isDisabled={answering.sending}
-          />
-        </Stack>
-      ))}
+      {questions.map((question, index) => {
+        const single = question.multiple !== true;
+        return (
+          // Questions never move, and two may share a text.
+          <Stack gap="xs" key={index}>
+            <Header question={question} />
+            <ChoiceList
+              label={question.text}
+              multiple={!single}
+              options={(question.options ?? []).map((option, value) => ({
+                value: String(value),
+                label: option.label,
+                ...(option.description === undefined ? {} : { description: option.description }),
+              }))}
+              value={chosenOf(index).map(String)}
+              onChange={(values) =>
+                answering.onChange(
+                  index,
+                  values.map(Number).sort((a, b) => a - b),
+                  single && values.length > 0 ? '' : textOf(index),
+                )
+              }
+              isDisabled={busy}
+            />
+            {question.previews === true ? null : (
+              <Input
+                label={
+                  question.header === undefined
+                    ? `Your own answer to question ${index + 1}`
+                    : `Your own answer to ${question.header}`
+                }
+                value={textOf(index)}
+                onChange={(event) =>
+                  answering.onChange(
+                    index,
+                    single && event.target.value.trim() !== '' ? [] : chosenOf(index),
+                    event.target.value,
+                  )
+                }
+                disabled={busy}
+              />
+            )}
+          </Stack>
+        );
+      })}
       {answering.error === undefined ? null : <Alert>{answering.error}</Alert>}
       <Button
         onClick={answering.onSend}
-        disabled={!complete}
+        disabled={!complete || answering.chatting}
         pending={answering.sending}
         pendingLabel="Sending answers…"
       >
         Send answers
       </Button>
+      <Stack gap="xs">
+        <Button
+          variant="secondary"
+          onClick={answering.onChat}
+          disabled={answering.sending}
+          pending={answering.chatting}
+          pendingLabel="Choosing Chat about this…"
+        >
+          Chat about this
+        </Button>
+        <Text tone="muted" size="sm">
+          {CHAT_NOTE}
+        </Text>
+      </Stack>
     </Stack>
   );
 };
@@ -114,7 +172,7 @@ export const QuestionCard = ({
   readonly state: 'waiting' | 'answered' | 'unanswered';
   readonly answering?: QuestionAnswering;
 }) => {
-  if (answering !== undefined && !answering.sent) {
+  if (answering !== undefined && !answering.sent && !answering.chatted) {
     return (
       <Card>
         <Answerable questions={questions} answering={answering} />
@@ -131,9 +189,16 @@ export const QuestionCard = ({
               <Stack gap="xs">
                 <Header question={question} />
                 <Text>{question.text}</Text>
-                {answering !== undefined ? (
-                  <Answer text={chosenLabels(question, answering.chosen[index] ?? [])} />
-                ) : state !== 'answered' ? null : question.answer === undefined ? (
+                {answering?.sent === true ? (
+                  <Answer
+                    text={sentAnswer(
+                      question,
+                      answering.chosen[index] ?? [],
+                      answering.texts[index] ?? '',
+                    )}
+                  />
+                ) : answering !== undefined ? null : state !==
+                  'answered' ? null : question.answer === undefined ? (
                   <Text tone="muted" size="sm">
                     Answered
                   </Text>
@@ -144,7 +209,11 @@ export const QuestionCard = ({
             </ListItem>
           ))}
         </List>
-        {answering !== undefined ? (
+        {answering?.chatted === true ? (
+          <Text tone="muted" size="sm">
+            You chose to chat about this. Write your message below.
+          </Text>
+        ) : answering !== undefined ? (
           <Tag>Sent</Tag>
         ) : state === 'answered' ? null : (
           <Text tone="muted" size="sm">

@@ -41,6 +41,8 @@ export const activityText = (event: ActivityEventView): string => {
       return `You typed: ${event.excerpt}`;
     case 'answered':
       return `You answered: ${event.excerpt}`;
+    case 'chatted':
+      return 'You chose to chat about the questions';
   }
 };
 

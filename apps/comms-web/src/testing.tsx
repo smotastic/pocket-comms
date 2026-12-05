@@ -89,6 +89,8 @@ export interface FakeState {
   typeGate?: Promise<void>;
   /** A failure for the next answer to a question, as the server would report it. */
   answerFailure?: RequestError;
+  /** A failure for the next Chat about this, as the server would report it. */
+  chatFailure?: RequestError;
   /** A failure for the next image upload. */
   uploadFailure?: string;
   /** Whether the server transcribes voice messages. */
@@ -209,7 +211,11 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     voiceMessages: [] as Array<Blob>,
     keys: [] as Array<[string, ReadonlyArray<Key>]>,
     typed: [] as Array<[string, string]>,
-    answers: [] as Array<[string, string, ReadonlyArray<ReadonlyArray<number>>]>,
+    answers: [] as Array<
+      | [string, string, ReadonlyArray<ReadonlyArray<number>>]
+      | [string, string, ReadonlyArray<ReadonlyArray<number>>, ReadonlyArray<string>]
+    >,
+    chats: [] as Array<[string, string]>,
     seen: [] as Array<string>,
     registered: [] as Array<string>,
     /** Every send on a mission, as `<planet> #<number> <lane>`. */
@@ -325,11 +331,17 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     keys: async (ref, keys) => {
       calls.keys.push([ref, keys]);
     },
-    answer: async (ref, call, answers) => {
+    answer: async (ref, call, answers, texts) => {
       const failure = state.answerFailure;
       state.answerFailure = undefined;
       if (failure !== undefined) throw failure;
-      calls.answers.push([ref, call, answers]);
+      calls.answers.push(texts === undefined ? [ref, call, answers] : [ref, call, answers, texts]);
+    },
+    chat: async (ref, call) => {
+      const failure = state.chatFailure;
+      state.chatFailure = undefined;
+      if (failure !== undefined) throw failure;
+      calls.chats.push([ref, call]);
     },
     seen: async (ref) => {
       calls.seen.push(ref);
