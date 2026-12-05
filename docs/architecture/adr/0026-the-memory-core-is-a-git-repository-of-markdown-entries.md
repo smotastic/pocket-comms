@@ -1,0 +1,60 @@
+# ADR 0026 — The memory core is a git repository of Markdown entries
+
+- **Status:** Accepted
+- **Date:** 2026-12-05
+- **Related:** ADR 0019 (amended); ADR 0023; ADR 0024; spec 051 (`pocket-comms/051-memory-core-and-alert-to-dos`
+  in the flight archive); issue #45
+- **Approved by:** the owner's grilling of 2026-12-05 (issue #45, flight rules, section 2)
+
+## TL;DR
+
+Pocket Comms gets a **memory core**: one git repository per instance of Markdown entries (to-dos
+now, notes later). Pocket Comms is its only writer and commits as the mission bot; agents reach
+it through the API. The first use is alerts: an alert becomes a to-do, and the owner starts an
+investigation from it with one tap.
+
+## Context
+
+Issue #45 asked for an Investigate button on Discord alerts. The alerts come from Alertmanager and
+Grafana through a plain Discord webhook, which cannot carry interactive buttons; a real button
+needs a public endpoint (which breaks the Tailscale-only boundary) or a Discord bot. The owner
+also wants Pocket Comms to become a second brain with notes and to-dos. So the alert goes to a
+store that Pocket Comms owns, and the owner acts on it in the app.
+
+A to-do is not an issue: it can be work outside any planet, and a note is knowledge, not work.
+The logbook (ADR 0024) is append-only and not meant for the owner to edit or read outside the app.
+
+## Options
+
+| Criterion                         | Git repository of Markdown | Local folder only | PostgreSQL table |
+| --------------------------------- | -------------------------- | ----------------- | ---------------- |
+| History of every change           | ✅ git                     | ❌                | ⚠️ own code      |
+| Readable and editable outside     | ✅ Gitea, Obsidian         | ✅ on the server  | ❌               |
+| Works on any machine of the owner | ✅ clone                   | ❌ server only    | ⚠️ with the app  |
+| Needs a migration                 | ✅ none                    | ✅ none           | ❌ yes           |
+
+## Decision
+
+- **One memory core per instance**, named by the setting `COMMS_MEMORY_CORE` (its git URL on the
+  app's Gitea). This instance's is `smotastic/memory-core`, default branch `main`.
+- **Pocket Comms is the only writer.** It keeps a clone in its state folder, pulls before every
+  write, commits once per change and pushes as the **mission bot**. This widens ADR 0019: the bot
+  also writes the memory core. A failed push keeps the commit; the next write pushes it.
+- **Agents never push to it.** They speak to it through the Pocket Comms API, so its default
+  branch may be `main`, unlike the flight archive's (ADR 0023).
+- **Entries by kind.** `todos/<id>.md` and `notes/<id>.md`, each with the same base frontmatter
+  (`id`, `kind`, `created`, `tags`), plus a `README.md` that describes the layout. A to-do adds
+  `status`, `source`, `planet`, `alert`, `resolved`, `agent` and `from` (a later `[[note-id]]`
+  wiki link). The domain renders and parses the format; a file it cannot read is skipped.
+- **Alerts arrive through the normal API**, behind the Tailscale identity check: pocket-cloud's
+  containers call the home server's tailnet URL and arrive with the owner's login. There is no
+  token and no route outside the guard.
+
+## Consequences
+
+- **Positive:** notes can come later as a new kind, not a new store; the owner can read and edit
+  entries in Gitea or Obsidian; no migration.
+- **Negative / trade-offs:** a git round trip on every write; an edit by the owner in Gitea while
+  Pocket Comms writes can fail one write (it never forces a push); the mission bot needs write
+  access to one more repository.
+- **Follow-ups:** notes, to-dos by hand, and to-dos from notes are later flights.

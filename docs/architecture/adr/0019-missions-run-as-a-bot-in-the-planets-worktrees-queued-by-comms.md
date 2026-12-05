@@ -1,6 +1,6 @@
 # ADR 0019 — Missions run as a bot in the planets' worktrees, queued by Pocket Comms
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by ADR 0026)
 - **Date:** 2026-11-27
 - **Related:** ADR 0016, ADR 0018; spec 035; [the vision](../../mission-control.md)
 - **Approved by:** the owner's grilling of 2026-11-27 (flight rules, section 2)
