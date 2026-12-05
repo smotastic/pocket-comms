@@ -659,6 +659,9 @@ describe('Hc.layerSocket raw input', () => {
           'pageup',
           'pagedown',
           '4',
+          '5',
+          '6',
+          'tab',
         ]),
       ).pipe(Effect.provide(layerSocket({ path: server.path, keyGap: '1 millis' })));
 
@@ -672,6 +675,9 @@ describe('Hc.layerSocket raw input', () => {
         [0, '\u001b[5~'],
         [0, '\u001b[6~'],
         [0, '4'],
+        [0, '5'],
+        [0, '6'],
+        [0, '\t'],
         [2, ''],
       ]);
     }).pipe(Effect.scoped),

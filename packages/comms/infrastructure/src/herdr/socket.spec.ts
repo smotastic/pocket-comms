@@ -397,6 +397,21 @@ describe('Herdr.layerSocket', () => {
     }).pipe(Effect.scoped),
   );
 
+  it.live('sends Tab as its terminal sequence and the higher digits by name', () =>
+    Effect.gen(function* () {
+      const server = yield* fakeHerdrServer(lists);
+      yield* MultiplexerOutbound.use((herdr) =>
+        herdr.sendKeys('wJ:p1', ['5', 'tab', '6']),
+      ).pipe(Effect.provide(layerSocket({ path: server.path, keyGap: '1 millis' })));
+
+      expect(server.requests.map((request) => [request.method, request.params])).toEqual([
+        ['agent.send_keys', { target: 'wJ:p1', keys: ['5'] }],
+        ['pane.send_text', { pane_id: 'wJ:p1', text: '\t' }],
+        ['agent.send_keys', { target: 'wJ:p1', keys: ['6'] }],
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
   it.live(
     'keeps an agent paged away from its question waiting until Herdr reports another status',
     () =>

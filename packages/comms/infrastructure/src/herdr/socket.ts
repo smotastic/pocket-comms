@@ -94,15 +94,16 @@ const WorkspaceRecord = Schema.Struct({
 });
 
 // Herdr has no names for Page Up and Page Down, so they go to the pane as the terminal's own
-// sequences; the other keys keep Herdr's names.
-const PAGE_SEQUENCES: Partial<Record<DialogKey, string>> = {
+// sequences, as Tab does, whose name Herdr does not promise; the other keys keep Herdr's names.
+const TEXT_SEQUENCES: Partial<Record<DialogKey, string>> = {
   pageup: '\u001b[5~',
   pagedown: '\u001b[6~',
+  tab: '\t',
 };
 
-// One key as Herdr takes it: a page sequence as text, any other key by its name.
+// One key as Herdr takes it: a terminal sequence as text, any other key by its name.
 const keyRequest = (paneId: string, key: DialogKey) => {
-  const sequence = PAGE_SEQUENCES[key];
+  const sequence = TEXT_SEQUENCES[key];
   return sequence === undefined
     ? { method: 'agent.send_keys', params: { target: paneId, keys: [key] } }
     : { method: 'pane.send_text', params: { pane_id: paneId, text: sequence } };
