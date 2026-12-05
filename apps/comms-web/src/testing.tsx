@@ -30,6 +30,8 @@ import {
   type SubagentEventView,
   type SubagentView,
   type TaskCreatedView,
+  type TodoView,
+  type InvestigationStartedView,
   type TaskStartSend,
   type TaskStartSentView,
   type TaskStartView,
@@ -162,6 +164,11 @@ export interface FakeState {
   readonly agentUsage: Map<string, AgentUsageView>;
   /** The usage for the overview. */
   usage: OverallUsageView;
+  /** Whether the instance has a memory core, and its to-dos by id (spec 051). */
+  memoryCore: boolean;
+  readonly todos: Map<string, TodoView>;
+  /** What the next Investigate answers; it names the investigation in the to-do. */
+  investigated: InvestigationStartedView | RequestError;
 }
 
 /**
@@ -220,7 +227,10 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
         ],
         default: undefined,
       },
-      pi: { choices: [{ id: 'openai/gpt-6-luna', label: 'openai/gpt-6-luna' }], default: undefined },
+      pi: {
+        choices: [{ id: 'openai/gpt-6-luna', label: 'openai/gpt-6-luna' }],
+        default: undefined,
+      },
       missions: {
         choices: [
           { id: 'opus', label: 'Opus' },
@@ -237,6 +247,14 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     },
     agentUsage: new Map(),
     usage: { limits: undefined, today: { inputTokens: 0, outputTokens: 0, cost: undefined } },
+    memoryCore: true,
+    todos: new Map(),
+    investigated: {
+      workspace: 'w7',
+      branch: 'chore/investigate-x',
+      path: '/worktrees/chore-investigate-x',
+      agent: { ref: 'chore-investigate-x', started: true, prompted: true },
+    },
     ...initial,
   };
   const calls = {
@@ -289,6 +307,9 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     taskStartSends: [] as Array<[string, TaskStartSend]>,
     dismissedTaskStarts: [] as Array<string>,
     startedInWorktree: [] as Array<[string, number, string, AgentToStart, string?]>,
+    /** Every Investigate, as `[id, agent, model?]`, and every Mark done by id. */
+    investigations: [] as Array<[string, AgentToStart, string?]>,
+    todosDone: [] as Array<string>,
     savedModelDefaults: [] as Array<ModelDefaultsView>,
     changedModels: [] as Array<[string, string]>,
     usageSince: [] as Array<number>,
@@ -482,9 +503,58 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
       calls.dismissedTaskStarts.push(ref);
       state.taskStarts.delete(ref);
     },
+    todos: async () => {
+      const todos = [...state.todos.values()]
+        .filter((todo) => todo.status === 'open')
+        .map((todo) => ({
+          id: todo.id,
+          title: todo.title,
+          source: todo.source,
+          planet: todo.planet,
+          status: todo.status,
+          created: todo.created,
+          resolved: todo.resolved,
+          investigation:
+            todo.investigation === null
+              ? null
+              : { branch: todo.investigation.branch, agent: todo.investigation.agent },
+        }));
+      return { configured: state.memoryCore, todos };
+    },
+    todo: async (id) => {
+      const todo = state.todos.get(id);
+      if (todo === undefined) throw new RequestError(`The memory core has no to-do ${id}.`, 404);
+      return todo;
+    },
+    markTodoDone: async (id) => {
+      calls.todosDone.push(id);
+      const todo = state.todos.get(id);
+      if (todo === undefined) throw new RequestError(`The memory core has no to-do ${id}.`, 404);
+      const done = { ...todo, status: 'done' as const };
+      state.todos.set(id, done);
+      return done;
+    },
+    investigate: async (id, kind, model) => {
+      calls.investigations.push(model === undefined ? [id, kind] : [id, kind, model]);
+      if (state.investigated instanceof RequestError) throw state.investigated;
+      const todo = state.todos.get(id);
+      if (todo !== undefined) {
+        state.todos.set(id, {
+          ...todo,
+          investigation: {
+            branch: state.investigated.branch,
+            agent: state.investigated.agent?.ref ?? '',
+            live: true,
+          },
+        });
+      }
+      return state.investigated;
+    },
     startAgentInWorktree: async (planet, number, branch, kind, model) => {
       calls.startedInWorktree.push(
-        model === undefined ? [planet, number, branch, kind] : [planet, number, branch, kind, model],
+        model === undefined
+          ? [planet, number, branch, kind]
+          : [planet, number, branch, kind, model],
       );
       if (state.startedInWorktree instanceof RequestError) throw state.startedInWorktree;
       return state.startedInWorktree;

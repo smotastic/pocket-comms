@@ -275,6 +275,35 @@ _Avoid_: buddy app, recorder, device
 Voice messages the pocket buddy recorded but has not yet delivered.
 _Avoid_: queue, pending, drafts
 
+### The memory core
+
+**Memory core**:
+The one git repository of an instance that holds the owner's entries as Markdown files: to-dos
+and, later, notes. Only Pocket Comms writes it; it is never a planet.
+_Avoid_: brain, second brain, knowledge base, vault
+
+**Entry**:
+One Markdown file in the memory core; its kind is **to-do** or **note**.
+_Avoid_: record, document, item
+
+**To-do**:
+An entry for open work, such as one an alert made; it is **open** or **done**.
+_Avoid_: task (that is a new task's), ticket, issue (that is the tracker's)
+
+**Note**:
+An entry that holds knowledge; a to-do can come from a note.
+_Avoid_: memo, page
+
+**Alert**:
+A message of the owner's monitoring (Alertmanager or Grafana) that something is wrong; one
+**firing** of it lasts from its start until it resolves.
+_Avoid_: notification (that is the push to the owner's devices), incident, alarm
+
+**Investigation**:
+An agent the owner starts from an alert's to-do to find the cause and suggest next steps; it
+changes nothing without the owner.
+_Avoid_: diagnosis agent, triage (that is Autopilot's)
+
 ### Reaching the owner
 
 **Notification**:
@@ -288,8 +317,8 @@ _Avoid_: client, subscriber, device (for the pocket buddy)
 ### The install
 
 **Instance**:
-One running Pocket Comms with its own configuration file, state folder, logbook and flight
-archive; instances share nothing. An instance without a Gitea URL has no forge.
+One running Pocket Comms with its own configuration file, state folder, logbook, flight archive
+and memory core; instances share nothing. An instance without a Gitea URL has no forge.
 _Avoid_: deployment, server (for the whole install), tenant
 
 **Release tarball**:

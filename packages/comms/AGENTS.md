@@ -7,7 +7,8 @@ the owner attaches to a prompt or a brainstorm message and attaches the chosen o
 needs them, it follows the background work and the subagents of Claude agents, and it keeps the
 pull requests agents attach to their conversation and reads their changes from Gitea. Its behaviour is specs 004, 005, 006, 007, 010,
 011, 013, 014, 015, 017, 018, 019, 020, 022, 023, 024, 025, 026, 027, 030, 031, 032, 034, 035,
-038, 048 and 049, under `pocket-comms/` in the flight archive (ADR 0023).
+038, 048, 049 and 051, under `pocket-comms/` in the flight archive (ADR 0023). It keeps the
+memory core, where alerts become to-dos that the owner investigates (spec 051, ADR 0026).
 Its one database, PostgreSQL, holds only the logbook (ADR 0024), and is optional
 (`COMMS_DATABASE_URL`). Seen completions, last status changes and the background work read from
 each session file live in server memory; the brainstorm is a JSON file in the state folder, attached images are files in its `images` folder, the push devices and the
@@ -26,55 +27,59 @@ The older files still name a planet `project`, the word from before spec 034.
 
 ## Where each file type goes
 
-| What                                                                           | Where                                                       |
-| ------------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| `CommsApi`, wire schemas (shared by server and web)                            | `contract`                                                  |
-| Agents, the overview rules, prompt and key rules, conversation entries, access | `domain`                                                    |
-| New task rules (planets order, branch, task, agent name)                       | `domain` (`src/task.ts`)                                    |
-| Issue rules (remote, order, branch, task text, work per issue)                 | `domain` (`src/issue.ts`)                                   |
-| Brainstorm entries, issue and edit proposals, issue reads, brainstorm images   | `domain` (`src/brainstorm.ts`)                              |
-| Image rules (kinds, ids, limits, paths in a prompt)                            | `domain` (`src/image.ts`)                                   |
-| Voice message rules, the speech-to-text service                                | `@smotastic/pocket-agent` (`./speech`), wired by the server |
-| Suggested replies, the quick replies' rules and default list                   | `domain` (`src/replies.ts`)                                 |
-| Usage rules (records, Claude price table, sums, limit reports)                 | `domain` (`src/usage.ts`)                                   |
-| Model rules (Claude aliases, the Pi list, `--model`, `/model`)                 | `domain` (`src/model.ts`)                                   |
-| The model defaults file; Pi's model list (`pi --list-models`)                  | `infrastructure` (`src/model-settings`, `src/pi-models`)    |
-| The quick replies file                                                         | `infrastructure` (`src/quick-replies`)                      |
-| Pull request rules (pages, the list, the unified diff and its limits)          | `domain` (`src/pull-request.ts`)                            |
-| The attached pull requests file                                                | `infrastructure` (`src/pull-requests`)                      |
-| Task start rules (delivery, the start of an agent, an issue's recovery)        | `domain` (`src/task-start.ts`)                              |
-| Planet and preflight rules (seed, registry, checks, autonomy level)            | `domain` (`src/planet.ts`)                                  |
-| Which repositories are planets, the seed at start, preflight and its reuse     | `application` (`src/use-cases/planet*.ts`)                  |
-| The planets file                                                               | `infrastructure` (`src/planets`)                            |
-| Starting an agent and its first prompt, kept as a task start                   | `application` (`src/use-cases/agent-launch.ts`)             |
-| Mission rules (lanes, queue, facts → state, log, first prompt)                 | `domain` (`src/mission.ts`)                                 |
-| Sending missions, the mission queue's loop, abort, resume, outcome             | `application` (`src/use-cases/missions.use-case.ts`)        |
-| The missions file; the mission bot (Gitea as the bot, the worktree's git)      | `infrastructure` (`src/missions`, `src/mission-bot`)        |
-| The mission agent's Claude settings (auto mode, deny list)                     | `apps/comms-server/mission/claude-settings.json`            |
-| The agent skill of a mission (post, merge and report as the bot)               | `apps/comms-server/skills/comms-mission`                    |
-| The task starts file                                                           | `infrastructure` (`src/task-starts`)                        |
-| The agent skill that attaches a pull request                                   | `apps/comms-server/skills/comms-attach-pull-request`        |
-| The flight rules and flight skills every agent gets (ADR 0016)                 | `apps/comms-server/skills/flight-*`                         |
-| Linking the skills into the agents' skills folders                             | `apps/comms-server` (`src/skills.ts`, `src/link-skills.ts`) |
-| The image store                                                                | `infrastructure` (`src/images`)                             |
-| Activity rules (snapshot diff, what is kept, prompt excerpts)                  | `domain` (`src/activity.ts`)                                |
-| The activity recorder and timeline, read from the logbook                      | `application` (`src/use-cases/activity*`)                   |
-| Logbook rules (kinds, entries, what a save changed, preflight changes)         | `domain` (`src/logbook.ts`)                                 |
-| Recording and reading the logbook, the observed stores, the preflight check    | `application` (`src/use-cases/logbook*`, `preflight-watch`) |
-| The logbook in PostgreSQL, its migrations and `runMigrations`                  | `infrastructure` (`src/logbook`)                            |
-| The migration step                                                             | `apps/comms-server` (`src/migrate.ts`)                      |
-| When an agent notifies, the notification's text                                | `domain` (`src/notification.ts`)                            |
-| The push watcher: when an agent notifies                                       | `application` (`src/use-cases/notify*`)                     |
-| The push devices and keys, the sender, the push endpoints, the service worker  | `@smotastic/pocket-push`, wired by the server and web app   |
-| Pi's tools and instructions, the brainstorm turns                              | `application` (`src/tools`, `src/use-cases/brainstorm*`)    |
-| Pi's runtime and login                                                         | `@smotastic/pocket-agent` (ADR 0014), wired by the server   |
-| The brainstorm file                                                            | `infrastructure` (`src/brainstorm`)                         |
-| `AgentsInbound`, `TasksInbound`, `IssuesInbound`, ports, use cases             | `application` (`src/ports`, `src/use-cases`, `src/testing`) |
-| Herdr socket, git, Gitea over HTTP, session files, memory                      | `infrastructure`                                            |
-| HTTP handlers, problems, identity guard, health, web app route                 | `api`                                                       |
-| Composition root, config, OpenAPI document                                     | `apps/comms-server`                                         |
-| Web app                                                                        | `apps/comms-web`                                            |
-| Pocket buddy, a voice client of the contract (speech, brainstorm)              | `apps/buddy`                                                |
+| What                                                                             | Where                                                       |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `CommsApi`, wire schemas (shared by server and web)                              | `contract`                                                  |
+| Agents, the overview rules, prompt and key rules, conversation entries, access   | `domain`                                                    |
+| New task rules (planets order, branch, task, agent name)                         | `domain` (`src/task.ts`)                                    |
+| Issue rules (remote, order, branch, task text, work per issue)                   | `domain` (`src/issue.ts`)                                   |
+| Brainstorm entries, issue and edit proposals, issue reads, brainstorm images     | `domain` (`src/brainstorm.ts`)                              |
+| Image rules (kinds, ids, limits, paths in a prompt)                              | `domain` (`src/image.ts`)                                   |
+| Voice message rules, the speech-to-text service                                  | `@smotastic/pocket-agent` (`./speech`), wired by the server |
+| Suggested replies, the quick replies' rules and default list                     | `domain` (`src/replies.ts`)                                 |
+| Usage rules (records, Claude price table, sums, limit reports)                   | `domain` (`src/usage.ts`)                                   |
+| Model rules (Claude aliases, the Pi list, `--model`, `/model`)                   | `domain` (`src/model.ts`)                                   |
+| The model defaults file; Pi's model list (`pi --list-models`)                    | `infrastructure` (`src/model-settings`, `src/pi-models`)    |
+| The quick replies file                                                           | `infrastructure` (`src/quick-replies`)                      |
+| Pull request rules (pages, the list, the unified diff and its limits)            | `domain` (`src/pull-request.ts`)                            |
+| The attached pull requests file                                                  | `infrastructure` (`src/pull-requests`)                      |
+| Task start rules (delivery, the start of an agent, an issue's recovery)          | `domain` (`src/task-start.ts`)                              |
+| Planet and preflight rules (seed, registry, checks, autonomy level)              | `domain` (`src/planet.ts`)                                  |
+| Which repositories are planets, the seed at start, preflight and its reuse       | `application` (`src/use-cases/planet*.ts`)                  |
+| The planets file                                                                 | `infrastructure` (`src/planets`)                            |
+| Starting an agent and its first prompt, kept as a task start                     | `application` (`src/use-cases/agent-launch.ts`)             |
+| Mission rules (lanes, queue, facts → state, log, first prompt)                   | `domain` (`src/mission.ts`)                                 |
+| Sending missions, the mission queue's loop, abort, resume, outcome               | `application` (`src/use-cases/missions.use-case.ts`)        |
+| The missions file; the mission bot (Gitea as the bot, the worktree's git)        | `infrastructure` (`src/missions`, `src/mission-bot`)        |
+| The mission agent's Claude settings (auto mode, deny list)                       | `apps/comms-server/mission/claude-settings.json`            |
+| The agent skill of a mission (post, merge and report as the bot)                 | `apps/comms-server/skills/comms-mission`                    |
+| Memory core rules (entries, the file format, alerts → to-dos, the investigation) | `domain` (`src/memory-core.ts`)                             |
+| The to-dos: alerts, list, done, investigate, diagnosis                           | `application` (`src/use-cases/todos.use-case.ts`)           |
+| The memory core's clone (pull, commit, push as the mission bot)                  | `infrastructure` (`src/memory-core`)                        |
+| The agent skill that sends an investigation's diagnosis                          | `apps/comms-server/skills/comms-memory-core`                |
+| The task starts file                                                             | `infrastructure` (`src/task-starts`)                        |
+| The agent skill that attaches a pull request                                     | `apps/comms-server/skills/comms-attach-pull-request`        |
+| The flight rules and flight skills every agent gets (ADR 0016)                   | `apps/comms-server/skills/flight-*`                         |
+| Linking the skills into the agents' skills folders                               | `apps/comms-server` (`src/skills.ts`, `src/link-skills.ts`) |
+| The image store                                                                  | `infrastructure` (`src/images`)                             |
+| Activity rules (snapshot diff, what is kept, prompt excerpts)                    | `domain` (`src/activity.ts`)                                |
+| The activity recorder and timeline, read from the logbook                        | `application` (`src/use-cases/activity*`)                   |
+| Logbook rules (kinds, entries, what a save changed, preflight changes)           | `domain` (`src/logbook.ts`)                                 |
+| Recording and reading the logbook, the observed stores, the preflight check      | `application` (`src/use-cases/logbook*`, `preflight-watch`) |
+| The logbook in PostgreSQL, its migrations and `runMigrations`                    | `infrastructure` (`src/logbook`)                            |
+| The migration step                                                               | `apps/comms-server` (`src/migrate.ts`)                      |
+| When an agent notifies, the notification's text                                  | `domain` (`src/notification.ts`)                            |
+| The push watcher: when an agent notifies                                         | `application` (`src/use-cases/notify*`)                     |
+| The push devices and keys, the sender, the push endpoints, the service worker    | `@smotastic/pocket-push`, wired by the server and web app   |
+| Pi's tools and instructions, the brainstorm turns                                | `application` (`src/tools`, `src/use-cases/brainstorm*`)    |
+| Pi's runtime and login                                                           | `@smotastic/pocket-agent` (ADR 0014), wired by the server   |
+| The brainstorm file                                                              | `infrastructure` (`src/brainstorm`)                         |
+| `AgentsInbound`, `TasksInbound`, `IssuesInbound`, ports, use cases               | `application` (`src/ports`, `src/use-cases`, `src/testing`) |
+| Herdr socket, git, Gitea over HTTP, session files, memory                        | `infrastructure`                                            |
+| HTTP handlers, problems, identity guard, health, web app route                   | `api`                                                       |
+| Composition root, config, OpenAPI document                                       | `apps/comms-server`                                         |
+| Web app                                                                          | `apps/comms-web`                                            |
+| Pocket buddy, a voice client of the contract (speech, brainstorm)                | `apps/buddy`                                                |
 
 ## Rules of this service
 
@@ -242,6 +247,15 @@ The older files still name a planet `project`, the word from before spec 034.
 - A notification carries only the agent's name, its planet and at most 120 characters of its question
   or last message. Every Web Push message must show a notification on the device (the service worker
   `apps/comms-web/src/sw.ts`, which the build bundles on its own into `/sw.js`, never skips one), or the browser drops the subscription.
+- The memory core (spec 051, ADR 0026) is written only by this server, in its clone, as the
+  mission bot: every change pulls with a rebase, commits once and pushes, never forces. A refused
+  push keeps the commit for the next write, even one that changes nothing; when such a commit
+  conflicts with the memory core, the memory core wins and the change at hand is written again.
+  A to-do is read only from the file its id names, and written only inside `todos/`. Agents reach it only through the API (the
+  `comms-memory-core` skill); never give an agent the clone or the bot's credentials. The domain
+  owns the file format and skips any file it cannot read. Alerts come through the identity guard
+  like every request: pocket-cloud's containers call the tailnet URL and carry the owner's login.
+  An investigation's first prompt asks it to change nothing; nothing enforces that.
 - After a contract change run `pnpm nx run comms-server:openapi` and commit the document.
 
 ## Run and test

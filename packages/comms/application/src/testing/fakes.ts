@@ -14,6 +14,7 @@ import {
   parsePullRequestPath,
   parseRemote,
   type Agent,
+  type Entry,
   type ChangedFile,
   type TaskStart,
   type PullRequestRef,
@@ -69,7 +70,11 @@ import {
   DeployError,
   MissionsStoreError,
   LogbookStoreError,
+  MemoryCoreError,
+  MemoryCoreNotConfiguredError,
+  MemoryCorePushError,
 } from '../errors.js';
+import { MemoryCoreOutbound } from '../ports/memory-core.outbound.port.js';
 import { MissionBotOutbound } from '../ports/mission-bot.outbound.port.js';
 import {
   DeployOutbound,
@@ -275,6 +280,20 @@ export class FakeState extends Context.Service<
     }>;
     /** The endpoints whose push service answers that the subscription is gone. */
     readonly goneEndpoints: Set<string>;
+    /**
+     * The memory core (spec 051): whether the instance has one, its entries by id, every commit
+     * with the ids it wrote, and why a write fails (`failure`, nothing kept) or is not pushed
+     * (`pushFailure`, kept).
+     */
+    readonly memoryCore: {
+      configured: boolean;
+      readonly entries: Map<string, Entry>;
+      /** Ids of files in the memory core that cannot be read. */
+      readonly unreadable: Set<string>;
+      readonly commits: Array<{ readonly message: string; readonly ids: ReadonlyArray<string> }>;
+      failure: string | undefined;
+      pushFailure: string | undefined;
+    };
     /** The owner's saved quick replies, none until saved. */
     quickReplies: ReadonlyArray<string> | undefined;
     /** Why the quick replies store fails, when it does. */
@@ -978,6 +997,40 @@ const missionBot = (fake: FakeState['Service']): MissionBotOutbound['Service'] =
   };
 };
 
+// The memory core: entries in memory; a write keeps its to-dos unless it fails before the commit.
+const memoryCore = (fake: FakeState['Service']): MemoryCoreOutbound['Service'] => ({
+  get configured() {
+    return fake.memoryCore.configured;
+  },
+  entries: () =>
+    Effect.suspend(() => {
+      if (!fake.memoryCore.configured) return Effect.fail(new MemoryCoreNotConfiguredError());
+      const entries = [...fake.memoryCore.entries.values()];
+      return Effect.succeed({
+        entries,
+        fileIds: new Set([...entries.map((entry) => entry.id), ...fake.memoryCore.unreadable]),
+      });
+    }),
+  write: (todos, message) =>
+    Effect.suspend(
+      (): Effect.Effect<
+        void,
+        MemoryCoreError | MemoryCoreNotConfiguredError | MemoryCorePushError
+      > => {
+        const core = fake.memoryCore;
+        if (!core.configured) return Effect.fail(new MemoryCoreNotConfiguredError());
+        if (core.failure !== undefined) {
+          return Effect.fail(new MemoryCoreError({ reason: core.failure }));
+        }
+        for (const todo of todos) core.entries.set(todo.id, todo);
+        if (todos.length > 0) core.commits.push({ message, ids: todos.map((todo) => todo.id) });
+        return core.pushFailure === undefined
+          ? Effect.void
+          : Effect.fail(new MemoryCorePushError({ reason: core.pushFailure }));
+      },
+    ),
+});
+
 /** The Activity events the fake logbook holds, oldest first. */
 export const activityIn = (fake: FakeState['Service']): ReadonlyArray<ActivityEvent> =>
   fake.logbook.flatMap((entry) => {
@@ -1105,6 +1158,14 @@ export const fakeLayer = () => {
         pushRemoveFailure: undefined,
         pushes: [],
         goneEndpoints: new Set(),
+        memoryCore: {
+          configured: true,
+          entries: new Map(),
+          unreadable: new Set(),
+          commits: [],
+          failure: undefined,
+          pushFailure: undefined,
+        },
         quickReplies: undefined,
         quickRepliesFailure: undefined,
         speech: { available: true, text: '', failure: undefined, clips: [] },
@@ -1210,6 +1271,7 @@ export const fakeLayer = () => {
                 return 'sent' as const;
               }),
           }),
+          Context.add(MemoryCoreOutbound, memoryCore(fake)),
           Context.add(TaskStartsOutbound, {
             load: Effect.suspend(() => taskStartsStore(fake, () => [...fake.taskStarts.values()])),
             put: (start) =>

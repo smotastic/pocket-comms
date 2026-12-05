@@ -18,6 +18,7 @@ import {
   UsageInbound,
   SpeechInbound,
   FlightArchiveInbound,
+  TodosInbound,
   LogbookInbound,
   TasksInbound,
   logbookStoresLayer,
@@ -33,6 +34,7 @@ import {
   MissionBot,
   Deploy,
   FlightArchive,
+  MemoryCore,
   Logbook,
   Missions,
   Planets,
@@ -105,6 +107,11 @@ export interface ServerOptions {
   readonly seedExclude?: ReadonlyArray<string>;
   /** The git URL of the instance's flight archive (spec 042); none makes agents ask the owner. */
   readonly flightArchive?: Option.Option<string>;
+  /**
+   * The git URL of the instance's memory core on the app's Gitea (spec 051); none, or no Gitea,
+   * leaves the to-dos off.
+   */
+  readonly memoryCore?: Option.Option<string>;
   /** The logbook's PostgreSQL database (ADR 0024); none leaves the logbook not set up. */
   readonly database?: Option.Option<Redacted.Redacted<string>>;
   /**
@@ -135,13 +142,34 @@ export const services = ({
   missionToken,
   deployScript,
   flightArchive,
+  memoryCore,
   database,
   missionSettings,
   missionStatusLine,
   stateDir,
   speech,
-}: Omit<ServerOptions, 'allowedLogin' | 'webDist'>) =>
-  Layer.mergeAll(
+}: Omit<ServerOptions, 'allowedLogin' | 'webDist'>) => {
+  const missionBot = MissionBot.layer({
+    // Without a forge there is no Gitea to work on, so the mission bot has no token.
+    url: Option.getOrElse(gitea.url, () => ''),
+    token: Option.isSome(gitea.url) ? missionToken : Option.none(),
+    stateDir,
+    settingsPath: missionSettings,
+    statusLine:
+      missionStatusLine === undefined
+        ? undefined
+        : [...missionStatusLine, join(stateDir, UsageLimits.LIMITS_FOLDER)],
+  });
+  // The memory core commits and pushes as the mission bot (ADR 0026); it needs a Gitea.
+  const memoryCoreLayer = Option.match(
+    Option.all({ url: memoryCore ?? Option.none(), giteaUrl: gitea.url }),
+    {
+      onNone: () => MemoryCore.layerNone,
+      onSome: ({ url, giteaUrl }) =>
+        MemoryCore.layer({ url, giteaUrl, stateDir }).pipe(Layer.provide(missionBot)),
+    },
+  );
+  return Layer.mergeAll(
     multiplexer === 'hc'
       ? Hc.layerSocket({ path: hcSocketPath, agentArgs })
       : Herdr.layerSocket({ path: socketPath, agentArgs }),
@@ -167,17 +195,8 @@ export const services = ({
     TaskStarts.layerFile({ folder: stateDir }),
     Planets.layerFile({ folder: stateDir }),
     Missions.layerFile({ folder: stateDir }),
-    MissionBot.layer({
-      // Without a forge there is no Gitea to work on, so the mission bot has no token.
-      url: Option.getOrElse(gitea.url, () => ''),
-      token: Option.isSome(gitea.url) ? missionToken : Option.none(),
-      stateDir,
-      settingsPath: missionSettings,
-      statusLine:
-        missionStatusLine === undefined
-          ? undefined
-          : [...missionStatusLine, join(stateDir, UsageLimits.LIMITS_FOLDER)],
-    }),
+    missionBot,
+    memoryCoreLayer,
     UsageLimits.layer({ stateDir }),
     Autopilot.layerFile({ folder: stateDir }),
     Deploy.layer({ script: deployScript ?? Option.none(), stateDir }),
@@ -186,6 +205,7 @@ export const services = ({
     Seen.layerMemory,
     StatusHistory.layerMemory,
   );
+};
 
 /** The logbook in its database, or not set up without one (ADR 0024). */
 export const logbookLayer = (database: Option.Option<Redacted.Redacted<string>>) =>
@@ -236,6 +256,7 @@ export const server = ({ allowedLogin, webDist, seedExclude, ...adapters }: Serv
       AutopilotInbound.layer,
       seedPlanetsLayer(seedExclude ?? []),
       FlightArchiveInbound.layer,
+      TodosInbound.layer,
       LogbookInbound.layer,
       ModelsInbound.layer,
       UsageInbound.layer,

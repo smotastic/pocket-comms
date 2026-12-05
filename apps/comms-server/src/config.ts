@@ -84,6 +84,9 @@ export const serverConfig = Config.all({
   ),
   // The git URL of the instance's flight archive (spec 042, ADR 0023); none makes agents ask.
   flightArchive: optionalString('COMMS_FLIGHT_ARCHIVE'),
+  // The git URL of the instance's memory core on the app's Gitea (spec 051, ADR 0026); none
+  // leaves the to-dos off.
+  memoryCore: optionalString('COMMS_MEMORY_CORE'),
   // The brainstorm's state (spec 013).
   stateDir: Config.String('COMMS_STATE_DIR').pipe(
     Config.withDefault(join(homedir(), '.pocket-comms')),

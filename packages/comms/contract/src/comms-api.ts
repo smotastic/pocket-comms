@@ -792,6 +792,21 @@ export const RegisterPlanetRequest = Schema.Struct({
 /** The agents the app can start in a new worktree. */
 export const AGENTS_TO_START = ['claude', 'pi'] as const;
 
+export const AgentToStart = Schema.Struct({
+  kind: Schema.Literals(AGENTS_TO_START).annotate({
+    description: 'The agent to start.',
+    examples: ['claude'],
+  }),
+  model: optional(Schema.String.check(Schema.isMaxLength(200)), {
+    description: 'A model of `GET /models` for the kind; none starts on the Settings default.',
+    examples: ['sonnet'],
+  }),
+}).annotate({
+  identifier: 'AgentToStart',
+  description: 'The agent to start.',
+  examples: [{ kind: 'claude' }],
+});
+
 export const CreateTaskRequest = Schema.Struct({
   planet: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)).annotate({
     description: 'The name of a planet of `GET /planets`.',
@@ -806,22 +821,10 @@ export const CreateTaskRequest = Schema.Struct({
     description: 'The new branch, `<type>/<kebab-description>`; it must not exist yet.',
     examples: ['feat/dark-mode-toggle'],
   }),
-  agent: optional(
-    Schema.Struct({
-      kind: Schema.Literals(AGENTS_TO_START).annotate({
-        description: 'The agent to start.',
-        examples: ['claude'],
-      }),
-      model: optional(Schema.String.check(Schema.isMaxLength(200)), {
-        description: 'A model of `GET /models` for the kind; none starts on the Settings default.',
-        examples: ['sonnet'],
-      }),
-    }).annotate({ identifier: 'AgentToStart', description: 'The agent to start.' }),
-    {
-      description: 'The agent to start in the new worktree; none starts no agent.',
-      examples: [{ kind: 'claude' }],
-    },
-  ),
+  agent: optional(AgentToStart, {
+    description: 'The agent to start in the new worktree; none starts no agent.',
+    examples: [{ kind: 'claude' }],
+  }),
   imageIds: optional(Schema.Array(ImageId).check(Schema.isMaxLength(5)), {
     description: "Up to five uploaded images for the agent's first prompt; they need an agent.",
     examples: [['k5w3x7q2m4n6p3r2s4t6v5x2z4']],
@@ -2610,6 +2613,310 @@ export const FlightArchive = Schema.Struct({
   description: "Where this instance's flight archive is.",
 });
 
+const Labels = Schema.Record(Schema.String, Schema.String);
+
+// Alertmanager and Grafana send many more fields, and add new ones over time; the webhook schemas
+// declare them as allowed, so a new field never loses an alert.
+const OtherFields = Schema.Record(Schema.String, Schema.Unknown);
+
+export const AlertInWebhook = Schema.StructWithRest(
+  Schema.Struct({
+    status: Schema.Literals(['firing', 'resolved']).annotate({
+      description: 'Whether the alert fires or resolved.',
+      examples: ['firing'],
+    }),
+    labels: Labels.annotate({
+      description: 'The alert labels; `alertname` names it, `planet` picks the planet.',
+      examples: [{ alertname: 'VmDiskFilling', severity: 'warning' }],
+    }),
+    annotations: optional(Labels, {
+      description: 'The annotations; `summary` titles the to-do, `description` explains it.',
+      examples: [{ summary: 'Colima VM disk / is 84 % full' }],
+    }),
+    startsAt: Schema.String.check(Schema.isMinLength(10), Schema.isMaxLength(64)).annotate({
+      description: 'When the firing started, as an RFC 3339 time.',
+      examples: ['2026-12-05T08:14:00Z'],
+    }),
+    endsAt: optional(Schema.String.check(Schema.isMaxLength(64)), {
+      description: 'When the alert resolved, for a resolved alert.',
+      examples: ['2026-12-05T09:00:00Z'],
+    }),
+    fingerprint: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)).annotate({
+      description: 'The alert by its labels; with `startsAt` it names one firing.',
+      examples: ['3f9a1c2b7d4e5f60'],
+    }),
+    generatorURL: optional(Schema.String.check(Schema.isMaxLength(4_000)), {
+      description: 'Where the alert comes from.',
+      examples: ['http://localhost:9090/graph?g0.expr=up'],
+    }),
+    dashboardURL: optional(Schema.String.check(Schema.isMaxLength(4_000)), {
+      description: "Grafana's dashboard of the alert.",
+      examples: ['http://localhost:3001/d/abc'],
+    }),
+    panelURL: optional(Schema.String.check(Schema.isMaxLength(4_000)), {
+      description: "Grafana's panel of the alert.",
+      examples: ['http://localhost:3001/d/abc?viewPanel=2'],
+    }),
+  }),
+  [OtherFields],
+).annotate({
+  identifier: 'AlertInWebhook',
+  description: 'One alert of an Alertmanager or Grafana webhook; other fields are ignored.',
+});
+
+export const AlertWebhook = Schema.StructWithRest(
+  Schema.Struct({
+    alerts: Schema.Array(AlertInWebhook)
+      .check(Schema.isMaxLength(500))
+      .annotate({
+        description: 'The alerts of the group.',
+        examples: [
+          [
+            {
+              status: 'firing',
+              labels: { alertname: 'VmDiskFilling' },
+              startsAt: '2026-12-05T08:14:00Z',
+              fingerprint: '3f9a1c2b7d4e5f60',
+            },
+          ],
+        ],
+      }),
+  }),
+  [OtherFields],
+).annotate({
+  identifier: 'AlertWebhook',
+  description: 'An Alertmanager or Grafana webhook; only its alerts are read.',
+});
+
+export const AlertsReceived = Schema.Struct({
+  created: Schema.Array(Schema.String).annotate({
+    description: 'The ids of the new to-dos.',
+    examples: [['2026-12-05-vm-disk-filling']],
+  }),
+  changed: Schema.Array(Schema.String).annotate({
+    description: 'The ids of the to-dos the alerts changed.',
+    examples: [[]],
+  }),
+}).annotate({ identifier: 'AlertsReceived', description: 'What the alerts did to the to-dos.' });
+
+export const TodoIdParam = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z0-9._-]{1,100}$/u),
+).annotate({ description: "The to-do's id.", examples: ['2026-12-05-vm-disk-filling'] });
+
+const IsoTime = Schema.String.annotate({
+  description: 'An ISO time.',
+  examples: ['2026-12-05T08:14:30.000Z'],
+});
+
+const todoSummaryFields = {
+  id: TodoIdParam,
+  title: Schema.String.annotate({ description: 'The title.', examples: ['Disk is 84 % full'] }),
+  source: Schema.Literal('alert').annotate({
+    description: 'Where the to-do comes from.',
+    examples: ['alert'],
+  }),
+  planet: Schema.String.annotate({
+    description: 'The planet an investigation runs on.',
+    examples: ['pocket-cloud'],
+  }),
+  status: Schema.Literals(['open', 'done']).annotate({
+    description: 'Open work, or done.',
+    examples: ['open'],
+  }),
+  created: IsoTime,
+  resolved: Schema.NullOr(Schema.String).annotate({
+    description: 'When its alert resolved.',
+    examples: [null],
+  }),
+};
+
+const InvestigationRef = Schema.Struct({
+  branch: Schema.String.annotate({
+    description: "The investigation's branch.",
+    examples: ['chore/investigate-2026-12-05-vm-disk-filling'],
+  }),
+  agent: Schema.String.annotate({
+    description: "The investigation's agent name.",
+    examples: ['chore-investigate-2026-12-05-vm'],
+  }),
+}).annotate({ identifier: 'InvestigationRef', description: 'The investigation of a to-do.' });
+
+export const TodoSummary = Schema.Struct({
+  ...todoSummaryFields,
+  investigation: Schema.NullOr(InvestigationRef).annotate({
+    description: 'The investigation, when one started.',
+    examples: [null],
+  }),
+}).annotate({ identifier: 'TodoSummary', description: 'A to-do as the lists show it.' });
+
+export const TodoList = Schema.Struct({
+  configured: Schema.Boolean.annotate({
+    description: 'The instance has a memory core.',
+    examples: [true],
+  }),
+  todos: Schema.Array(TodoSummary).annotate({
+    description: 'The open to-dos, newest first.',
+    examples: [[]],
+  }),
+}).annotate({ identifier: 'TodoList', description: 'The open to-dos of the memory core.' });
+
+export const Todo = Schema.Struct({
+  ...todoSummaryFields,
+  startsAt: IsoTime,
+  labels: Labels.annotate({
+    description: "The alert's labels.",
+    examples: [{ alertname: 'VmDiskFilling' }],
+  }),
+  description: Schema.String.annotate({
+    description: "The alert's description, Markdown.",
+    examples: ['Check `docker system df`.'],
+  }),
+  links: Schema.Array(
+    Schema.Struct({
+      label: Schema.String.annotate({ description: 'What the link shows.', examples: ['Source'] }),
+      url: Schema.String.annotate({
+        description: 'The link.',
+        examples: ['http://localhost:9090/graph'],
+      }),
+    }).annotate({ identifier: 'TodoLink', description: 'A link of the alert.' }),
+  ).annotate({ description: "The alert's links.", examples: [[]] }),
+  diagnosis: Schema.NullOr(Schema.String).annotate({
+    description: "The investigation's diagnosis, Markdown.",
+    examples: [null],
+  }),
+  investigation: Schema.NullOr(
+    Schema.Struct({
+      ...InvestigationRef.fields,
+      live: Schema.Boolean.annotate({
+        description: 'Its agent still runs.',
+        examples: [true],
+      }),
+    }).annotate({
+      identifier: 'TodoInvestigation',
+      description: 'The investigation, live or not.',
+    }),
+  ).annotate({ description: 'The investigation, when one started.', examples: [null] }),
+}).annotate({ identifier: 'Todo', description: 'One to-do with its details.' });
+
+export const InvestigateRequest = Schema.Struct({
+  agent: AgentToStart,
+}).annotate({
+  identifier: 'InvestigateRequest',
+  description: 'Start the investigation of a to-do with this agent.',
+});
+
+export const InvestigationStarted = Schema.Struct({
+  ...TaskCreated.fields,
+  todoNote: optional(Schema.String, {
+    description: 'Why the to-do does not name the investigation.',
+    examples: ['The to-do does not name the investigation: Gitea is down.'],
+  }),
+}).annotate({
+  identifier: 'InvestigationStarted',
+  description: "The investigation's new task, and its agent.",
+});
+
+export const DiagnosisRequest = Schema.Struct({
+  text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(20_000)).annotate({
+    description: 'The diagnosis, Markdown: the cause, the evidence and the next steps.',
+    examples: ['The build cache grew by 12 GB. Prune it with `docker builder prune`.'],
+  }),
+}).annotate({ identifier: 'DiagnosisRequest', description: "An investigation's diagnosis." });
+
+const todoParams = { id: TodoIdParam };
+
+const alerts = HttpApiGroup.make('alerts')
+  .add(
+    HttpApiEndpoint.post('receive', '/alerts', {
+      payload: AlertWebhook,
+      success: AlertsReceived,
+      error: Problems.ServiceUnavailable,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Receive alerts',
+        description:
+          'Takes an Alertmanager or Grafana webhook and writes one to-do per alert firing in the memory core: a new firing adds an open to-do and notifies the owner, a repeat updates it, a resolve closes a to-do nobody investigates. `503` when the instance has no memory core, or the write failed; a to-do that was committed but not pushed is pushed by the next call.',
+      }),
+    ),
+  )
+  .middleware(TailscaleIdentity)
+  .middleware(ValidationMiddleware)
+  .prefix('/api/v1')
+  .annotateMerge(
+    OpenApi.annotations({
+      title: 'Alerts',
+      description: "The owner's monitoring alerts, which become to-dos (spec 051).",
+    }),
+  );
+
+const todos = HttpApiGroup.make('todos')
+  .add(
+    HttpApiEndpoint.get('list', '/todos', {
+      success: TodoList,
+      error: Problems.ServiceUnavailable,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'List the open to-dos',
+        description: 'The open to-dos of the memory core, newest first.',
+      }),
+    ),
+    HttpApiEndpoint.get('read', '/todos/:id', {
+      params: todoParams,
+      success: Todo,
+      error: [Problems.NotFound, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Read a to-do',
+        description: 'One to-do with its alert, links, diagnosis and investigation.',
+      }),
+    ),
+    HttpApiEndpoint.post('done', '/todos/:id/done', {
+      params: todoParams,
+      success: Todo,
+      error: [Problems.NotFound, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({ summary: 'Mark a to-do done', description: 'Closes the to-do.' }),
+    ),
+    HttpApiEndpoint.post('investigate', '/todos/:id/investigate', {
+      params: todoParams,
+      payload: InvestigateRequest,
+      success: InvestigationStarted.pipe(HttpApiSchema.status(201)),
+      error: [
+        Problems.NotFound,
+        Problems.Conflict,
+        Problems.Validation,
+        Problems.ServiceUnavailable,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Investigate a to-do',
+        description:
+          "Starts a task as `POST /tasks` does on the to-do's planet, on `chore/investigate-<id>`, with the agent and the alert as its first prompt, and names the investigation in the to-do. `409` when the to-do has one already.",
+      }),
+    ),
+    HttpApiEndpoint.post('diagnose', '/todos/:id/diagnosis', {
+      params: todoParams,
+      payload: DiagnosisRequest,
+      success: Todo,
+      error: [Problems.NotFound, Problems.Validation, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Write a to-do's diagnosis",
+        description:
+          "The investigation's diagnosis, written as the to-do's `## Diagnosis`; it replaces an earlier one.",
+      }),
+    ),
+  )
+  .middleware(TailscaleIdentity)
+  .middleware(ValidationMiddleware)
+  .prefix('/api/v1')
+  .annotateMerge(
+    OpenApi.annotations({
+      title: 'To-dos',
+      description: "The memory core's to-dos and their investigations (spec 051).",
+    }),
+  );
+
 const flightArchive = HttpApiGroup.make('flightArchive')
   .add(
     HttpApiEndpoint.get('read', '/flight-archive', { success: FlightArchive }).annotateMerge(
@@ -3323,6 +3630,8 @@ export const CommsApi = HttpApi.make('comms')
   .add(taskStarts)
   .add(autopilot)
   .add(flightArchive)
+  .add(alerts)
+  .add(todos)
   .add(logbook)
   .add(models)
   .add(usage)

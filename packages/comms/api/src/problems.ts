@@ -18,6 +18,46 @@ export const forbidden = forbiddenProblem({
 });
 
 export const problems = {
+  memoryCoreNotConfigured: () =>
+    Effect.fail(
+      serviceUnavailableProblem({
+        slug: 'memory-core-not-configured',
+        title: 'The instance has no memory core',
+        detail: "Set COMMS_MEMORY_CORE to the git URL of the memory core on the app's Gitea.",
+      }),
+    ),
+  memoryCoreUnavailable: (error: { readonly reason: string }) =>
+    Effect.fail(
+      serviceUnavailableProblem({
+        slug: 'memory-core-unavailable',
+        title: 'The memory core cannot be written',
+        detail: error.reason,
+      }),
+    ),
+  memoryCoreNotPushed: (error: { readonly reason: string }) =>
+    Effect.fail(
+      serviceUnavailableProblem({
+        slug: 'memory-core-not-pushed',
+        title: 'The change is saved but not pushed',
+        detail: `${error.reason} The next change pushes it.`,
+      }),
+    ),
+  todoNotFound: (error: { readonly id: string }) =>
+    Effect.fail(
+      notFoundProblem({
+        slug: 'todo-not-found',
+        title: 'To-do not found',
+        detail: `The memory core has no to-do ${error.id}.`,
+      }),
+    ),
+  investigationExists: (error: { readonly id: string; readonly branch: string }) =>
+    Effect.fail(
+      conflictProblem({
+        slug: 'investigation-exists',
+        title: 'The to-do has an investigation',
+        detail: `${error.id} is investigated on ${error.branch}.`,
+      }),
+    ),
   logbookUnavailable: (error: { readonly reason: string }) =>
     Effect.fail(
       serviceUnavailableProblem({

@@ -17,6 +17,8 @@ import { Route as SettingsRouteImport } from './routes/settings';
 import { Route as AgentsAgentRouteImport } from './routes/agents.$agent';
 import { Route as PlanetsIndexRouteImport } from './routes/planets.index';
 import { Route as PlanetsPlanetRouteImport } from './routes/planets.$planet';
+import { Route as TodosIndexRouteImport } from './routes/todos.index';
+import { Route as TodosTodoRouteImport } from './routes/todos.$todo';
 import { Route as AgentsAgentSubagentsSubagentRouteImport } from './routes/agents.$agent_.subagents.$subagent';
 
 const IndexRoute = IndexRouteImport.update({
@@ -59,6 +61,16 @@ const PlanetsPlanetRoute = PlanetsPlanetRouteImport.update({
   path: '/planets/$planet',
   getParentRoute: () => rootRouteImport,
 } as any);
+const TodosIndexRoute = TodosIndexRouteImport.update({
+  id: '/todos/',
+  path: '/todos/',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const TodosTodoRoute = TodosTodoRouteImport.update({
+  id: '/todos/$todo',
+  path: '/todos/$todo',
+  getParentRoute: () => rootRouteImport,
+} as any);
 const AgentsAgentSubagentsSubagentRoute =
   AgentsAgentSubagentsSubagentRouteImport.update({
     id: '/agents/$agent_/subagents/$subagent',
@@ -74,7 +86,9 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute;
   '/agents/$agent': typeof AgentsAgentRoute;
   '/planets/$planet': typeof PlanetsPlanetRoute;
+  '/todos/$todo': typeof TodosTodoRoute;
   '/planets/': typeof PlanetsIndexRoute;
+  '/todos/': typeof TodosIndexRoute;
   '/agents/$agent/subagents/$subagent': typeof AgentsAgentSubagentsSubagentRoute;
 }
 export interface FileRoutesByTo {
@@ -85,7 +99,9 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute;
   '/agents/$agent': typeof AgentsAgentRoute;
   '/planets/$planet': typeof PlanetsPlanetRoute;
+  '/todos/$todo': typeof TodosTodoRoute;
   '/planets': typeof PlanetsIndexRoute;
+  '/todos': typeof TodosIndexRoute;
   '/agents/$agent/subagents/$subagent': typeof AgentsAgentSubagentsSubagentRoute;
 }
 export interface FileRoutesById {
@@ -97,7 +113,9 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute;
   '/agents/$agent': typeof AgentsAgentRoute;
   '/planets/$planet': typeof PlanetsPlanetRoute;
+  '/todos/$todo': typeof TodosTodoRoute;
   '/planets/': typeof PlanetsIndexRoute;
+  '/todos/': typeof TodosIndexRoute;
   '/agents/$agent_/subagents/$subagent': typeof AgentsAgentSubagentsSubagentRoute;
 }
 export interface FileRouteTypes {
@@ -110,7 +128,9 @@ export interface FileRouteTypes {
     | '/settings'
     | '/agents/$agent'
     | '/planets/$planet'
+    | '/todos/$todo'
     | '/planets/'
+    | '/todos/'
     | '/agents/$agent/subagents/$subagent';
   fileRoutesByTo: FileRoutesByTo;
   to:
@@ -121,7 +141,9 @@ export interface FileRouteTypes {
     | '/settings'
     | '/agents/$agent'
     | '/planets/$planet'
+    | '/todos/$todo'
     | '/planets'
+    | '/todos'
     | '/agents/$agent/subagents/$subagent';
   id:
     | '__root__'
@@ -132,7 +154,9 @@ export interface FileRouteTypes {
     | '/settings'
     | '/agents/$agent'
     | '/planets/$planet'
+    | '/todos/$todo'
     | '/planets/'
+    | '/todos/'
     | '/agents/$agent_/subagents/$subagent';
   fileRoutesById: FileRoutesById;
 }
@@ -144,7 +168,9 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute;
   AgentsAgentRoute: typeof AgentsAgentRoute;
   PlanetsPlanetRoute: typeof PlanetsPlanetRoute;
+  TodosTodoRoute: typeof TodosTodoRoute;
   PlanetsIndexRoute: typeof PlanetsIndexRoute;
+  TodosIndexRoute: typeof TodosIndexRoute;
   AgentsAgentSubagentsSubagentRoute: typeof AgentsAgentSubagentsSubagentRoute;
 }
 
@@ -206,6 +232,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlanetsPlanetRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    '/todos/': {
+      id: '/todos/';
+      path: '/todos';
+      fullPath: '/todos/';
+      preLoaderRoute: typeof TodosIndexRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/todos/$todo': {
+      id: '/todos/$todo';
+      path: '/todos/$todo';
+      fullPath: '/todos/$todo';
+      preLoaderRoute: typeof TodosTodoRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     '/agents/$agent_/subagents/$subagent': {
       id: '/agents/$agent_/subagents/$subagent';
       path: '/agents/$agent/subagents/$subagent';
@@ -224,7 +264,9 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   AgentsAgentRoute: AgentsAgentRoute,
   PlanetsPlanetRoute: PlanetsPlanetRoute,
+  TodosTodoRoute: TodosTodoRoute,
   PlanetsIndexRoute: PlanetsIndexRoute,
+  TodosIndexRoute: TodosIndexRoute,
   AgentsAgentSubagentsSubagentRoute: AgentsAgentSubagentsSubagentRoute,
 };
 export const routeTree = rootRouteImport

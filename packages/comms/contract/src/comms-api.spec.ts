@@ -84,6 +84,7 @@ describe('CommsApi', () => {
       '/api/v1/agents/{agent}/task-start/send',
       '/api/v1/agents/{agent}/text',
       '/api/v1/agents/{agent}/usage',
+      '/api/v1/alerts',
       '/api/v1/autopilot',
       '/api/v1/autopilot/settings',
       '/api/v1/brainstorm',
@@ -123,6 +124,11 @@ describe('CommsApi', () => {
       '/api/v1/speech',
       '/api/v1/speech/transcriptions',
       '/api/v1/tasks',
+      '/api/v1/todos',
+      '/api/v1/todos/{id}',
+      '/api/v1/todos/{id}/diagnosis',
+      '/api/v1/todos/{id}/done',
+      '/api/v1/todos/{id}/investigate',
       '/api/v1/usage',
     ]);
   });

@@ -30,6 +30,9 @@ import {
   type Subagent,
   SubagentEvent,
   type TaskCreated,
+  type TodoList,
+  type Todo,
+  type InvestigationStarted,
   type TaskStartSent,
   type TaskStartView as TaskStartSchema,
   type Conversation,
@@ -76,6 +79,10 @@ export interface LogbookQuery {
 export type AutopilotSettingsView = AutopilotView['settings'];
 export type NewTask = typeof CreateTaskRequest.Type;
 export type TaskCreatedView = typeof TaskCreated.Type;
+export type TodoListView = typeof TodoList.Type;
+export type TodoSummaryView = TodoListView['todos'][number];
+export type TodoView = typeof Todo.Type;
+export type InvestigationStartedView = typeof InvestigationStarted.Type;
 export type AgentToStart = (typeof AGENTS_TO_START)[number];
 export type IssueListView = typeof IssueList.Type;
 export type IssueView = typeof Issue.Type;
@@ -219,6 +226,16 @@ export interface CommsClient {
   readonly sendTaskStart: (ref: string, send: TaskStartSend) => Promise<TaskStartSentView>;
   /** Forgets the task start without sending anything. */
   readonly dismissTaskStart: (ref: string) => Promise<void>;
+  /** The open to-dos of the memory core (spec 051), and whether the instance has one. */
+  readonly todos: () => Promise<TodoListView>;
+  readonly todo: (id: string) => Promise<TodoView>;
+  readonly markTodoDone: (id: string) => Promise<TodoView>;
+  /** Starts the to-do's investigation with the agent, on `model` when given. */
+  readonly investigate: (
+    id: string,
+    agent: AgentToStart,
+    model?: string,
+  ) => Promise<InvestigationStartedView>;
   /** Starts an agent in the issue's existing worktree on `branch`, on `model` when given. */
   readonly startAgentInWorktree: (
     planet: string,
@@ -530,6 +547,16 @@ export const makeCommsClient = (baseUrl: string): CommsClient => {
       ),
     dismissTaskStart: (ref) =>
       run((api) => api.taskStarts.dismiss(agent(ref))).then(() => undefined),
+    todos: () => run((api) => api.todos.list()),
+    todo: (id) => run((api) => api.todos.read({ params: { id } })),
+    markTodoDone: (id) => run((api) => api.todos.done({ params: { id } })),
+    investigate: (id, kind, model) =>
+      run((api) =>
+        api.todos.investigate({
+          params: { id },
+          payload: { agent: { kind, ...(model === undefined ? {} : { model }) } },
+        }),
+      ),
     startAgentInWorktree: (planet, number, branch, kind, model) =>
       run((api) =>
         api.taskStarts.startAgent({

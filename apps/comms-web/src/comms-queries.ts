@@ -26,6 +26,8 @@ export const missionsKey = ['missions'] as const;
 export const autopilotKey = ['autopilot'] as const;
 export const issuesKey = (planet: string) => ['issues', planet] as const;
 export const brainstormKey = ['brainstorm'] as const;
+export const todosKey = ['todos'] as const;
+export const todoKey = (id: string) => ['todos', id] as const;
 export const activityKey = ['activity'] as const;
 export const logbookKey = ['logbook'] as const;
 /** The multiplexer the overview stream last named; only that stream writes it. */
@@ -72,6 +74,18 @@ export const autopilotQuery = (client: CommsClient) =>
   queryOptions({
     queryKey: autopilotKey,
     queryFn: () => client.autopilot(),
+    refetchInterval: 30_000,
+  });
+
+/** The open to-dos (spec 051), read again every 30 seconds while a screen shows them. */
+export const todosQuery = (client: CommsClient) =>
+  queryOptions({ queryKey: todosKey, queryFn: () => client.todos(), refetchInterval: 30_000 });
+
+/** One to-do, read again every 30 seconds, so a diagnosis shows up while it is open. */
+export const todoQuery = (client: CommsClient, id: string) =>
+  queryOptions({
+    queryKey: todoKey(id),
+    queryFn: () => client.todo(id),
     refetchInterval: 30_000,
   });
 
