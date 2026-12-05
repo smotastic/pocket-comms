@@ -615,6 +615,180 @@
         "required": ["inputTokens", "outputTokens"],
         "type": "object"
       },
+      "AlertInWebhook": {
+        "allOf": [
+          {
+            "additionalProperties": {},
+            "type": "object"
+          }
+        ],
+        "description": "One alert of an Alertmanager or Grafana webhook; other fields are ignored.",
+        "properties": {
+          "annotations": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The annotations; `summary` titles the to-do, `description` explains it.",
+            "examples": [
+              {
+                "summary": "Colima VM disk / is 84 % full"
+              }
+            ]
+          },
+          "dashboardURL": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Grafana's dashboard of the alert.",
+            "examples": ["http://localhost:3001/d/abc"]
+          },
+          "endsAt": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the alert resolved, for a resolved alert.",
+            "examples": ["2026-12-05T09:00:00Z"]
+          },
+          "fingerprint": {
+            "description": "The alert by its labels; with `startsAt` it names one firing.",
+            "examples": ["3f9a1c2b7d4e5f60"],
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "generatorURL": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the alert comes from.",
+            "examples": ["http://localhost:9090/graph?g0.expr=up"]
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The alert labels; `alertname` names it, `planet` picks the planet.",
+            "examples": [
+              {
+                "alertname": "VmDiskFilling",
+                "severity": "warning"
+              }
+            ],
+            "type": "object"
+          },
+          "panelURL": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Grafana's panel of the alert.",
+            "examples": ["http://localhost:3001/d/abc?viewPanel=2"]
+          },
+          "startsAt": {
+            "description": "When the firing started, as an RFC 3339 time.",
+            "examples": ["2026-12-05T08:14:00Z"],
+            "maxLength": 64,
+            "minLength": 5,
+            "type": "string"
+          },
+          "status": {
+            "description": "Whether the alert fires or resolved.",
+            "enum": ["firing", "resolved"],
+            "examples": ["firing"],
+            "type": "string"
+          }
+        },
+        "required": ["status", "labels", "startsAt", "fingerprint"],
+        "type": "object"
+      },
+      "AlertWebhook": {
+        "allOf": [
+          {
+            "additionalProperties": {},
+            "type": "object"
+          }
+        ],
+        "description": "An Alertmanager or Grafana webhook; only its alerts are read.",
+        "properties": {
+          "alerts": {
+            "description": "The alerts of the group.",
+            "examples": [
+              [
+                {
+                  "fingerprint": "3f9a1c2b7d4e5f60",
+                  "labels": {
+                    "alertname": "VmDiskFilling"
+                  },
+                  "startsAt": "2026-12-05T08:14:00Z",
+                  "status": "firing"
+                }
+              ]
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AlertInWebhook"
+            },
+            "maxItems": 500,
+            "type": "array"
+          }
+        },
+        "required": ["alerts"],
+        "type": "object"
+      },
+      "AlertsReceived": {
+        "additionalProperties": false,
+        "description": "What the alerts did to the to-dos.",
+        "properties": {
+          "changed": {
+            "description": "The ids of the to-dos the alerts changed.",
+            "examples": [[]],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created": {
+            "description": "The ids of the new to-dos.",
+            "examples": [["2026-12-05-vm-disk-filling"]],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["created", "changed"],
+        "type": "object"
+      },
       "AllowAppsRequest": {
         "additionalProperties": false,
         "description": "The apps a planet may deploy (spec 037).",
@@ -1860,6 +2034,21 @@
         "required": ["planet", "task", "branch"],
         "type": "object"
       },
+      "DiagnosisRequest": {
+        "additionalProperties": false,
+        "description": "An investigation's diagnosis.",
+        "properties": {
+          "text": {
+            "description": "The diagnosis, Markdown: the cause, the evidence and the next steps.",
+            "examples": ["The build cache grew by 12 GB. Prune it with `docker builder prune`."],
+            "maxLength": 20000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": ["text"],
+        "type": "object"
+      },
       "DiffHunk": {
         "additionalProperties": false,
         "description": "One hunk of a file.",
@@ -2021,6 +2210,88 @@
           }
         },
         "required": ["branch"],
+        "type": "object"
+      },
+      "InvestigateRequest": {
+        "additionalProperties": false,
+        "description": "Start the investigation of a to-do with this agent.",
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/AgentToStart"
+          }
+        },
+        "required": ["agent"],
+        "type": "object"
+      },
+      "InvestigationRef": {
+        "additionalProperties": false,
+        "description": "The investigation of a to-do.",
+        "properties": {
+          "agent": {
+            "description": "The investigation's agent name.",
+            "examples": ["chore-investigate-2026-12-05-vm"],
+            "type": "string"
+          },
+          "branch": {
+            "description": "The investigation's branch.",
+            "examples": ["chore/investigate-2026-12-05-vm-disk-filling"],
+            "type": "string"
+          }
+        },
+        "required": ["branch", "agent"],
+        "type": "object"
+      },
+      "InvestigationStarted": {
+        "additionalProperties": false,
+        "description": "The investigation's new task, and its agent.",
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskAgent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The agent, when one was asked for.",
+            "examples": [
+              {
+                "prompted": true,
+                "ref": "feat-dark-mode-toggle",
+                "started": true
+              }
+            ]
+          },
+          "branch": {
+            "description": "The branch of the new worktree.",
+            "examples": ["feat/dark-mode-toggle"],
+            "type": "string"
+          },
+          "path": {
+            "description": "The new worktree's folder.",
+            "examples": ["/Users/me/.herdr/worktrees/pocket-comms/feat-dark-mode-toggle"],
+            "type": "string"
+          },
+          "todoNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the to-do does not name the investigation.",
+            "examples": ["The to-do does not name the investigation: Gitea is down."]
+          },
+          "workspace": {
+            "description": "The new worktree's Herdr workspace.",
+            "examples": ["wK"],
+            "type": "string"
+          }
+        },
+        "required": ["workspace", "branch", "path"],
         "type": "object"
       },
       "Issue": {
@@ -4690,6 +4961,271 @@
         "required": ["inputTokens", "outputTokens"],
         "type": "object"
       },
+      "Todo": {
+        "additionalProperties": false,
+        "description": "One to-do with its details.",
+        "properties": {
+          "created": {
+            "description": "An ISO time.",
+            "examples": ["2026-12-05T08:14:30.000Z"],
+            "type": "string"
+          },
+          "description": {
+            "description": "The alert's description, Markdown.",
+            "examples": ["Check `docker system df`."],
+            "type": "string"
+          },
+          "diagnosis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The investigation's diagnosis, Markdown.",
+            "examples": [null]
+          },
+          "id": {
+            "description": "The to-do's id.",
+            "examples": ["2026-12-05-vm-disk-filling"],
+            "pattern": "^[A-Za-z0-9._-]{1,100}$",
+            "type": "string"
+          },
+          "investigation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodoInvestigation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The investigation, when one started.",
+            "examples": [null]
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The alert's labels.",
+            "examples": [
+              {
+                "alertname": "VmDiskFilling"
+              }
+            ],
+            "type": "object"
+          },
+          "links": {
+            "description": "The alert's links.",
+            "examples": [[]],
+            "items": {
+              "$ref": "#/components/schemas/TodoLink"
+            },
+            "type": "array"
+          },
+          "planet": {
+            "description": "The planet an investigation runs on.",
+            "examples": ["pocket-cloud"],
+            "type": "string"
+          },
+          "resolved": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When its alert resolved.",
+            "examples": [null]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": ["alert"],
+                "type": "string"
+              }
+            ],
+            "description": "Where the to-do comes from.",
+            "examples": ["alert"]
+          },
+          "startsAt": {
+            "description": "An ISO time.",
+            "examples": ["2026-12-05T08:14:30.000Z"],
+            "type": "string"
+          },
+          "status": {
+            "description": "Open work, or done.",
+            "enum": ["open", "done"],
+            "examples": ["open"],
+            "type": "string"
+          },
+          "title": {
+            "description": "The title.",
+            "examples": ["Disk is 84 % full"],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "source",
+          "planet",
+          "status",
+          "created",
+          "resolved",
+          "startsAt",
+          "labels",
+          "description",
+          "links",
+          "diagnosis",
+          "investigation"
+        ],
+        "type": "object"
+      },
+      "TodoInvestigation": {
+        "additionalProperties": false,
+        "description": "The investigation, live or not.",
+        "properties": {
+          "agent": {
+            "description": "The investigation's agent name.",
+            "examples": ["chore-investigate-2026-12-05-vm"],
+            "type": "string"
+          },
+          "branch": {
+            "description": "The investigation's branch.",
+            "examples": ["chore/investigate-2026-12-05-vm-disk-filling"],
+            "type": "string"
+          },
+          "live": {
+            "description": "Its agent still runs.",
+            "examples": [true],
+            "type": "boolean"
+          }
+        },
+        "required": ["branch", "agent", "live"],
+        "type": "object"
+      },
+      "TodoLink": {
+        "additionalProperties": false,
+        "description": "A link of the alert.",
+        "properties": {
+          "label": {
+            "description": "What the link shows.",
+            "examples": ["Source"],
+            "type": "string"
+          },
+          "url": {
+            "description": "The link.",
+            "examples": ["http://localhost:9090/graph"],
+            "type": "string"
+          }
+        },
+        "required": ["label", "url"],
+        "type": "object"
+      },
+      "TodoList": {
+        "additionalProperties": false,
+        "description": "The open to-dos of the memory core.",
+        "properties": {
+          "configured": {
+            "description": "The instance has a memory core.",
+            "examples": [true],
+            "type": "boolean"
+          },
+          "todos": {
+            "description": "The open to-dos, newest first.",
+            "examples": [[]],
+            "items": {
+              "$ref": "#/components/schemas/TodoSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["configured", "todos"],
+        "type": "object"
+      },
+      "TodoSummary": {
+        "additionalProperties": false,
+        "description": "A to-do as the lists show it.",
+        "properties": {
+          "created": {
+            "description": "An ISO time.",
+            "examples": ["2026-12-05T08:14:30.000Z"],
+            "type": "string"
+          },
+          "id": {
+            "description": "The to-do's id.",
+            "examples": ["2026-12-05-vm-disk-filling"],
+            "pattern": "^[A-Za-z0-9._-]{1,100}$",
+            "type": "string"
+          },
+          "investigation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvestigationRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The investigation, when one started.",
+            "examples": [null]
+          },
+          "planet": {
+            "description": "The planet an investigation runs on.",
+            "examples": ["pocket-cloud"],
+            "type": "string"
+          },
+          "resolved": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When its alert resolved.",
+            "examples": [null]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": ["alert"],
+                "type": "string"
+              }
+            ],
+            "description": "Where the to-do comes from.",
+            "examples": ["alert"]
+          },
+          "status": {
+            "description": "Open work, or done.",
+            "enum": ["open", "done"],
+            "examples": ["open"],
+            "type": "string"
+          },
+          "title": {
+            "description": "The title.",
+            "examples": ["Disk is 84 % full"],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "source",
+          "planet",
+          "status",
+          "created",
+          "resolved",
+          "investigation"
+        ],
+        "type": "object"
+      },
       "TypeRequest": {
         "additionalProperties": false,
         "description": "Text to type into a waiting dialog.",
@@ -7146,6 +7682,68 @@
         "security": [],
         "summary": "Read an agent's usage",
         "tags": ["Usage"]
+      }
+    },
+    "/api/v1/alerts": {
+      "post": {
+        "description": "Takes an Alertmanager or Grafana webhook and writes one to-do per alert firing in the memory core: a new firing adds an open to-do and notifies the owner, a repeat updates it, a resolve closes a to-do nobody investigates. `503` when the instance has no memory core, or the write failed; a to-do that was committed but not pushed is pushed by the next call.",
+        "operationId": "alerts.receive",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertWebhook"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertsReceived"
+                }
+              }
+            },
+            "description": "What the alerts did to the to-dos."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Receive alerts",
+        "tags": ["Alerts"]
       }
     },
     "/api/v1/autopilot": {
@@ -10057,6 +10655,392 @@
         "tags": ["Tasks"]
       }
     },
+    "/api/v1/todos": {
+      "get": {
+        "description": "The open to-dos of the memory core, newest first.",
+        "operationId": "todos.list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoList"
+                }
+              }
+            },
+            "description": "The open to-dos of the memory core."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "List the open to-dos",
+        "tags": ["To-dos"]
+      }
+    },
+    "/api/v1/todos/{id}": {
+      "get": {
+        "description": "One to-do with its alert, links, diagnosis and investigation.",
+        "operationId": "todos.read",
+        "parameters": [
+          {
+            "description": "The to-do's id.",
+            "example": "2026-12-05-vm-disk-filling",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The to-do's id.",
+              "examples": ["2026-12-05-vm-disk-filling"],
+              "pattern": "^[A-Za-z0-9._-]{1,100}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Todo"
+                }
+              }
+            },
+            "description": "One to-do with its details."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
+                }
+              }
+            },
+            "description": "The resource does not exist."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Read a to-do",
+        "tags": ["To-dos"]
+      }
+    },
+    "/api/v1/todos/{id}/diagnosis": {
+      "post": {
+        "description": "The investigation's diagnosis, written as the to-do's `## Diagnosis`; it replaces an earlier one.",
+        "operationId": "todos.diagnose",
+        "parameters": [
+          {
+            "description": "The to-do's id.",
+            "example": "2026-12-05-vm-disk-filling",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The to-do's id.",
+              "examples": ["2026-12-05-vm-disk-filling"],
+              "pattern": "^[A-Za-z0-9._-]{1,100}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagnosisRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Todo"
+                }
+              }
+            },
+            "description": "One to-do with its details."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
+                }
+              }
+            },
+            "description": "The resource does not exist."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Write a to-do's diagnosis",
+        "tags": ["To-dos"]
+      }
+    },
+    "/api/v1/todos/{id}/done": {
+      "post": {
+        "description": "Closes the to-do.",
+        "operationId": "todos.done",
+        "parameters": [
+          {
+            "description": "The to-do's id.",
+            "example": "2026-12-05-vm-disk-filling",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The to-do's id.",
+              "examples": ["2026-12-05-vm-disk-filling"],
+              "pattern": "^[A-Za-z0-9._-]{1,100}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Todo"
+                }
+              }
+            },
+            "description": "One to-do with its details."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
+                }
+              }
+            },
+            "description": "The resource does not exist."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Mark a to-do done",
+        "tags": ["To-dos"]
+      }
+    },
+    "/api/v1/todos/{id}/investigate": {
+      "post": {
+        "description": "Starts a task as `POST /tasks` does on the to-do's planet, on `chore/investigate-<id>`, with the agent and the alert as its first prompt, and names the investigation in the to-do. `409` when the to-do has one already.",
+        "operationId": "todos.investigate",
+        "parameters": [
+          {
+            "description": "The to-do's id.",
+            "example": "2026-12-05-vm-disk-filling",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The to-do's id.",
+              "examples": ["2026-12-05-vm-disk-filling"],
+              "pattern": "^[A-Za-z0-9._-]{1,100}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestigateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationStarted"
+                }
+              }
+            },
+            "description": "The investigation's new task, and its agent."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
+                }
+              }
+            },
+            "description": "The resource does not exist."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictProblemEncoded"
+                }
+              }
+            },
+            "description": "The request conflicts with the current state of the resource."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Investigate a to-do",
+        "tags": ["To-dos"]
+      }
+    },
     "/api/v1/usage": {
       "get": {
         "description": "Claude's usage limits from the newest mission report, and the live agents' usage since `since`.",
@@ -10184,6 +11168,14 @@
     {
       "description": "The one repository of this instance that holds every planet's specs, plans and tasks.",
       "name": "Flight archive"
+    },
+    {
+      "description": "The owner's monitoring alerts, which become to-dos (spec 051).",
+      "name": "Alerts"
+    },
+    {
+      "description": "The memory core's to-dos and their investigations (spec 051).",
+      "name": "To-dos"
     },
     {
       "description": "The durable record of what happened, kept forever.",

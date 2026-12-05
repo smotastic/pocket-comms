@@ -35,6 +35,7 @@ const serve = (configFile: string | undefined) =>
         missionToken: Option.isSome(config.missionToken) ? 'set' : 'not set',
         deployScript: Option.getOrElse(config.deployScript, () => 'not set'),
         flightArchive: Option.getOrElse(config.flightArchive, () => 'not set'),
+        memoryCore: Option.getOrElse(config.memoryCore, () => 'not set'),
         logbook: Option.isSome(config.databaseUrl) ? 'set' : 'not set up',
         brainstorm: Option.getOrElse(config.brainstormModel, () => 'not set up'),
         speech: speech._tag === 'On' ? speech.model : 'not set up',
@@ -57,6 +58,7 @@ const serve = (configFile: string | undefined) =>
         deployScript: config.deployScript,
         seedExclude: config.seedExclude,
         flightArchive: config.flightArchive,
+        memoryCore: config.memoryCore,
         database: config.databaseUrl,
         // The settings ship beside the build, in the release's `mission` folder (ADR 0019).
         missionSettings: fileURLToPath(new URL('../mission/claude-settings.json', import.meta.url)),

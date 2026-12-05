@@ -42,6 +42,7 @@ describe('serverConfig', () => {
         brainstormModel: Option.none(),
         deployScript: Option.none(),
         flightArchive: Option.none(),
+        memoryCore: Option.none(),
         speechUrl: Option.none(),
         speechModel: Option.none(),
       });
@@ -85,6 +86,7 @@ describe('serverConfig', () => {
         brainstormModel: Option.some('gpt-6-luna'),
         deployScript: Option.some('/srv/pocket-cloud/scripts/deploy.sh'),
         flightArchive: Option.some('http://localhost:3000/smotastic/flight-archive.git'),
+        memoryCore: Option.some('http://localhost:3000/smotastic/memory-core.git'),
         speechUrl: Option.some('http://localhost:4430/v1'),
         speechModel: Option.some('Systran/faster-whisper-small'),
       });
@@ -105,6 +107,7 @@ describe('serverConfig', () => {
         COMMS_DEPLOY_SCRIPT: '/srv/pocket-cloud/scripts/deploy.sh',
         COMMS_SEED_EXCLUDE: ' pocket-cloud, ,pocket-mission ',
         COMMS_FLIGHT_ARCHIVE: 'http://localhost:3000/smotastic/flight-archive.git',
+        COMMS_MEMORY_CORE: 'http://localhost:3000/smotastic/memory-core.git',
         COMMS_DATABASE_URL: 'postgres://comms:pw@127.0.0.1:5436/comms',
         COMMS_GITEA_HOSTS: ' gitea, git.example.com ,',
         COMMS_STATE_DIR: '/srv/state',

@@ -18,6 +18,11 @@ import {
   ImagesInbound,
   SpeechInbound,
   FlightArchiveInbound,
+  MemoryCoreNotConfiguredError,
+  MemoryCorePushError,
+  TodoNotFoundError,
+  InvestigationExistsError,
+  TodosInbound,
   IssueChangedError,
   IssueClosedError,
   IssueNotFoundError,
@@ -143,6 +148,7 @@ const serve = (
   logbook: Partial<LogbookInbound['Service']> = {},
   models: Partial<ModelsInbound['Service']> = {},
   usage: Partial<UsageInbound['Service']> = {},
+  todos: Partial<TodosInbound['Service']> = {},
 ) => {
   const app = HttpRouter.toWebHandler(
     commsServerLayer({
@@ -170,7 +176,11 @@ const serve = (
       Layer.provide(Layer.mock(LogbookInbound, logbook)),
       // A pipe takes at most 20 steps; the ports of spec 048 go in one.
       Layer.provide(
-        Layer.mergeAll(Layer.mock(ModelsInbound, models), Layer.mock(UsageInbound, usage)),
+        Layer.mergeAll(
+          Layer.mock(ModelsInbound, models),
+          Layer.mock(UsageInbound, usage),
+          Layer.mock(TodosInbound, todos),
+        ),
       ),
       Layer.provide(HttpServer.layerServices),
     ),
@@ -2354,5 +2364,203 @@ describe('the models and usage routes (spec 048)', () => {
     });
     expect(asked).toEqual([1000]);
     expect((await call('/api/v1/usage')).status).toBe(422);
+  });
+});
+
+describe('the alerts and to-dos API', () => {
+  const todos = (inbound: Partial<TodosInbound['Service']>) =>
+    serve(
+      {},
+      undefined,
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      inbound,
+    );
+  const todo = {
+    id: '2026-12-05-vm-disk-filling',
+    title: 'Disk is 84 % full',
+    source: 'alert' as const,
+    planet: 'pocket-cloud',
+    status: 'open' as const,
+    created: '2026-12-05T08:14:30.000Z',
+    resolved: null,
+    startsAt: '2026-12-05T08:14:00Z',
+    labels: { alertname: 'VmDiskFilling' },
+    description: 'Prune.',
+    links: [],
+    diagnosis: null,
+    investigation: null,
+  };
+
+  it('reads an Alertmanager webhook into alerts, ignoring its other fields', async () => {
+    const receive = vi.fn((_alerts: unknown) =>
+      Effect.succeed({ created: ['2026-12-05-vm-disk-filling'], changed: [] }),
+    );
+    const call = todos({ receive });
+
+    const response = await call(
+      '/api/v1/alerts',
+      json({
+        version: '4',
+        groupKey: '{}:{alertname="VmDiskFilling"}',
+        status: 'firing',
+        receiver: 'comms',
+        alerts: [
+          {
+            status: 'firing',
+            labels: { alertname: 'VmDiskFilling' },
+            annotations: { summary: 'Disk is 84 % full' },
+            startsAt: '2026-12-05T08:14:00Z',
+            endsAt: '0001-01-01T00:00:00Z',
+            generatorURL: '',
+            fingerprint: '3f9a',
+          },
+          {
+            status: 'resolved',
+            labels: { alertname: 'Other' },
+            startsAt: '2026-12-05T07:00:00Z',
+            endsAt: '2026-12-05T08:00:00Z',
+            fingerprint: 'b1',
+            dashboardURL: 'http://grafana/d/1',
+            values: { A: 1 },
+          },
+        ],
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      created: ['2026-12-05-vm-disk-filling'],
+      changed: [],
+    });
+    expect(receive).toHaveBeenCalledWith([
+      {
+        status: 'firing',
+        fingerprint: '3f9a',
+        startsAt: '2026-12-05T08:14:00Z',
+        endsAt: undefined,
+        labels: { alertname: 'VmDiskFilling' },
+        annotations: { summary: 'Disk is 84 % full' },
+        generatorURL: undefined,
+        dashboardURL: undefined,
+        panelURL: undefined,
+      },
+      {
+        status: 'resolved',
+        fingerprint: 'b1',
+        startsAt: '2026-12-05T07:00:00Z',
+        endsAt: '2026-12-05T08:00:00Z',
+        labels: { alertname: 'Other' },
+        annotations: {},
+        generatorURL: undefined,
+        dashboardURL: 'http://grafana/d/1',
+        panelURL: undefined,
+      },
+    ]);
+  });
+
+  it('refuses alerts without the allowed login', async () => {
+    const receive = vi.fn(() => Effect.succeed({ created: [], changed: [] }));
+    const response = await todos({ receive })('/api/v1/alerts', {
+      ...json({ alerts: [] }),
+      login: null,
+    });
+    expect(response.status).toBe(403);
+    expect(receive).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 without a memory core and when a change is not pushed', async () => {
+    const notConfigured = await todos({
+      receive: () => Effect.fail(new MemoryCoreNotConfiguredError()),
+    })('/api/v1/alerts', json({ alerts: [] }));
+    expect(notConfigured.status).toBe(503);
+    expect(await notConfigured.json()).toMatchObject({
+      type: 'urn:pocket-comms:problem:memory-core-not-configured',
+    });
+
+    const notPushed = await todos({
+      receive: () => Effect.fail(new MemoryCorePushError({ reason: 'Gitea is down.' })),
+    })('/api/v1/alerts', json({ alerts: [] }));
+    expect(notPushed.status).toBe(503);
+    expect(await notPushed.json()).toMatchObject({
+      type: 'urn:pocket-comms:problem:memory-core-not-pushed',
+    });
+  });
+
+  it('lists, reads and closes to-dos', async () => {
+    const call = todos({
+      list: Effect.succeed({ configured: true, todos: [{ ...todo, investigation: null }] }),
+      read: () => Effect.succeed(todo),
+      done: () => Effect.succeed({ ...todo, status: 'done' as const }),
+    });
+
+    expect(await (await call('/api/v1/todos')).json()).toMatchObject({
+      configured: true,
+      todos: [{ id: todo.id }],
+    });
+    expect(await (await call(`/api/v1/todos/${todo.id}`)).json()).toEqual(todo);
+    const done = await call(`/api/v1/todos/${todo.id}/done`, { method: 'POST' });
+    expect(await done.json()).toMatchObject({ status: 'done' });
+  });
+
+  it('answers 404 for an unknown to-do and refuses an id with a slash', async () => {
+    const call = todos({ read: (id) => Effect.fail(new TodoNotFoundError({ id })) });
+    const missing = await call('/api/v1/todos/nope');
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toMatchObject({ type: 'urn:pocket-comms:problem:todo-not-found' });
+    expect((await call('/api/v1/todos/a%2Fb')).status).not.toBe(200);
+  });
+
+  it('starts an investigation with the chosen agent and model', async () => {
+    const investigate = vi.fn((_input: unknown) =>
+      Effect.succeed({
+        workspace: 'w1',
+        branch: `chore/investigate-${todo.id}`,
+        path: '/worktrees/x',
+        agent: { ref: 'x', started: true, prompted: true, note: undefined },
+        todoNote: undefined,
+      }),
+    );
+    const response = await todos({ investigate })(
+      `/api/v1/todos/${todo.id}/investigate`,
+      json({ agent: { kind: 'claude', model: 'sonnet' } }),
+    );
+    expect(response.status).toBe(201);
+    expect(investigate).toHaveBeenCalledWith({ id: todo.id, agent: 'claude', model: 'sonnet' });
+  });
+
+  it('answers 409 for a second investigation', async () => {
+    const response = await todos({
+      investigate: () =>
+        Effect.fail(new InvestigationExistsError({ id: todo.id, branch: 'chore/investigate-x' })),
+    })(`/api/v1/todos/${todo.id}/investigate`, json({ agent: { kind: 'claude' } }));
+    expect(response.status).toBe(409);
+  });
+
+  it('writes a diagnosis', async () => {
+    const diagnose = vi.fn((_id: string, text: string) =>
+      Effect.succeed({ ...todo, diagnosis: text }),
+    );
+    const response = await todos({ diagnose })(
+      `/api/v1/todos/${todo.id}/diagnosis`,
+      json({ text: 'The cache grew.' }),
+    );
+    expect(response.status).toBe(200);
+    expect(diagnose).toHaveBeenCalledWith(todo.id, 'The cache grew.');
   });
 });
