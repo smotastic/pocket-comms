@@ -164,6 +164,34 @@ describe('showsQuestion', () => {
     expect(showsQuestion(screen, [color, size])).toBe(false);
   });
 
+  describe('with a question Claude cuts short to fit the screen', () => {
+    const summary = single(
+      'Is this summary correct?\n\nDECISIONS\n1. Pick several photos at once.\n\nDONE: tests for the picker in the domain, use cases and API; PR merged.',
+      'Yes, correct',
+    );
+    const cut = (...start: ReadonlyArray<string>) =>
+      dialog(' ☐ Confirm', '', ...start, '', '❯ 1. Yes, correct', '  2. No, needs a change');
+
+    it('finds the start of the question before the ellipsis', () => {
+      const screen = cut(
+        '│ Is this summary correct?',
+        '│',
+        '│ DECISIONS',
+        '│ 1. Pick several photos at once.',
+        '│',
+        '│ DONE: tests for the picker in the domain…',
+      );
+
+      expect(showsQuestion(screen, [summary])).toBe(true);
+    });
+
+    it('refuses the start of another question', () => {
+      const screen = cut('│ Is this plan correct?', '│', '│ DONE: tests…');
+
+      expect(showsQuestion(screen, [summary])).toBe(false);
+    });
+  });
+
   describe('with a question taller than the screen', () => {
     const summary = single(
       'Is this summary correct?\n\nDECISIONS\n1. Pick several photos at once.\n2. The editor opens for each photo in turn.\n\nDONE WHEN: tests cover picking 1 and 3 photos. No ADR is needed.',
