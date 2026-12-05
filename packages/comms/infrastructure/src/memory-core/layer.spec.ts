@@ -93,7 +93,8 @@ const checkout = (bare: string) => {
 
 const state = () => mkdtempSync(join(tmpdir(), 'comms-state-'));
 
-describe('the memory core', () => {
+// Every test runs real git against a local bare repository; on a busy machine that takes a while.
+describe('the memory core', { timeout: 30_000 }, () => {
   it.effect('writes the first to-do to an empty repository with the README and folders', () =>
     Effect.gen(function* () {
       const { root, bare } = forge();
