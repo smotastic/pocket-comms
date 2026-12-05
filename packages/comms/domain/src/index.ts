@@ -40,7 +40,14 @@ export {
   parseTyped,
   type DialogKey,
 } from './input.js';
-export { answerExcerpt, answerKeys, showsQuestion } from './answer.js';
+export {
+  answerExcerpt,
+  answerSteps,
+  chatKeys,
+  showsDialogRows,
+  showsQuestion,
+  type DialogStep,
+} from './answer.js';
 export {
   DEFAULT_QUICK_REPLIES,
   MAX_QUICK_REPLIES,

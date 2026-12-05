@@ -1,7 +1,7 @@
 import {
   activitySubject,
   answerExcerpt,
-  answerKeys,
+  answerSteps,
   parseKeys,
   parsePrompt,
   parseTyped,
@@ -110,12 +110,20 @@ export const makeInput = Effect.gen(function* () {
     ) {
       return yield* notWaiting('This question was answered or moved on.');
     }
-    const keys = yield* Effect.fromResult(answerKeys(latest.questions, answers));
+    const steps = yield* Effect.fromResult(answerSteps(latest.questions, answers));
     const screen = yield* herdrOutbound.readScreen(agent.paneId);
     if (!showsQuestion(screen, latest.questions)) {
       return yield* notWaiting("The agent's screen does not show this question.");
     }
-    yield* herdrOutbound.sendKeys(agent.paneId, keys);
+    // Each step finishes before the next, so typed text never overtakes the keys before it.
+    yield* Effect.forEach(
+      steps,
+      (step) =>
+        'keys' in step
+          ? herdrOutbound.sendKeys(agent.paneId, step.keys)
+          : herdrOutbound.typeText(agent.paneId, step.text),
+      { discard: true },
+    );
     yield* record([
       {
         type: 'answered',
