@@ -11,6 +11,7 @@ import {
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { AgentToStart, CommsClient, IssueView, TaskCreatedView } from './comms-client.js';
+import { ModelPicker } from './ModelPicker.js';
 
 /** An issue's worktree that has no agent: the issue and the worktree's branch. */
 export interface WorktreeToStart {
@@ -39,9 +40,17 @@ const StartForm = ({
   onStarted,
 }: Omit<StartAgentSheetProps, 'worktree' | 'onClose'> & { readonly worktree: WorktreeToStart }) => {
   const [kind, setKind] = useState<AgentToStart>('claude');
+  // Default (empty) is the Settings default of the kind (spec 048).
+  const [model, setModel] = useState('');
   const start = useMutation({
     mutationFn: () =>
-      client.startAgentInWorktree(planet, worktree.issue.number, worktree.branch, kind),
+      client.startAgentInWorktree(
+        planet,
+        worktree.issue.number,
+        worktree.branch,
+        kind,
+        model === '' ? undefined : model,
+      ),
     onSuccess: onStarted,
   });
   const name = kind === 'pi' ? 'Pi' : 'Claude';
@@ -63,7 +72,16 @@ const StartForm = ({
         {name} starts in the existing worktree on {worktree.branch} of {planet}. No new worktree or
         branch is made; the agent gets the task once it is ready.
       </Text>
-      <SegmentedControl label="Agent" options={KINDS} selected={kind} onSelect={setKind} />
+      <SegmentedControl
+        label="Agent"
+        options={KINDS}
+        selected={kind}
+        onSelect={(chosen) => {
+          setKind(chosen);
+          setModel('');
+        }}
+      />
+      <ModelPicker client={client} kind={kind} value={model} onChange={setModel} />
       {start.error === null ? null : <Alert>{start.error.message}</Alert>}
     </Form>
   );

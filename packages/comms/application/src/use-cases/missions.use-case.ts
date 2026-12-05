@@ -1,4 +1,5 @@
 import {
+  modelArgs,
   agentNameFor,
   awaitingDeploy,
   failureWords,
@@ -61,6 +62,7 @@ import { MultiplexerOutbound, type StartedAgent } from '../ports/multiplexer.out
 import { PullRequestsOutbound, type AttachedLists } from '../ports/pull-requests.outbound.port.js';
 import { RepositoriesOutbound } from '../ports/repositories.outbound.port.js';
 import { UsageLimitsOutbound } from '../ports/usage-limits.outbound.port.js';
+import { makeModelChoices } from './model-choices.js';
 import { makeAgentLaunch, type StartBase } from './agent-launch.js';
 import { makeIssuePlanet } from './issue-planet.js';
 import { makePausingMission } from './pausing-deploy.js';
@@ -166,6 +168,7 @@ export const makeMissions = Effect.gen(function* () {
   const planets = yield* makePlanets;
   const pausingMission = yield* makePausingMission;
   const { deliver, keep } = yield* makeAgentLaunch;
+  const { missionModel } = yield* makeModelChoices;
   const lock = yield* Semaphore.make(1);
   const trigger = yield* PubSub.unbounded<void>();
   const lastRun = yield* Ref.make(0);
@@ -1152,7 +1155,7 @@ export const makeMissions = Effect.gen(function* () {
           paneId: opened.paneId,
           name,
           kind: 'claude',
-          args: [...settings, '--resume', session],
+          args: [...settings, ...modelArgs(yield* missionModel), '--resume', session],
         });
         return [
           updateMission(file, id, (each) => ({
@@ -1271,7 +1274,8 @@ export const makeMissions = Effect.gen(function* () {
       paneId,
       name,
       kind: 'claude',
-      args: settings,
+      // A mission's agent starts on the missions default of Settings (spec 048).
+      args: [...settings, ...modelArgs(yield* missionModel)],
     });
     yield* keep({ ...start, delivery: 'pending' });
     const pane = started.paneId;

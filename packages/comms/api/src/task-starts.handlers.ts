@@ -46,6 +46,7 @@ export const taskStartsHandlers = HttpApiBuilder.group(
             number: Number(params.number),
             branch: payload.branch,
             agent: payload.agent,
+            model: payload.model,
           })
           .pipe(
             Effect.catchTags({
@@ -58,6 +59,7 @@ export const taskStartsHandlers = HttpApiBuilder.group(
               IssueClosedError: problems.issueClosed,
               WorktreeNotFoundError: problems.worktreeNotFound,
               WorktreeBusyError: problems.worktreeBusy,
+              InvalidInputError: problems.invalidInput,
               TaskStartsStoreError: problems.taskStartsUnavailable,
               MultiplexerUnavailableError: problems.herdrUnavailable,
               MultiplexerRejectedError: problems.worktreeRefused,

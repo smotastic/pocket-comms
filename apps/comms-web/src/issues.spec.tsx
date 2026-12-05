@@ -433,6 +433,32 @@ describe('recovering a task start from an issue', () => {
     await waitFor(() => expect(fake.router.state.location.pathname).toBe('/agents/fix-12-login'));
   });
 
+  it('starts the agent here on the chosen model', async () => {
+    const user = userEvent.setup();
+    const fake = open(
+      listed(
+        issue({
+          number: 12,
+          inProgress: true,
+          work: [{ branch: 'fix/12-login', agents: [], recovery: 'start-agent' }],
+        }),
+      ),
+    );
+
+    await user.click(within(await rowOf(12)).getByRole('button', { name: 'Start an agent here' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Start an agent here' });
+    const picker = within(sheet).getByRole('combobox', { name: 'Model' });
+    await within(picker).findByRole('option', { name: 'Haiku' });
+    await user.selectOptions(picker, 'haiku');
+    await user.click(within(sheet).getByRole('button', { name: 'Start Claude' }));
+
+    await waitFor(() =>
+      expect(fake.calls.startedInWorktree).toEqual([
+        ['pocket-comms', 12, 'fix/12-login', 'claude', 'haiku'],
+      ]),
+    );
+  });
+
   it('keeps the sheet open with the reason when the worktree has an agent by now', async () => {
     const user = userEvent.setup();
     open(

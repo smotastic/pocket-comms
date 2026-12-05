@@ -38,6 +38,7 @@ import { MultiplexerOutbound } from '../ports/multiplexer.outbound.port.js';
 import { RepositoriesOutbound } from '../ports/repositories.outbound.port.js';
 import { TaskStartsOutbound } from '../ports/task-starts.outbound.port.js';
 import { makeRecordActivity } from './activity-log.js';
+import { makeModelChoices } from './model-choices.js';
 import { makeAgentLaunch } from './agent-launch.js';
 import { makeLoadAgents } from './agents.js';
 import { makeIssuePlanet } from './issue-planet.js';
@@ -58,6 +59,7 @@ export const makeTaskStarts = Effect.gen(function* () {
   const issuePlanet = yield* makeIssuePlanet;
   const { load, find } = yield* makeLoadAgents;
   const { launch, deliver } = yield* makeAgentLaunch;
+  const { startModel } = yield* makeModelChoices;
   const { record } = yield* makeRecordActivity;
 
   /** The linked worktree that holds `folder`'s checkout, and its planet. */
@@ -200,6 +202,7 @@ export const makeTaskStarts = Effect.gen(function* () {
           issueNumberOf(each.branch) === input.number,
       );
     if (worktree === undefined) return yield* new WorktreeNotFoundError({ branch: input.branch });
+    const model = yield* startModel(input.agent, input.model);
     const snapshot = yield* herdrOutbound.snapshot;
     const kept = (yield* starts.load).find((each) => each.folder === worktree.path);
     if (
@@ -237,6 +240,7 @@ export const makeTaskStarts = Effect.gen(function* () {
       pane.paneId,
       input.agent,
       prompt,
+      model,
     );
     return {
       workspace: pane.workspaceId,

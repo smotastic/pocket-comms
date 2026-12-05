@@ -209,6 +209,17 @@ export class QuickRepliesStoreError extends Data.TaggedError('QuickRepliesStoreE
   readonly reason: string;
 }> {}
 
+/** The server cannot keep or read the owner's model defaults (spec 048). */
+export class ModelSettingsStoreError extends Data.TaggedError('ModelSettingsStoreError')<{
+  readonly reason: string;
+}> {}
+
+/** The agent is busy, so its model cannot change now (spec 048). */
+export class AgentBusyError extends Data.TaggedError('AgentBusyError')<{
+  readonly ref: string;
+  readonly reason: string;
+}> {}
+
 /** The missions file cannot be written. */
 export class MissionsStoreError extends Data.TaggedError('MissionsStoreError')<{
   readonly reason: string;

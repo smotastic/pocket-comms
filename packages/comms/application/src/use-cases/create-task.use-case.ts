@@ -12,6 +12,7 @@ import type { CreateTaskInput, TaskCreatedDto } from '../dto/task.dto.js';
 import { BranchExistsError } from '../errors.js';
 import { MultiplexerOutbound } from '../ports/multiplexer.outbound.port.js';
 import { RepositoriesOutbound } from '../ports/repositories.outbound.port.js';
+import { makeModelChoices } from './model-choices.js';
 import { makeAgentLaunch } from './agent-launch.js';
 import { makeImagePaths } from './image-paths.js';
 import { makePlanetRegistry } from './planet-registry.js';
@@ -28,6 +29,7 @@ export const makeCreateTask = Effect.gen(function* () {
   const herdrOutbound = yield* MultiplexerOutbound;
   const { imagePaths } = yield* makeImagePaths;
   const { launch } = yield* makeAgentLaunch;
+  const { startModel } = yield* makeModelChoices;
   const { planets } = yield* makePlanetRegistry;
 
   const findPlanet = Effect.fnUntraced(function* (name: string) {
@@ -71,6 +73,13 @@ export const makeCreateTask = Effect.gen(function* () {
         issues: [{ field: 'imageIds', message: 'Images need an agent to start.' }],
       });
     }
+    if (input.model !== undefined && input.model.trim() !== '' && kind.success === undefined) {
+      return yield* new InvalidInputError({
+        issues: [{ field: 'model', message: 'A model needs an agent to start.' }],
+      });
+    }
+    const model =
+      kind.success === undefined ? undefined : yield* startModel(kind.success, input.model);
     const paths = yield* imagePaths(imageIds);
 
     const planet = yield* findPlanet(input.planet);
@@ -91,6 +100,7 @@ export const makeCreateTask = Effect.gen(function* () {
             worktree.paneId,
             kind.success,
             promptWithImages(task.success.text, paths),
+            model,
           );
     return {
       workspace: worktree.workspaceId,

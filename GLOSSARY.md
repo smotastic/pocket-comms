@@ -76,6 +76,22 @@ _Avoid_: child agent, worker, stale
 The timeline of what happened across all agents over the last day: the logbook's agents entries.
 _Avoid_: feed, log, activity (for an agent's current step)
 
+**Model**:
+The language model an agent or the brainstorm runs on, such as Claude's Opus or a Pi model named
+`provider/id`; the owner chooses it at an agent's start, during its conversation, or as a default
+in Settings.
+_Avoid_: LLM, engine, AI (for the model)
+
+**Usage**:
+The tokens and the cost of a conversation, or of today over the live agents; a Claude cost is an
+estimate from list prices.
+_Avoid_: consumption, spend, billing
+
+**Usage limit**:
+One of Claude's limits on how much it may be used, over 5 hours or 7 days, as a mission's status
+line reports it.
+_Avoid_: quota, rate limit, budget (that is Autopilot's)
+
 **Current step**:
 What a working agent is doing right now, such as thinking or running a tool.
 _Avoid_: activity, status

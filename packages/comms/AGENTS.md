@@ -7,7 +7,7 @@ the owner attaches to a prompt or a brainstorm message and attaches the chosen o
 needs them, it follows the background work and the subagents of Claude agents, and it keeps the
 pull requests agents attach to their conversation and reads their changes from Gitea. Its behaviour is specs 004, 005, 006, 007, 010,
 011, 013, 014, 015, 017, 018, 019, 020, 022, 023, 024, 025, 026, 027, 030, 031, 032, 034, 035,
-038 and 049, under `pocket-comms/` in the flight archive (ADR 0023).
+038, 048 and 049, under `pocket-comms/` in the flight archive (ADR 0023).
 Its one database, PostgreSQL, holds only the logbook (ADR 0024), and is optional
 (`COMMS_DATABASE_URL`). Seen completions, last status changes and the background work read from
 each session file live in server memory; the brainstorm is a JSON file in the state folder, attached images are files in its `images` folder, the push devices and the
@@ -20,7 +20,8 @@ the mission queue with every mission's state is `missions.json` there; the missi
 credential file is `mission/git-credentials` there, mode 600 (ADR 0019), and the mission
 settings with the usage status line are `mission/claude-settings.json` there; Autopilot's
 settings, triage record and current window are `autopilot.json` there, and the usage limits the
-missions' Claude reports are `limits/<session>.json` there (ADR 0021).
+missions' Claude reports are `limits/<session>.json` there (ADR 0021), each with its latest limit
+windows (spec 048); the owner's model defaults are `models.json` there (spec 048).
 The older files still name a planet `project`, the word from before spec 034.
 
 ## Where each file type goes
@@ -35,6 +36,9 @@ The older files still name a planet `project`, the word from before spec 034.
 | Image rules (kinds, ids, limits, paths in a prompt)                            | `domain` (`src/image.ts`)                                   |
 | Voice message rules, the speech-to-text service                                | `@smotastic/pocket-agent` (`./speech`), wired by the server |
 | Suggested replies, the quick replies' rules and default list                   | `domain` (`src/replies.ts`)                                 |
+| Usage rules (records, Claude price table, sums, limit reports)                 | `domain` (`src/usage.ts`)                                   |
+| Model rules (Claude aliases, the Pi list, `--model`, `/model`)                 | `domain` (`src/model.ts`)                                   |
+| The model defaults file; Pi's model list (`pi --list-models`)                  | `infrastructure` (`src/model-settings`, `src/pi-models`)    |
 | The quick replies file                                                         | `infrastructure` (`src/quick-replies`)                      |
 | Pull request rules (pages, the list, the unified diff and its limits)          | `domain` (`src/pull-request.ts`)                            |
 | The attached pull requests file                                                | `infrastructure` (`src/pull-requests`)                      |
@@ -170,6 +174,13 @@ The older files still name a planet `project`, the word from before spec 034.
   Whether an issue is in progress is `isInProgress` in the domain; the web app only groups by it.
 - The owner's additional information for an issue start (spec 021) lives only in that agent's
   first prompt, through `issueTask`: never write it to Gitea and never store it.
+- Models and usage (spec 048): an agent starts on `--model` only with a model its kind offers
+  (Claude's aliases, or a Pi model `pi --list-models` lists); a saved default its kind no longer
+  offers is left out. `/model <name>` goes to an agent only while it is idle or done, never while it
+  works or waits. Usage comes from the session files only (one record per Claude `message.id`, the
+  last line's counts); a Claude cost is an estimate from the price table in `src/usage.ts`, which
+  is updated by hand, and a model it does not name shows no cost. Subagents' files are not counted.
+  The brainstorm's model changes through the runtime's model choice, never by restarting it.
 - Pi runs through the agent package's `AgentRuntime` and turn engine (ADRs 0012, 0014): the
   application imports `@smotastic/pocket-agent` and `./chat` only, the server `./pi`, tests
   `./testing`; the contract, the brainstorm file and the web app take the chat stream's `./chat`; no

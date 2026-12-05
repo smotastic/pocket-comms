@@ -217,6 +217,94 @@ describe('TasksInbound.create', () => {
     }).pipe(Effect.provide(layer())),
   );
 
+  it.effect('starts the agent on the chosen model', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+
+      yield* create({ agent: 'claude', model: 'sonnet' });
+
+      expect(state.calls.find((call) => call.method === 'startAgent')?.params).toMatchObject({
+        kind: 'claude',
+        args: ['--model', 'sonnet'],
+      });
+    }).pipe(Effect.provide(layer())),
+  );
+
+  it.effect('starts the agent on the Settings default of its kind when Default is chosen', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      state.modelDefaults = { claude: 'opus', pi: 'openai/gpt-6-luna' };
+
+      yield* create({ agent: 'claude' });
+
+      expect(state.calls.find((call) => call.method === 'startAgent')?.params).toMatchObject({
+        args: ['--model', 'opus'],
+      });
+    }).pipe(Effect.provide(layer())),
+  );
+
+  it.effect('starts the agent on its own default when Settings cannot be read', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      state.modelSettingsFail = true;
+
+      yield* create({ agent: 'claude' });
+
+      expect(state.calls.find((call) => call.method === 'startAgent')?.params).not.toHaveProperty(
+        'args',
+      );
+    }).pipe(Effect.provide(layer())),
+  );
+
+  it.effect('starts a Pi agent on Default without a Settings default on its own default', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+
+      yield* create({ agent: 'pi' });
+
+      expect(state.calls.find((call) => call.method === 'startAgent')?.params).not.toHaveProperty(
+        'args',
+      );
+    }).pipe(Effect.provide(layer())),
+  );
+
+  it.effect('leaves out a Settings default the kind no longer offers', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      state.modelDefaults = { pi: 'openai/gone' };
+      state.piModels = [{ id: 'openai/gpt-6-luna', label: 'openai/gpt-6-luna' }];
+
+      yield* create({ agent: 'pi' });
+
+      expect(state.calls.find((call) => call.method === 'startAgent')?.params).not.toHaveProperty(
+        'args',
+      );
+    }).pipe(Effect.provide(layer())),
+  );
+
+  it.effect('refuses a model the agent kind does not offer, before anything is created', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+
+      const error = yield* create({ agent: 'pi', model: 'opus' }).pipe(Effect.flip);
+
+      expect(error).toBeInstanceOf(InvalidInputError);
+      expect(state.calls).toEqual([]);
+    }).pipe(Effect.provide(layer())),
+  );
+
+  it.effect('refuses a model without an agent', () =>
+    Effect.gen(function* () {
+      const error = yield* create({ model: 'opus' }).pipe(Effect.flip);
+
+      expect(error).toEqual(
+        new InvalidInputError({
+          issues: [{ field: 'model', message: 'A model needs an agent to start.' }],
+        }),
+      );
+    }).pipe(Effect.provide(layer())),
+  );
+
   it.effect('reads and prompts the agent in the pane it started in, which may be a new one', () =>
     Effect.gen(function* () {
       const state = yield* FakeState;

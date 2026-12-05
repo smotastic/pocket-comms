@@ -23,6 +23,7 @@ import { basename, dirname, join } from 'node:path';
 import { claudeSessionPath, createClaudeParser, waitingCallOf } from './claude.js';
 import { stringField, type ToolEntry, type ConversationParser } from './entries.js';
 import { createPiParser, piSessionFolder, piSessionId } from './pi.js';
+import { createUsageReader, type UsageReader } from './usage.js';
 
 export interface FilesOptions {
   /** The home folder that holds `.claude/` and `.pi/`. */
@@ -412,5 +413,45 @@ export const layerFiles = ({
         });
       });
 
-    return ConversationOutbound.of({ read, follow, modifiedAt, background, subagentMeta });
+    // Usage needs every line since the session started too; each file keeps its reader and how far
+    // it has read, in the same turns as the background work.
+    const usageTracked = new Map<string, { reader: UsageReader; offset: number; usedAt: number }>();
+
+    const usage = Effect.fn('Conversation.usage')(function* (source: ConversationSource) {
+      const path = yield* locate(source);
+      const now = yield* Clock.currentTimeMillis;
+      for (const [key, state] of usageTracked) {
+        if (now - state.usedAt > TRACKED_FOR_MS) usageTracked.delete(key);
+      }
+      return yield* Effect.tryPromise({
+        try: () =>
+          inTurn(`usage:${path}`, async () => {
+            const fresh = () => ({
+              reader: createUsageReader(source.format),
+              offset: 0,
+              usedAt: now,
+            });
+            let state = usageTracked.get(path) ?? fresh();
+            let appended = await readAppended(path, state.offset);
+            // A file shorter than what was read was rewritten, so it is read again from its start.
+            if (appended.size < state.offset) {
+              state = fresh();
+              appended = await readAppended(path, 0);
+            }
+            for (const line of appended.lines) state.reader.push(line);
+            usageTracked.set(path, { ...state, offset: appended.offset, usedAt: now });
+            return state.reader.records();
+          }),
+        catch: failed(source),
+      });
+    });
+
+    return ConversationOutbound.of({
+      read,
+      follow,
+      modifiedAt,
+      background,
+      subagentMeta,
+      usage,
+    });
   });

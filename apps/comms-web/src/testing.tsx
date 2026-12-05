@@ -35,6 +35,10 @@ import {
   type TaskStartView,
   type AgentToStart,
   type ConversationView,
+  type ModelSettingsView,
+  type ModelDefaultsView,
+  type AgentUsageView,
+  type OverallUsageView,
 } from './comms-client.js';
 import type {
   DevicePush,
@@ -149,6 +153,15 @@ export interface FakeState {
   missionFailure?: RequestError;
   /** Autopilot as the server holds it (spec 038). */
   autopilot: AutopilotView;
+  /** The model defaults and models offered (spec 048). */
+  modelSettings: ModelSettingsView;
+  /** A failure for the next save of the model defaults, or the next model change. */
+  saveModelDefaultsFailure?: RequestError;
+  changeModelFailure?: RequestError;
+  /** Each agent's usage by its ref; an agent without one has no conversation (404). */
+  readonly agentUsage: Map<string, AgentUsageView>;
+  /** The usage for the overview. */
+  usage: OverallUsageView;
 }
 
 /**
@@ -198,6 +211,32 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
       open: false,
       planets: [],
     },
+    modelSettings: {
+      claude: {
+        choices: [
+          { id: 'opus', label: 'Opus' },
+          { id: 'sonnet', label: 'Sonnet' },
+          { id: 'haiku', label: 'Haiku' },
+        ],
+        default: undefined,
+      },
+      pi: { choices: [{ id: 'openai/gpt-6-luna', label: 'openai/gpt-6-luna' }], default: undefined },
+      missions: {
+        choices: [
+          { id: 'opus', label: 'Opus' },
+          { id: 'sonnet', label: 'Sonnet' },
+          { id: 'haiku', label: 'Haiku' },
+        ],
+        default: undefined,
+      },
+      brainstorm: {
+        choices: [{ id: 'openai/gpt-6-luna', label: 'GPT-6 Luna · openai' }],
+        default: undefined,
+        setUp: true,
+      },
+    },
+    agentUsage: new Map(),
+    usage: { limits: undefined, today: { inputTokens: 0, outputTokens: 0, cost: undefined } },
     ...initial,
   };
   const calls = {
@@ -249,7 +288,10 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     removedPullRequests: [] as Array<[string, string]>,
     taskStartSends: [] as Array<[string, TaskStartSend]>,
     dismissedTaskStarts: [] as Array<string>,
-    startedInWorktree: [] as Array<[string, number, string, AgentToStart]>,
+    startedInWorktree: [] as Array<[string, number, string, AgentToStart, string?]>,
+    savedModelDefaults: [] as Array<ModelDefaultsView>,
+    changedModels: [] as Array<[string, string]>,
+    usageSince: [] as Array<number>,
   };
   const brainstormFollowers = new Set<(event: BrainstormEventView) => void>();
   const failBrainstorm = () => {
@@ -440,8 +482,10 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
       calls.dismissedTaskStarts.push(ref);
       state.taskStarts.delete(ref);
     },
-    startAgentInWorktree: async (planet, number, branch, kind) => {
-      calls.startedInWorktree.push([planet, number, branch, kind]);
+    startAgentInWorktree: async (planet, number, branch, kind, model) => {
+      calls.startedInWorktree.push(
+        model === undefined ? [planet, number, branch, kind] : [planet, number, branch, kind, model],
+      );
       if (state.startedInWorktree instanceof RequestError) throw state.startedInWorktree;
       return state.startedInWorktree;
     },
@@ -487,6 +531,36 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     },
     unsubscribePush: async (endpoint) => {
       calls.unsubscribed.push(endpoint);
+    },
+    modelSettings: async () => state.modelSettings,
+    saveModelDefaults: async (defaults) => {
+      calls.savedModelDefaults.push(defaults);
+      const failure = state.saveModelDefaultsFailure;
+      state.saveModelDefaultsFailure = undefined;
+      if (failure !== undefined) throw failure;
+      const chosen = (value: string | undefined) => (value === '' ? undefined : value);
+      state.modelSettings = {
+        claude: { ...state.modelSettings.claude, default: chosen(defaults.claude) },
+        pi: { ...state.modelSettings.pi, default: chosen(defaults.pi) },
+        missions: { ...state.modelSettings.missions, default: chosen(defaults.missions) },
+        brainstorm: { ...state.modelSettings.brainstorm, default: chosen(defaults.brainstorm) },
+      };
+      return state.modelSettings;
+    },
+    changeModel: async (ref, model) => {
+      calls.changedModels.push([ref, model]);
+      const failure = state.changeModelFailure;
+      state.changeModelFailure = undefined;
+      if (failure !== undefined) throw failure;
+    },
+    agentUsage: async (ref) => {
+      const usage = state.agentUsage.get(ref);
+      if (usage === undefined) throw new RequestError('The agent has no conversation to show', 404);
+      return usage;
+    },
+    usage: async (since) => {
+      calls.usageSince.push(since);
+      return state.usage;
     },
     quickReplies: async () => state.quickReplies,
     saveQuickReplies: async (replies) => {

@@ -160,6 +160,21 @@ describe('Autopilot and the usage limit (spec 038)', () => {
 });
 
 describe('the mission queue', () => {
+  it.effect("starts a mission's agent on the missions default of Settings", () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      state.modelDefaults = { claude: 'opus', missions: 'sonnet' };
+      const { send, advance } = yield* missions;
+
+      yield* send('app', 7, 'hop');
+      yield* advance;
+
+      const start = state.calls.find((call) => call.method === 'startAgent');
+      expect(start?.params).toMatchObject({ args: [...SETTINGS, '--model', 'sonnet'] });
+    }).pipe(Effect.provide(layer())),
+  );
+
   it.effect('starts the oldest mission as the bot with the mission settings, one at a time', () =>
     Effect.gen(function* () {
       const state = yield* FakeState;

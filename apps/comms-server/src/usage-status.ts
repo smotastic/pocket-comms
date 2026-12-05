@@ -1,6 +1,7 @@
 /**
  * What the mission status line (`mission-statusline.ts`, spec 038) does with Claude's status JSON:
- * it keeps the reset time of a reached usage limit for the server, and words a short status line.
+ * it keeps the reset time of a reached usage limit and the used share of each limit window (spec
+ * 048) for the server, and words a short status line.
  * Claude Code passes the status line its `rate_limits`, per window the `used_percentage` and the
  * `resets_at` in Unix seconds, as pocket-mission's status line read them.
  */
@@ -41,10 +42,11 @@ export const limitedUntil = (status: Record<string, unknown>): number | undefine
 };
 
 /**
- * Keeps the conversation's limit in `folder` as `<session>.json`, or removes it when none is
- * reached, and answers the status line to print. Input that does not read changes nothing.
+ * Keeps the conversation's report in `folder` as `<session>.json`: the reset of a reached limit
+ * (`until`, spec 038), and the time and windows of the report (spec 048). Without either, the file
+ * is removed. Answers the status line to print. Input that does not read changes nothing.
  */
-export const handleStatus = (input: string, folder: string): string => {
+export const handleStatus = (input: string, folder: string, now = Date.now()): string => {
   let status: Record<string, unknown>;
   try {
     const parsed: unknown = JSON.parse(input);
@@ -57,11 +59,23 @@ export const handleStatus = (input: string, folder: string): string => {
   if (typeof session === 'string' && SESSION.test(session)) {
     const path = join(folder, `${session}.json`);
     const until = limitedUntil(status);
-    if (until === undefined) {
+    const windows = [...windowsOf(status)].map(([name, window]) => ({
+      name,
+      used: window.used,
+      resets: window.resets,
+    }));
+    if (until === undefined && windows.length === 0) {
       rmSync(path, { force: true });
     } else {
       mkdirSync(folder, { recursive: true, mode: 0o700 });
-      writeFileSync(path, JSON.stringify({ until }), { encoding: 'utf-8', mode: 0o600 });
+      writeFileSync(
+        path,
+        JSON.stringify({ ...(until === undefined ? {} : { until }), at: now, windows }),
+        {
+          encoding: 'utf-8',
+          mode: 0o600,
+        },
+      );
     }
   }
   const model = status['model'];

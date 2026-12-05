@@ -33,6 +33,10 @@ import {
   type TaskStartSent,
   type TaskStartView as TaskStartSchema,
   type Conversation,
+  type ModelSettings,
+  type ModelDefaultsRequest,
+  type AgentUsage,
+  type OverallUsage,
 } from '@pocket-comms/comms-contract';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
@@ -87,6 +91,11 @@ export type PullRequestChangesView = typeof PullRequestChanges.Type;
 export type ChangedFileView = PullRequestChangesView['files'][number];
 export type TaskStartView = typeof TaskStartSchema.Type;
 export type TaskStartSentView = typeof TaskStartSent.Type;
+export type ModelSettingsView = typeof ModelSettings.Type;
+export type ModelChoiceView = ModelSettingsView['claude'];
+export type ModelDefaultsView = typeof ModelDefaultsRequest.Type;
+export type AgentUsageView = typeof AgentUsage.Type;
+export type OverallUsageView = typeof OverallUsage.Type;
 
 /** A task start's prompt as the owner sends it (spec 032). */
 export interface TaskStartSend {
@@ -210,13 +219,24 @@ export interface CommsClient {
   readonly sendTaskStart: (ref: string, send: TaskStartSend) => Promise<TaskStartSentView>;
   /** Forgets the task start without sending anything. */
   readonly dismissTaskStart: (ref: string) => Promise<void>;
-  /** Starts an agent in the issue's existing worktree on `branch`. */
+  /** Starts an agent in the issue's existing worktree on `branch`, on `model` when given. */
   readonly startAgentInWorktree: (
     planet: string,
     number: number,
     branch: string,
     agent: AgentToStart,
+    model?: string,
   ) => Promise<TaskCreatedView>;
+  /** The models of Claude, Pi and missions, and the owner's defaults (spec 048). */
+  readonly modelSettings: () => Promise<ModelSettingsView>;
+  /** Saves the defaults in place of the old ones and answers them as saved. */
+  readonly saveModelDefaults: (defaults: ModelDefaultsView) => Promise<ModelSettingsView>;
+  /** Sends `/model <model>` to an idle or done agent; an `agent-busy` problem says why not. */
+  readonly changeModel: (ref: string, model: string) => Promise<void>;
+  /** The agent's model and usage over its conversation. */
+  readonly agentUsage: (ref: string) => Promise<AgentUsageView>;
+  /** Claude's usage limits and the live agents' usage since `since` (epoch milliseconds). */
+  readonly usage: (since: number) => Promise<OverallUsageView>;
   /** The brainstorm (spec 013). */
   readonly brainstorm: () => Promise<BrainstormStateView>;
   /**
@@ -510,13 +530,19 @@ export const makeCommsClient = (baseUrl: string): CommsClient => {
       ),
     dismissTaskStart: (ref) =>
       run((api) => api.taskStarts.dismiss(agent(ref))).then(() => undefined),
-    startAgentInWorktree: (planet, number, branch, kind) =>
+    startAgentInWorktree: (planet, number, branch, kind, model) =>
       run((api) =>
         api.taskStarts.startAgent({
           params: { planet, number: String(number) },
-          payload: { branch, agent: kind },
+          payload: { branch, agent: kind, ...(model === undefined ? {} : { model }) },
         }),
       ),
+    modelSettings: () => run((api) => api.models.settings()),
+    saveModelDefaults: (defaults) => run((api) => api.models.saveDefaults({ payload: defaults })),
+    changeModel: (ref, model) =>
+      run((api) => api.models.change({ ...agent(ref), payload: { model } })).then(() => undefined),
+    agentUsage: (ref) => run((api) => api.usage.agent(agent(ref))),
+    usage: (since) => run((api) => api.usage.overall({ query: { since } })),
     brainstorm: () => run((api) => api.brainstorm.state()),
     sendBrainstorm: (text, imageIds = []) =>
       run((api) =>

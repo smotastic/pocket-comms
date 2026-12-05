@@ -37,4 +37,6 @@ export interface StartAgentInWorktreeInput {
   readonly number: number;
   readonly branch: string;
   readonly agent: AgentToStart;
+  /** The agent's model (spec 048); none starts it on the Settings default. */
+  readonly model?: string | undefined;
 }

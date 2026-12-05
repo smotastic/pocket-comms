@@ -75,6 +75,7 @@ export class TaskStartsInbound extends Context.Service<
       | IssueClosedError
       | WorktreeNotFoundError
       | WorktreeBusyError
+      | InvalidInputError
     >;
   }
 >()('comms/application/TaskStartsInbound') {

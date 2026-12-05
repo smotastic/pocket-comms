@@ -1,6 +1,7 @@
 import {
   agentNameFor,
   deliveryOf,
+  modelArgs,
   taskStartEntry,
   type AgentToStart,
   type PromptOutcome,
@@ -97,7 +98,8 @@ export const makeAgentLaunch = Effect.gen(function* () {
   });
 
   /**
-   * Starts an agent of `kind` in the shell of `paneId`, and sends `prompt` only to an agent that
+   * Starts an agent of `kind` in the shell of `paneId`, on `model` when one is given (spec 048),
+   * and sends `prompt` only to an agent that
    * is idle and ready: any other agent may show a dialog, and the app never answers one for the
    * owner.
    */
@@ -106,6 +108,7 @@ export const makeAgentLaunch = Effect.gen(function* () {
     paneId: string,
     kind: AgentToStart,
     prompt: string,
+    model?: string,
   ) {
     yield* keep({
       ...base,
@@ -124,7 +127,12 @@ export const makeAgentLaunch = Effect.gen(function* () {
     const ref = agentNameFor(base.branch, taken);
     const start = { ...base, kind, prompt, agent: ref, reason: undefined };
     const started = yield* herdrOutbound
-      .startAgent({ paneId, name: ref, kind })
+      .startAgent({
+        paneId,
+        name: ref,
+        kind,
+        ...(model === undefined ? {} : { args: modelArgs(model) }),
+      })
       .pipe(Effect.result);
     if (Result.isFailure(started)) {
       const note = `The agent did not start: ${messageOf(started.failure)}`;

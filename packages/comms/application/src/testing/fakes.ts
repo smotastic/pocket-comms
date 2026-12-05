@@ -33,8 +33,12 @@ import {
   type AutopilotFile,
   type GiteaRepository,
   type MissionsFile,
+  type UsageRecord,
+  type LimitReport,
+  type ModelDefaults,
+  type ModelOption,
 } from '@pocket-comms/comms-domain';
-import { AgentRuntime, type Clip, type TurnInput } from '@smotastic/pocket-agent';
+import { AgentRuntime, type Clip, type ModelChoice, type TurnInput } from '@smotastic/pocket-agent';
 import {
   layerFakeTranscriber,
   scriptedTurn,
@@ -56,6 +60,7 @@ import {
   MultiplexerUnavailableError,
   RepositoryGitError,
   QuickRepliesStoreError,
+  ModelSettingsStoreError,
   PullRequestsStoreError,
   TaskStartsStoreError,
   ConversationUnavailableError,
@@ -74,6 +79,8 @@ import {
 import { MissionsOutbound } from '../ports/missions.outbound.port.js';
 import { AutopilotOutbound } from '../ports/autopilot.outbound.port.js';
 import { UsageLimitsOutbound } from '../ports/usage-limits.outbound.port.js';
+import { ModelSettingsOutbound } from '../ports/model-settings.outbound.port.js';
+import { PiModelsOutbound } from '../ports/pi-models.outbound.port.js';
 import { LogbookOutbound, type StampedLogbookEntry } from '../ports/logbook.outbound.port.js';
 import {
   BrainstormStoreOutbound,
@@ -132,6 +139,7 @@ export class FakeState extends Context.Service<
         entries: Array<ConversationEntry>;
         modifiedAt: number;
         background?: ReadonlyArray<BackgroundItem>;
+        usage?: ReadonlyArray<UsageRecord>;
       }
     >;
     /** What a subagent's meta file says, by `subagentKey`. */
@@ -235,6 +243,8 @@ export class FakeState extends Context.Service<
     notSetUp: string | undefined;
     /** The runtime's model takes images. */
     seesImages: boolean;
+    /** The runtime's model choice (spec 048); none for a runtime without one. */
+    brainstormModels: ModelChoice | undefined;
     /** The turns the scripted runtime plays, in order, and what it was given. */
     readonly script: Array<ReadonlyArray<ScriptStep>>;
     readonly turns: Array<TurnInput>;
@@ -273,6 +283,13 @@ export class FakeState extends Context.Service<
     autopilot: AutopilotFile;
     /** The reached usage limits by Claude session, their reset in epoch ms (spec 038). */
     readonly usageLimits: Map<string, number>;
+    /** The status-line reports of spec 048. */
+    limitReports: Array<LimitReport>;
+    /** The owner's model defaults; `modelSettingsFail` fails their load and save. */
+    modelDefaults: ModelDefaults;
+    modelSettingsFail: boolean;
+    /** What `pi --list-models` lists. */
+    piModels: Array<ModelOption>;
     /** The missions file. */
     missions: MissionsFile;
     /** When set, saving the missions file fails with this reason. */
@@ -503,6 +520,16 @@ const conversations = (state: FakeState['Service']) => {
       ),
     subagentMeta: (source) =>
       Effect.sync(() => Option.fromNullishOr(state.subagentMetas.get(keyOf(source)))),
+    usage: (source) =>
+      Effect.suspend(() =>
+        Option.match(find(source), {
+          onNone: () =>
+            Effect.fail(
+              new ConversationUnavailableError({ ref: source.ref, reason: 'No session file.' }),
+            ),
+          onSome: (conversation) => Effect.succeed(conversation.usage ?? []),
+        }),
+      ),
   });
 };
 
@@ -1061,6 +1088,7 @@ export const fakeLayer = () => {
         readDocWait: undefined,
         notSetUp: undefined,
         seesImages: true,
+        brainstormModels: undefined,
         script: [],
         turns: [],
         storedBrainstorm: undefined,
@@ -1082,6 +1110,10 @@ export const fakeLayer = () => {
         speech: { available: true, text: '', failure: undefined, clips: [] },
         autopilot: EMPTY_AUTOPILOT,
         usageLimits: new Map(),
+        limitReports: [],
+        modelDefaults: {},
+        modelSettingsFail: false,
+        piModels: [],
         missions: EMPTY_MISSIONS,
         missionsFailure: undefined,
         bot: {
@@ -1147,6 +1179,9 @@ export const fakeLayer = () => {
             },
             get seesImages() {
               return fake.seesImages;
+            },
+            get models() {
+              return fake.brainstormModels;
             },
             runTurn: (turn) => scriptedTurn({ turns: fake.script, received: fake.turns }, turn),
           }),
@@ -1271,6 +1306,23 @@ export const fakeLayer = () => {
           }),
           Context.add(UsageLimitsOutbound, {
             limits: Effect.sync(() => new Map(fake.usageLimits)),
+            reports: Effect.sync(() => [...fake.limitReports]),
+          }),
+          Context.add(ModelSettingsOutbound, {
+            load: Effect.suspend(() =>
+              fake.modelSettingsFail
+                ? Effect.fail(new ModelSettingsStoreError({ reason: 'The file is broken.' }))
+                : Effect.succeed(fake.modelDefaults),
+            ),
+            save: (defaults) =>
+              Effect.suspend(() =>
+                fake.modelSettingsFail
+                  ? Effect.fail(new ModelSettingsStoreError({ reason: 'The disk is full.' }))
+                  : Effect.sync(() => void (fake.modelDefaults = defaults)),
+              ),
+          }),
+          Context.add(PiModelsOutbound, {
+            list: Effect.sync(() => [...fake.piModels]),
           }),
         );
     }),

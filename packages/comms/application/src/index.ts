@@ -67,6 +67,8 @@ export {
   ProposalNotFoundError,
   QuestionNotWaitingError,
   QuickRepliesStoreError,
+  ModelSettingsStoreError,
+  AgentBusyError,
   RepositoryNotFoundError,
   MultiplexerRejectedError,
   MultiplexerUnavailableError,
@@ -176,3 +178,9 @@ export type {
   LogbookPageDto,
   LogbookPageInput,
 } from './dto/logbook.dto.js';
+export type { AgentUsageDto, OverallUsageDto } from './dto/usage.dto.js';
+export type { ModelChoiceDto, ModelSettingsDto } from './dto/models.dto.js';
+export { UsageInbound } from './ports/usage.inbound.port.js';
+export { ModelsInbound } from './ports/models.inbound.port.js';
+export { ModelSettingsOutbound } from './ports/model-settings.outbound.port.js';
+export { PiModelsOutbound } from './ports/pi-models.outbound.port.js';

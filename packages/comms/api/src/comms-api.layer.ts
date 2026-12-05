@@ -20,6 +20,8 @@ import { identityGuard, tailscaleIdentityLayer } from './identity.js';
 import { pullRequestsHandlers } from './pull-requests.handlers.js';
 import { pushHandlers, pushWatchLayer } from './push.handlers.js';
 import { quickRepliesHandlers } from './quick-replies.handlers.js';
+import { modelsHandlers } from './models.handlers.js';
+import { usageHandlers } from './usage.handlers.js';
 import { speechHandlers } from './speech.handlers.js';
 import { taskStartsHandlers } from './task-starts.handlers.js';
 import { webAppLayer } from './web-app.js';
@@ -53,6 +55,8 @@ export const commsApiLayer = (allowedLogin: string) =>
       autopilotHandlers,
       flightArchiveHandlers,
       logbookHandlers,
+      modelsHandlers,
+      usageHandlers,
     ]),
     Layer.provide(tailscaleIdentityLayer(allowedLogin)),
     Layer.provide(validationMiddlewareLayer),

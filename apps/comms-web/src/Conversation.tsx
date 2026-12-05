@@ -20,7 +20,7 @@ import {
   withoutSent,
 } from '@smotastic/pocket-design';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AgentView, CommsClient, Key, PullRequestRef } from './comms-client.js';
 import { pullRequestId } from './pull-requests.js';
 import { PullRequestSheet } from './PullRequestSheet.js';
@@ -29,6 +29,7 @@ import { AttachedImages } from './AttachedImages.js';
 import { BackgroundStrip } from './BackgroundStrip.js';
 import { useAttachments } from './attachments.js';
 import { delegationLink, stripItems } from './background.js';
+import { AgentModel } from './AgentModel.js';
 import { ConversationEntries } from './ConversationEntries.js';
 import { CloseAgent } from './CloseAgent.js';
 import { ConversationMenu, type MenuPullRequests } from './ConversationMenu.js';
@@ -110,6 +111,7 @@ const Header = ({
   onBack,
   onClose,
   pullRequests,
+  model,
 }: {
   readonly agent: AgentView | undefined;
   /** The color of the agent's planet, as on the overview. */
@@ -121,6 +123,8 @@ const Header = ({
   readonly onBack: () => void;
   /** Asks to close the agent; only an agent in a linked worktree can be closed. */
   readonly onClose?: () => void;
+  /** The agent's model and usage, in the More menu (spec 048). */
+  readonly model?: ReactNode;
 }) => (
   <Stack gap="2xs">
     <AppBar
@@ -142,6 +146,7 @@ const Header = ({
           )}
           <ConversationMenu
             {...(pullRequests === undefined ? {} : { pullRequests })}
+            {...(model === undefined ? {} : { model })}
             {...(agent?.worktree === undefined || onClose === undefined
               ? {}
               : { close: { onClose } })}
@@ -454,6 +459,9 @@ export const Conversation = ({
           onBack={onBack}
           onClose={() => setClosing(true)}
           pullRequests={menuPullRequests}
+          {...(agent.format === undefined
+            ? {}
+            : { model: <AgentModel client={client} agent={{ ...agent, format: agent.format }} /> })}
         />
       }
       footer={

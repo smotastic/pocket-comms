@@ -259,6 +259,28 @@ describe('TaskStartsInbound.startInWorktree', () => {
     }).pipe(Effect.provide(layer())),
   );
 
+  it.effect('starts the agent on the chosen Pi model', () =>
+    Effect.gen(function* () {
+      const state = yield* arrange(kept({ delivery: 'not-started', agent: undefined }));
+      state.agents = [];
+      state.piModels = [{ id: 'openai/gpt-6-luna', label: 'openai/gpt-6-luna' }];
+
+      yield* TaskStartsInbound.use((inbound) =>
+        inbound.startInWorktree({
+          planet: 'app',
+          number: 12,
+          branch: 'fix/12-login',
+          agent: 'pi',
+          model: 'openai/gpt-6-luna',
+        }),
+      );
+
+      expect(state.calls.find((call) => call.method === 'startAgent')?.params).toMatchObject({
+        args: ['--model', 'openai/gpt-6-luna'],
+      });
+    }).pipe(Effect.provide(layer())),
+  );
+
   it.effect("opens the worktree when Herdr has no workspace for it, with the issue's task", () =>
     Effect.gen(function* () {
       const state = yield* arrange(null);

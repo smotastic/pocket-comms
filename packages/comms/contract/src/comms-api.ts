@@ -812,6 +812,10 @@ export const CreateTaskRequest = Schema.Struct({
         description: 'The agent to start.',
         examples: ['claude'],
       }),
+      model: optional(Schema.String.check(Schema.isMaxLength(200)), {
+        description: 'A model of `GET /models` for the kind; none starts on the Settings default.',
+        examples: ['sonnet'],
+      }),
     }).annotate({ identifier: 'AgentToStart', description: 'The agent to start.' }),
     {
       description: 'The agent to start in the new worktree; none starts no agent.',
@@ -1301,6 +1305,10 @@ export const StartAgentInWorktreeRequest = Schema.Struct({
   agent: Schema.Literals(AGENTS_TO_START).annotate({
     description: 'The agent to start.',
     examples: ['pi'],
+  }),
+  model: optional(Schema.String.check(Schema.isMaxLength(200)), {
+    description: 'A model of `GET /models` for the agent; none starts on the Settings default.',
+    examples: ['openai/gpt-6-luna'],
   }),
 }).annotate({
   identifier: 'StartAgentInWorktreeRequest',
@@ -2310,6 +2318,229 @@ const quickReplies = HttpApiGroup.make('quickReplies')
     }),
   );
 
+// ── Models and usage (spec 048) ─────────────────────────────────────────────────────────────
+
+const ModelName = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)).annotate({
+  description: 'A model the agent takes: a Claude alias, or a Pi model as `provider/id`.',
+  examples: ['sonnet'],
+});
+
+export const ModelOption = Schema.Struct({
+  id: ModelName,
+  label: Schema.String.annotate({ description: 'The words the app shows.', examples: ['Sonnet'] }),
+}).annotate({ identifier: 'ModelOption', description: 'A model the owner may choose.' });
+
+export const ModelChoice = Schema.Struct({
+  choices: Schema.Array(ModelOption).annotate({
+    description: 'The models offered besides Default.',
+    examples: [[{ id: 'opus', label: 'Opus' }]],
+  }),
+  default: optional(ModelName, {
+    description: "The owner's default; none is Default, the agent's own.",
+    examples: ['opus'],
+  }),
+}).annotate({
+  identifier: 'ModelChoice',
+  description: 'The models of one kind and its default.',
+  examples: [{ choices: [{ id: 'opus', label: 'Opus' }], default: 'opus' }],
+});
+
+export const BrainstormModelChoice = Schema.Struct({
+  ...ModelChoice.fields,
+  setUp: Schema.Boolean.annotate({
+    description: 'The brainstorm is set up; otherwise it offers no model.',
+    examples: [true],
+  }),
+}).annotate({
+  identifier: 'BrainstormModelChoice',
+  description: "The brainstorm's models and its default.",
+  examples: [
+    {
+      choices: [{ id: 'openai/gpt-6-luna', label: 'GPT-6 Luna · openai' }],
+      default: 'openai/gpt-6-luna',
+      setUp: true,
+    },
+  ],
+});
+
+export const ModelSettings = Schema.Struct({
+  claude: ModelChoice,
+  pi: ModelChoice,
+  missions: ModelChoice,
+  brainstorm: BrainstormModelChoice,
+}).annotate({
+  identifier: 'ModelSettings',
+  description: 'The model defaults of Settings for Claude, Pi, missions and the brainstorm.',
+});
+
+const defaultField = (examples: ReadonlyArray<string>) =>
+  optional(Schema.String.check(Schema.isMaxLength(200)), {
+    description: 'One of the offered models; empty or none is Default.',
+    examples,
+  });
+
+export const ModelDefaultsRequest = Schema.Struct({
+  claude: defaultField(['opus']),
+  pi: defaultField(['openai/gpt-6-luna']),
+  missions: defaultField(['sonnet']),
+  brainstorm: defaultField(['openai/gpt-6-luna']),
+}).annotate({
+  identifier: 'ModelDefaultsRequest',
+  description: 'The model defaults to save, in place of the saved ones.',
+});
+
+export const ChangeModelRequest = Schema.Struct({ model: ModelName }).annotate({
+  identifier: 'ChangeModelRequest',
+  description: 'The model the agent goes on with, one its kind offers.',
+});
+
+const Tokens = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+
+export const UsageCost = Schema.Struct({
+  usd: Schema.Finite.annotate({ description: 'US dollars.', examples: [1.25] }),
+  estimated: Schema.Boolean.annotate({
+    description: "Comms worked it out from list prices; otherwise it is the agent's own.",
+    examples: [true],
+  }),
+}).annotate({ identifier: 'UsageCost', description: 'A cost in US dollars.' });
+
+const usageFields = {
+  inputTokens: Tokens.annotate({
+    description: 'Input tokens, cache reads and writes counted in.',
+    examples: [125000],
+  }),
+  outputTokens: Tokens.annotate({ description: 'Output tokens.', examples: [3400] }),
+  cost: optional(UsageCost, {
+    description: 'The cost; none when no price is known.',
+    examples: [{ usd: 1.25, estimated: true }],
+  }),
+};
+
+export const AgentUsage = Schema.Struct({
+  model: optional(Schema.String, {
+    description: 'The model of the newest answer.',
+    examples: ['claude-opus-5-5'],
+  }),
+  ...usageFields,
+}).annotate({ identifier: 'AgentUsage', description: "An agent's model and usage." });
+
+export const LimitWindow = Schema.Struct({
+  name: Schema.String.annotate({
+    description: "Claude's limit: `five_hour` or `seven_day`.",
+    examples: ['five_hour'],
+  }),
+  usedPercent: Schema.Finite.annotate({ description: 'How much is used.', examples: [42] }),
+  resetsAt: Millis,
+}).annotate({ identifier: 'LimitWindow', description: "One of Claude's usage limits." });
+
+export const OverallUsage = Schema.Struct({
+  limits: optional(
+    Schema.Struct({
+      at: Millis,
+      windows: Schema.Array(LimitWindow).annotate({
+        description: 'The limits that have not reset since the report.',
+        examples: [[{ name: 'five_hour', usedPercent: 42, resetsAt: 1793391381245 }]],
+      }),
+    }).annotate({ identifier: 'LimitReport', description: 'A mission status-line report.' }),
+    {
+      description: "Claude's usage limits from the newest mission report; none before the first.",
+      examples: [{ at: 1793391381245, windows: [] }],
+    },
+  ),
+  today: Schema.Struct(usageFields).annotate({
+    identifier: 'TodayUsage',
+    description: "Today's usage over the live agents.",
+    examples: [{ inputTokens: 125000, outputTokens: 3400, cost: { usd: 1.25, estimated: true } }],
+  }),
+}).annotate({ identifier: 'OverallUsage', description: 'The usage for the overview.' });
+
+const models = HttpApiGroup.make('models')
+  .add(
+    HttpApiEndpoint.get('settings', '/models', {
+      success: ModelSettings,
+      error: Problems.ServiceUnavailable,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Read the model defaults',
+        description: 'The models of Claude, Pi and missions and the defaults the owner set.',
+      }),
+    ),
+    HttpApiEndpoint.put('saveDefaults', '/models/defaults', {
+      payload: ModelDefaultsRequest,
+      success: ModelSettings,
+      error: [Problems.Validation, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Save the model defaults',
+        description:
+          'Saves the defaults in place of the old ones; a model not offered is 422. A new brainstorm model is chosen at once and kept only when the brainstorm takes it.',
+      }),
+    ),
+    HttpApiEndpoint.post('change', '/agents/:agent/model', {
+      params: agent,
+      payload: ChangeModelRequest,
+      success: HttpApiSchema.NoContent,
+      error: [...problems, Problems.Conflict, Problems.Validation],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Change an agent's model",
+        description:
+          'Sends `/model <model>` to an idle or done Claude or Pi agent. Any other status is `409`; an agent without a conversation is 404.',
+      }),
+    ),
+  )
+  .middleware(TailscaleIdentity)
+  .middleware(ValidationMiddleware)
+  .prefix('/api/v1')
+  .annotateMerge(
+    OpenApi.annotations({
+      title: 'Models',
+      description: 'The models the agents start on and run on.',
+    }),
+  );
+
+const usage = HttpApiGroup.make('usage')
+  .add(
+    HttpApiEndpoint.get('agent', '/agents/:agent/usage', {
+      params: agent,
+      success: AgentUsage,
+      error: problems,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Read an agent's usage",
+        description:
+          "The model, tokens and cost of a Claude or Pi agent's conversation; Claude's cost is estimated. Other agents have none (404).",
+      }),
+    ),
+    HttpApiEndpoint.get('overall', '/usage', {
+      query: {
+        since: Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)).pipe(
+          Schema.annotateEncoded({
+            description: "Today's start on the owner's device, in epoch milliseconds.",
+            examples: ['1793318400000'],
+          }),
+        ),
+      },
+      success: OverallUsage,
+      error: [Problems.Validation, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Read the usage',
+        description:
+          "Claude's usage limits from the newest mission report, and the live agents' usage since `since`.",
+      }),
+    ),
+  )
+  .middleware(TailscaleIdentity)
+  .middleware(ValidationMiddleware)
+  .prefix('/api/v1')
+  .annotateMerge(
+    OpenApi.annotations({
+      title: 'Usage',
+      description: 'The tokens, cost and usage limits of the agents.',
+    }),
+  );
+
 // ── Voice messages ────────────────────────────────────────────────────────────────────────
 
 export const SpeechUpload = Schema.Uint8Array.pipe(
@@ -3093,6 +3324,8 @@ export const CommsApi = HttpApi.make('comms')
   .add(autopilot)
   .add(flightArchive)
   .add(logbook)
+  .add(models)
+  .add(usage)
   .annotate(HttpApi.ParseOptions, { errors: 'all' })
   // A body field the contract does not declare fails instead of being dropped. A slot annotation
   // replaces `ParseOptions`, so it repeats `errors`.

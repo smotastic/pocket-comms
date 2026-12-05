@@ -86,6 +86,40 @@ describe('the New task sheet', () => {
     expect(router.state.location.pathname).toBe('/agents/feat-add-dark-mode');
   });
 
+  it('starts the agent on the chosen model, with the Settings default as Default', async () => {
+    const fake = fakeClient();
+    fake.state.modelSettings = {
+      ...fake.state.modelSettings,
+      claude: { ...fake.state.modelSettings.claude, default: 'opus' },
+    };
+    renderApp({ client: fake.client, ...at });
+    const sheet = await openSheet();
+
+    const picker = (await within(sheet).findByRole('combobox', {
+      name: 'Model',
+    })) as HTMLSelectElement;
+    expect(await within(picker).findByRole('option', { name: 'Default · Opus' })).toBeDefined();
+    await fill('Add dark mode');
+    await userEvent.selectOptions(picker, 'sonnet');
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(fake.calls.tasks.at(-1)?.agent).toEqual({ kind: 'claude', model: 'sonnet' });
+  });
+
+  it("offers Pi's models once Pi is the agent", async () => {
+    const fake = fakeClient();
+    renderApp({ client: fake.client, ...at });
+    const sheet = await openSheet();
+
+    await userEvent.click(within(sheet).getByRole('radio', { name: 'Pi' }));
+
+    const picker = within(sheet).getByRole('combobox', { name: 'Model' });
+    expect(
+      await within(picker).findByRole('option', { name: 'openai/gpt-6-luna' }),
+    ).toBeDefined();
+    expect(within(picker).queryByRole('option', { name: 'Opus' })).toBeNull();
+  });
+
   it('shows the note of an agent that did not get the task', async () => {
     const agent = fakeAgent({ ref: 'feat-x', paneId: 'wK:p1', status: 'blocked' });
     const fake = fakeClient({

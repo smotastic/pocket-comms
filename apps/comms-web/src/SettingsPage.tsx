@@ -20,6 +20,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { BrainstormAction } from './Brainstorm.js';
+import { ModelsSection } from './ModelsSection.js';
 import { RequestError, type CommsClient } from './comms-client.js';
 import { quickRepliesKey, quickRepliesQuery } from './comms-queries.js';
 
@@ -215,6 +216,7 @@ export const SettingsPage = ({ client, onBack }: SettingsPageProps) => {
       <Page kind="task">
         <Stack gap="lg">
           <AppearanceSection />
+          <ModelsSection client={client} />
           <Stack gap="sm">
             <SectionHeader
               title="Quick replies"

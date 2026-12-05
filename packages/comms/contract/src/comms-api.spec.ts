@@ -70,6 +70,7 @@ describe('CommsApi', () => {
       '/api/v1/agents/{agent}/events',
       '/api/v1/agents/{agent}/keys',
       '/api/v1/agents/{agent}/mission/outcome',
+      '/api/v1/agents/{agent}/model',
       '/api/v1/agents/{agent}/prompt',
       '/api/v1/agents/{agent}/pull-requests',
       '/api/v1/agents/{agent}/pull-requests/{owner}/{repository}/{number}',
@@ -82,6 +83,7 @@ describe('CommsApi', () => {
       '/api/v1/agents/{agent}/task-start/dismiss',
       '/api/v1/agents/{agent}/task-start/send',
       '/api/v1/agents/{agent}/text',
+      '/api/v1/agents/{agent}/usage',
       '/api/v1/autopilot',
       '/api/v1/autopilot/settings',
       '/api/v1/brainstorm',
@@ -101,6 +103,8 @@ describe('CommsApi', () => {
       '/api/v1/missions/{mission}/abort',
       '/api/v1/missions/{mission}/deploy',
       '/api/v1/missions/{mission}/resume',
+      '/api/v1/models',
+      '/api/v1/models/defaults',
       '/api/v1/planets',
       '/api/v1/planets/{planet}',
       '/api/v1/planets/{planet}/apps',
@@ -119,6 +123,7 @@ describe('CommsApi', () => {
       '/api/v1/speech',
       '/api/v1/speech/transcriptions',
       '/api/v1/tasks',
+      '/api/v1/usage',
     ]);
   });
 

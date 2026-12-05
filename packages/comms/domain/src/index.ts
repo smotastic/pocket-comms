@@ -354,3 +354,27 @@ export {
   type LogbookKind,
   type NewLogbookEntry,
 } from './logbook.js';
+export {
+  addCosts,
+  addUsage,
+  claudePriceOf,
+  estimateClaudeCost,
+  latestLimitReport,
+  sumUsage,
+  type ClaudePrice,
+  type LimitReport,
+  type LimitWindow,
+  type Usage,
+  type UsageCost,
+  type UsageRecord,
+} from './usage.js';
+export {
+  canChangeModel,
+  CLAUDE_MODELS,
+  modelArgs,
+  modelCommand,
+  parseModelChoice,
+  parsePiModels,
+  type ModelDefaults,
+  type ModelOption,
+} from './model.js';

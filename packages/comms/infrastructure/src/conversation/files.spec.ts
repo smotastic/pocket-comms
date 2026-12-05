@@ -745,3 +745,51 @@ describe('the waiting question from the Claude hook', () => {
     );
   });
 });
+
+describe('Conversation.layerFiles usage', () => {
+  it.effect('reads the usage of a Claude session, then only what was appended', () => {
+    const { root, claudeFile } = home();
+    writeFileSync(claudeFile, fixture('claude-usage.jsonl'));
+    return Effect.gen(function* () {
+      const first = yield* ConversationOutbound.use((port) => port.usage(claude));
+      expect(first.map((record) => record.model)).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5']);
+      appendFileSync(
+        claudeFile,
+        `${JSON.stringify({
+          type: 'assistant',
+          timestamp: '2026-11-22T10:00:00.000Z',
+          message: {
+            id: 'msg_9',
+            model: 'claude-haiku-5-5',
+            usage: { input_tokens: 1, output_tokens: 1 },
+          },
+        })}\n`,
+      );
+      const second = yield* ConversationOutbound.use((port) => port.usage(claude));
+      expect(second.map((record) => record.model)).toEqual([
+        'claude-opus-5-5',
+        'claude-sonnet-5-5',
+        'claude-haiku-5-5',
+      ]);
+    }).pipe(Effect.provide(layerFiles({ home: root })));
+  });
+
+  it.effect('reads the usage of a Pi session with its costs', () => {
+    const { root, piFile } = home();
+    writeFileSync(piFile, fixture('pi-usage.jsonl'));
+    return Effect.gen(function* () {
+      const records = yield* ConversationOutbound.use((port) => port.usage(pi));
+      expect(records.map((record) => record.cost)).toEqual([0.00172, undefined]);
+    }).pipe(Effect.provide(layerFiles({ home: root })));
+  });
+
+  it.effect('fails for a session without a file', () => {
+    const { root } = home();
+    return Effect.gen(function* () {
+      const error = yield* ConversationOutbound.use((port) =>
+        port.usage({ ...claude, session: 'missing' }),
+      ).pipe(Effect.flip);
+      expect(error._tag).toBe('ConversationUnavailableError');
+    }).pipe(Effect.provide(layerFiles({ home: root })));
+  });
+});

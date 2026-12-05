@@ -38,6 +38,10 @@ import {
   MissionRefusedError,
   PlanetsStoreError,
   QuickRepliesInbound,
+  ModelsInbound,
+  UsageInbound,
+  AgentBusyError,
+  ConversationUnavailableError as UsageConversationUnavailableError,
   RepositoryNotFoundError,
   PullRequestsInbound,
   PullRequestNotFoundError,
@@ -137,6 +141,8 @@ const serve = (
   autopilot: Partial<AutopilotInbound['Service']> = {},
   flightArchive: Partial<FlightArchiveInbound['Service']> = {},
   logbook: Partial<LogbookInbound['Service']> = {},
+  models: Partial<ModelsInbound['Service']> = {},
+  usage: Partial<UsageInbound['Service']> = {},
 ) => {
   const app = HttpRouter.toWebHandler(
     commsServerLayer({
@@ -162,6 +168,10 @@ const serve = (
       Layer.provide(Layer.mock(AutopilotInbound, autopilot)),
       Layer.provide(Layer.mock(FlightArchiveInbound, flightArchive)),
       Layer.provide(Layer.mock(LogbookInbound, logbook)),
+      // A pipe takes at most 20 steps; the ports of spec 048 go in one.
+      Layer.provide(
+        Layer.mergeAll(Layer.mock(ModelsInbound, models), Layer.mock(UsageInbound, usage)),
+      ),
       Layer.provide(HttpServer.layerServices),
     ),
     { disableLogger: true },
@@ -2239,5 +2249,110 @@ describe('the task starts routes', () => {
       json({ branch: 'fix/12-login', agent: 'codex' }),
     );
     expect(invalid.status).toBe(422);
+  });
+});
+
+describe('the models and usage routes (spec 048)', () => {
+  const only = (
+    models: Partial<ModelsInbound['Service']>,
+    usage: Partial<UsageInbound['Service']> = {},
+  ) =>
+    serve({}, undefined, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, models, usage);
+  const settings = {
+    claude: { choices: [{ id: 'opus', label: 'Opus' }], default: 'opus' },
+    pi: { choices: [], default: undefined },
+    missions: { choices: [{ id: 'opus', label: 'Opus' }], default: undefined },
+    brainstorm: { choices: [], default: undefined, setUp: false },
+  };
+
+  it('answers the model defaults', async () => {
+    const call = only({ settings: Effect.succeed(settings) });
+    const response = await call('/api/v1/models');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      claude: { choices: [{ id: 'opus', label: 'Opus' }], default: 'opus' },
+      pi: { choices: [], default: null },
+      missions: { choices: [{ id: 'opus', label: 'Opus' }], default: null },
+      brainstorm: { choices: [], default: null, setUp: false },
+    });
+  });
+
+  it('saves the defaults, and answers 422 for a model not offered', async () => {
+    const saved: Array<unknown> = [];
+    const call = only({
+      saveDefaults: (defaults) =>
+        defaults.claude === 'gpt'
+          ? Effect.fail(
+              new InvalidInputError({ issues: [{ field: 'claude', message: 'Not offered.' }] }),
+            )
+          : Effect.sync(() => (saved.push(defaults), settings)),
+    });
+    const put = (body: unknown) => ({ ...json(body), method: 'PUT' });
+    expect((await call('/api/v1/models/defaults', put({ claude: 'opus' }))).status).toBe(200);
+    expect(saved).toEqual([{ claude: 'opus' }]);
+    expect((await call('/api/v1/models/defaults', put({ claude: 'gpt' }))).status).toBe(422);
+  });
+
+  it("changes an agent's model, 409 while it is busy", async () => {
+    const call = only({
+      changeModel: (ref) =>
+        ref === 'kirk'
+          ? Effect.void
+          : Effect.fail(new AgentBusyError({ ref, reason: 'The agent is working.' })),
+    });
+    expect((await call('/api/v1/agents/kirk/model', json({ model: 'haiku' }))).status).toBe(204);
+    const busy = await call('/api/v1/agents/spock/model', json({ model: 'haiku' }));
+    expect(busy.status).toBe(409);
+    expect(await busy.json()).toMatchObject({ type: 'urn:pocket-comms:problem:agent-busy' });
+  });
+
+  it("answers an agent's usage, 404 without a conversation", async () => {
+    const call = only(
+      {},
+      {
+        agent: (ref) =>
+          ref === 'kirk'
+            ? Effect.succeed({
+                model: 'claude-opus-5-5',
+                inputTokens: 10,
+                outputTokens: 2,
+                cost: { usd: 0.5, estimated: true },
+              })
+            : Effect.fail(new UsageConversationUnavailableError({ ref, reason: 'None.' })),
+      },
+    );
+    const response = await call('/api/v1/agents/kirk/usage');
+    expect(await response.json()).toEqual({
+      model: 'claude-opus-5-5',
+      inputTokens: 10,
+      outputTokens: 2,
+      cost: { usd: 0.5, estimated: true },
+    });
+    expect((await call('/api/v1/agents/bones/usage')).status).toBe(404);
+  });
+
+  it("answers the overview's usage since a time, 422 without one", async () => {
+    const asked: Array<number> = [];
+    const call = only(
+      {},
+      {
+        overall: (since) =>
+          Effect.sync(() => {
+            asked.push(since);
+            return {
+              limits: { at: 5, windows: [{ name: 'five_hour', usedPercent: 42, resetsAt: 9 }] },
+              today: { inputTokens: 1, outputTokens: 2, cost: undefined },
+            };
+          }),
+      },
+    );
+    const response = await call('/api/v1/usage?since=1000');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      limits: { at: 5, windows: [{ name: 'five_hour', usedPercent: 42, resetsAt: 9 }] },
+      today: { inputTokens: 1, outputTokens: 2, cost: null },
+    });
+    expect(asked).toEqual([1000]);
+    expect((await call('/api/v1/usage')).status).toBe(422);
   });
 });

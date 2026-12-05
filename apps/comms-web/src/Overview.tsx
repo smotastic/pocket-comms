@@ -23,6 +23,7 @@ import { useMultiplexerName, useNow, useOverviewLive } from './live.js';
 import { PlanetsSheet } from './PlanetsSheet.js';
 import { planetHue } from './rows.js';
 import { startedNotice } from './started.js';
+import { UsageSection } from './UsageSection.js';
 
 export interface OverviewProps {
   readonly client: CommsClient;
@@ -232,6 +233,7 @@ export const Overview = ({
               )}
             </>
           )}
+          <UsageSection client={client} now={now} />
         </Stack>
       </Page>
     </>

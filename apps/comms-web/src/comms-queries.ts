@@ -31,6 +31,9 @@ export const logbookKey = ['logbook'] as const;
 export const multiplexerKey = ['multiplexer'] as const;
 export const quickRepliesKey = ['quick-replies'] as const;
 export const speechKey = ['speech'] as const;
+export const modelSettingsKey = ['model-settings'] as const;
+export const agentUsageKey = (ref: string) => ['agent-usage', ref] as const;
+export const usageKey = ['usage'] as const;
 export const pullRequestsKey = (ref: string) => ['pull-requests', ref] as const;
 export const taskStartKey = (ref: string, fromIssue: boolean) =>
   ['task-start', ref, fromIssue] as const;
@@ -195,4 +198,25 @@ export const taskStartQuery = (client: CommsClient, ref: string, fromIssue: bool
     refetchInterval: (query) => (query.state.data === null ? false : 5_000),
     refetchOnWindowFocus: true,
     staleTime: 0,
+  });
+
+/** The model defaults and the models offered (spec 048). */
+export const modelSettingsQuery = (client: CommsClient) =>
+  queryOptions({ queryKey: modelSettingsKey, queryFn: () => client.modelSettings() });
+
+/** An agent's model and usage, read again every 30 seconds while a screen shows it. */
+export const agentUsageQuery = (client: CommsClient, ref: string) =>
+  queryOptions({
+    queryKey: agentUsageKey(ref),
+    queryFn: () => client.agentUsage(ref),
+    refetchInterval: 30_000,
+    retry: false,
+  });
+
+/** Claude's usage limits and today's usage since `since`, read again every minute. */
+export const usageQuery = (client: CommsClient, since: number) =>
+  queryOptions({
+    queryKey: [...usageKey, since],
+    queryFn: () => client.usage(since),
+    refetchInterval: 60_000,
   });

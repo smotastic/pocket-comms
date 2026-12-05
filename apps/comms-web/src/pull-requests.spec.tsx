@@ -85,11 +85,13 @@ const openMore = async (name: RegExp | string = /^More/) => {
 };
 
 describe('the attached pull requests', () => {
-  it('leaves out More without pull requests and nothing else in it', async () => {
+  it('counts no pull requests on More without any', async () => {
     open([]);
     await screen.findByText('Fix the build');
 
-    expect(within(await banner()).queryByRole('button', { name: /^More/u })).toBeNull();
+    expect(within(await banner()).getByRole('button', { name: 'More' })).toBeDefined();
+    const more = await openMore('More');
+    expect(within(more).queryByRole('heading', { name: /Pull requests/u })).toBeNull();
   });
 
   it('counts them on the More button and lists them first in More', async () => {

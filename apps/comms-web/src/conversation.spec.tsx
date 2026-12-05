@@ -722,8 +722,7 @@ describe('closing an agent', () => {
     open(fakeAgent());
     await screen.findByText('Fix the failing test');
 
-    expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Close worktree' })).toBeNull();
+    expect(within(await openMore()).queryByRole('button', { name: 'Close worktree' })).toBeNull();
   });
 
   it('offers Close worktree in More, and closes More before asking', async () => {
@@ -732,6 +731,7 @@ describe('closing an agent', () => {
 
     expect(within(more).getAllByRole('button')).toEqual([
       within(more).getByRole('button', { name: 'Close' }),
+      within(more).getByRole('button', { name: 'Change model' }),
       within(more).getByRole('button', { name: 'Close worktree' }),
     ]);
     await userEvent.click(within(more).getByRole('button', { name: 'Close worktree' }));

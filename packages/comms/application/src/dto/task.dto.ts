@@ -37,6 +37,8 @@ export interface CreateTaskInput {
   readonly branch: string;
   /** The kind of agent to start, or none. */
   readonly agent?: string | undefined;
+  /** The agent's model (spec 048); none starts it on the Settings default. It needs an agent. */
+  readonly model?: string | undefined;
   /** The images the agent's first prompt attaches (spec 014); they need an agent. */
   readonly imageIds?: ReadonlyArray<string> | undefined;
 }

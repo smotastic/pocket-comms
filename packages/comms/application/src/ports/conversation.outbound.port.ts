@@ -2,6 +2,7 @@ import type {
   BackgroundItem,
   ConversationEntry,
   ConversationFormat,
+  UsageRecord,
 } from '@pocket-comms/comms-domain';
 import * as Context from 'effect/Context';
 import type * as Effect from 'effect/Effect';
@@ -61,5 +62,9 @@ export class ConversationOutbound extends Context.Service<
     readonly subagentMeta: (
       source: ConversationSource,
     ) => Effect.Effect<Option.Option<SubagentMeta>>;
+    /** The usage of every answer of the session's model, oldest first (spec 048). */
+    readonly usage: (
+      source: ConversationSource,
+    ) => Effect.Effect<ReadonlyArray<UsageRecord>, ConversationUnavailableError>;
   }
 >()('comms/application/ConversationOutbound') {}

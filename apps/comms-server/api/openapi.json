@@ -548,9 +548,71 @@
             "enum": ["claude", "pi"],
             "examples": ["claude"],
             "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A model of `GET /models` for the kind; none starts on the Settings default.",
+            "examples": ["sonnet"]
           }
         },
         "required": ["kind"],
+        "type": "object"
+      },
+      "AgentUsage": {
+        "additionalProperties": false,
+        "description": "An agent's model and usage.",
+        "properties": {
+          "cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageCost"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cost; none when no price is known.",
+            "examples": [
+              {
+                "estimated": true,
+                "usd": 1.25
+              }
+            ]
+          },
+          "inputTokens": {
+            "description": "Input tokens, cache reads and writes counted in.",
+            "examples": [125000],
+            "minimum": 0,
+            "type": "integer"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model of the newest answer.",
+            "examples": ["claude-opus-5-5"]
+          },
+          "outputTokens": {
+            "description": "Output tokens.",
+            "examples": [3400],
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["inputTokens", "outputTokens"],
         "type": "object"
       },
       "AllowAppsRequest": {
@@ -1174,6 +1236,62 @@
         "required": ["text"],
         "type": "object"
       },
+      "BrainstormModelChoice": {
+        "additionalProperties": false,
+        "description": "The brainstorm's models and its default.",
+        "examples": [
+          {
+            "choices": [
+              {
+                "id": "openai/gpt-6-luna",
+                "label": "GPT-6 Luna · openai"
+              }
+            ],
+            "default": "openai/gpt-6-luna",
+            "setUp": true
+          }
+        ],
+        "properties": {
+          "choices": {
+            "description": "The models offered besides Default.",
+            "examples": [
+              [
+                {
+                  "id": "opus",
+                  "label": "Opus"
+                }
+              ]
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ModelOption"
+            },
+            "type": "array"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "description": "A model the agent takes: a Claude alias, or a Pi model as `provider/id`.",
+                "examples": ["sonnet"],
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owner's default; none is Default, the agent's own.",
+            "examples": ["opus"]
+          },
+          "setUp": {
+            "description": "The brainstorm is set up; otherwise it offers no model.",
+            "examples": [true],
+            "type": "boolean"
+          }
+        },
+        "required": ["choices", "setUp"],
+        "type": "object"
+      },
       "BrainstormState": {
         "anyOf": [
           {
@@ -1252,6 +1370,21 @@
           }
         ],
         "description": "The brainstorm, or why it is not set up."
+      },
+      "ChangeModelRequest": {
+        "additionalProperties": false,
+        "description": "The model the agent goes on with, one its kind offers.",
+        "properties": {
+          "model": {
+            "description": "A model the agent takes: a Claude alias, or a Pi model as `provider/id`.",
+            "examples": ["sonnet"],
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": ["model"],
+        "type": "object"
       },
       "ChangedFile": {
         "additionalProperties": false,
@@ -2179,6 +2312,58 @@
         "required": ["keys"],
         "type": "object"
       },
+      "LimitReport": {
+        "additionalProperties": false,
+        "description": "A mission status-line report.",
+        "properties": {
+          "at": {
+            "description": "A moment in epoch milliseconds.",
+            "examples": [1793391381245],
+            "type": "integer"
+          },
+          "windows": {
+            "description": "The limits that have not reset since the report.",
+            "examples": [
+              [
+                {
+                  "name": "five_hour",
+                  "resetsAt": 1793391381245,
+                  "usedPercent": 42
+                }
+              ]
+            ],
+            "items": {
+              "$ref": "#/components/schemas/LimitWindow"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["at", "windows"],
+        "type": "object"
+      },
+      "LimitWindow": {
+        "additionalProperties": false,
+        "description": "One of Claude's usage limits.",
+        "properties": {
+          "name": {
+            "description": "Claude's limit: `five_hour` or `seven_day`.",
+            "examples": ["five_hour"],
+            "type": "string"
+          },
+          "resetsAt": {
+            "description": "A moment in epoch milliseconds.",
+            "examples": [1793391381245],
+            "type": "integer"
+          },
+          "usedPercent": {
+            "description": "How much is used.",
+            "examples": [42],
+            "type": "number"
+          }
+        },
+        "required": ["name", "usedPercent", "resetsAt"],
+        "type": "object"
+      },
       "LogbookChangeEncoded": {
         "contentMediaType": "application/json",
         "description": "The event as JSON.",
@@ -3002,6 +3187,155 @@
         "required": ["queue", "log", "newCount"],
         "type": "object"
       },
+      "ModelChoice": {
+        "additionalProperties": false,
+        "description": "The models of one kind and its default.",
+        "examples": [
+          {
+            "choices": [
+              {
+                "id": "opus",
+                "label": "Opus"
+              }
+            ],
+            "default": "opus"
+          }
+        ],
+        "properties": {
+          "choices": {
+            "description": "The models offered besides Default.",
+            "examples": [
+              [
+                {
+                  "id": "opus",
+                  "label": "Opus"
+                }
+              ]
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ModelOption"
+            },
+            "type": "array"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "description": "A model the agent takes: a Claude alias, or a Pi model as `provider/id`.",
+                "examples": ["sonnet"],
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owner's default; none is Default, the agent's own.",
+            "examples": ["opus"]
+          }
+        },
+        "required": ["choices"],
+        "type": "object"
+      },
+      "ModelDefaultsRequest": {
+        "additionalProperties": false,
+        "description": "The model defaults to save, in place of the saved ones.",
+        "properties": {
+          "brainstorm": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One of the offered models; empty or none is Default.",
+            "examples": ["openai/gpt-6-luna"]
+          },
+          "claude": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One of the offered models; empty or none is Default.",
+            "examples": ["opus"]
+          },
+          "missions": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One of the offered models; empty or none is Default.",
+            "examples": ["sonnet"]
+          },
+          "pi": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One of the offered models; empty or none is Default.",
+            "examples": ["openai/gpt-6-luna"]
+          }
+        },
+        "type": "object"
+      },
+      "ModelOption": {
+        "additionalProperties": false,
+        "description": "A model the owner may choose.",
+        "properties": {
+          "id": {
+            "description": "A model the agent takes: a Claude alias, or a Pi model as `provider/id`.",
+            "examples": ["sonnet"],
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "label": {
+            "description": "The words the app shows.",
+            "examples": ["Sonnet"],
+            "type": "string"
+          }
+        },
+        "required": ["id", "label"],
+        "type": "object"
+      },
+      "ModelSettings": {
+        "additionalProperties": false,
+        "description": "The model defaults of Settings for Claude, Pi, missions and the brainstorm.",
+        "properties": {
+          "brainstorm": {
+            "$ref": "#/components/schemas/BrainstormModelChoice"
+          },
+          "claude": {
+            "$ref": "#/components/schemas/ModelChoice"
+          },
+          "missions": {
+            "$ref": "#/components/schemas/ModelChoice"
+          },
+          "pi": {
+            "$ref": "#/components/schemas/ModelChoice"
+          }
+        },
+        "required": ["claude", "pi", "missions", "brainstorm"],
+        "type": "object"
+      },
       "NotFoundProblemEncoded": {
         "additionalProperties": false,
         "properties": {
@@ -3033,6 +3367,34 @@
           }
         },
         "required": ["type", "title", "status"],
+        "type": "object"
+      },
+      "OverallUsage": {
+        "additionalProperties": false,
+        "description": "The usage for the overview.",
+        "properties": {
+          "limits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LimitReport"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Claude's usage limits from the newest mission report; none before the first.",
+            "examples": [
+              {
+                "at": 1793391381245,
+                "windows": []
+              }
+            ]
+          },
+          "today": {
+            "$ref": "#/components/schemas/TodayUsage"
+          }
+        },
+        "required": ["today"],
         "type": "object"
       },
       "Overview": {
@@ -3946,6 +4308,19 @@
             "examples": ["fix/12-login"],
             "maxLength": 80,
             "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A model of `GET /models` for the agent; none starts on the Settings default.",
+            "examples": ["openai/gpt-6-luna"]
           }
         },
         "required": ["branch", "agent"],
@@ -4268,6 +4643,53 @@
         "required": ["source", "delivery", "prompt", "branch", "agent"],
         "type": "object"
       },
+      "TodayUsage": {
+        "additionalProperties": false,
+        "description": "Today's usage over the live agents.",
+        "examples": [
+          {
+            "cost": {
+              "estimated": true,
+              "usd": 1.25
+            },
+            "inputTokens": 125000,
+            "outputTokens": 3400
+          }
+        ],
+        "properties": {
+          "cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageCost"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cost; none when no price is known.",
+            "examples": [
+              {
+                "estimated": true,
+                "usd": 1.25
+              }
+            ]
+          },
+          "inputTokens": {
+            "description": "Input tokens, cache reads and writes counted in.",
+            "examples": [125000],
+            "minimum": 0,
+            "type": "integer"
+          },
+          "outputTokens": {
+            "description": "Output tokens.",
+            "examples": [3400],
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["inputTokens", "outputTokens"],
+        "type": "object"
+      },
       "TypeRequest": {
         "additionalProperties": false,
         "description": "Text to type into a waiting dialog.",
@@ -4294,6 +4716,24 @@
           }
         },
         "required": ["id"],
+        "type": "object"
+      },
+      "UsageCost": {
+        "additionalProperties": false,
+        "description": "A cost in US dollars.",
+        "properties": {
+          "estimated": {
+            "description": "Comms worked it out from list prices; otherwise it is the agent's own.",
+            "examples": [true],
+            "type": "boolean"
+          },
+          "usd": {
+            "description": "US dollars.",
+            "examples": [1.25],
+            "type": "number"
+          }
+        },
+        "required": ["usd", "estimated"],
         "type": "object"
       },
       "ValidationProblemEncoded": {
@@ -5299,6 +5739,95 @@
         "security": [],
         "summary": "Report a mission's outcome",
         "tags": ["Missions"]
+      }
+    },
+    "/api/v1/agents/{agent}/model": {
+      "post": {
+        "description": "Sends `/model <model>` to an idle or done Claude or Pi agent. Any other status is `409`; an agent without a conversation is 404.",
+        "operationId": "models.change",
+        "parameters": [
+          {
+            "description": "The agent's Herdr name, or its pane id when it has none.",
+            "example": "kirk-ingestor-mvp",
+            "in": "path",
+            "name": "agent",
+            "required": true,
+            "schema": {
+              "description": "The agent's Herdr name, or its pane id when it has none.",
+              "examples": ["kirk-ingestor-mvp"],
+              "pattern": "^[A-Za-z0-9:._-]{1,100}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeModelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
+                }
+              }
+            },
+            "description": "The resource does not exist."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictProblemEncoded"
+                }
+              }
+            },
+            "description": "The request conflicts with the current state of the resource."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Change an agent's model",
+        "tags": ["Models"]
       }
     },
     "/api/v1/agents/{agent}/prompt": {
@@ -6541,6 +7070,82 @@
         "security": [],
         "summary": "Type text",
         "tags": ["Agents"]
+      }
+    },
+    "/api/v1/agents/{agent}/usage": {
+      "get": {
+        "description": "The model, tokens and cost of a Claude or Pi agent's conversation; Claude's cost is estimated. Other agents have none (404).",
+        "operationId": "usage.agent",
+        "parameters": [
+          {
+            "description": "The agent's Herdr name, or its pane id when it has none.",
+            "example": "kirk-ingestor-mvp",
+            "in": "path",
+            "name": "agent",
+            "required": true,
+            "schema": {
+              "description": "The agent's Herdr name, or its pane id when it has none.",
+              "examples": ["kirk-ingestor-mvp"],
+              "pattern": "^[A-Za-z0-9:._-]{1,100}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentUsage"
+                }
+              }
+            },
+            "description": "An agent's model and usage."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
+                }
+              }
+            },
+            "description": "The resource does not exist."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Read an agent's usage",
+        "tags": ["Usage"]
       }
     },
     "/api/v1/autopilot": {
@@ -7893,6 +8498,120 @@
         "security": [],
         "summary": "Resume a lost mission",
         "tags": ["Missions"]
+      }
+    },
+    "/api/v1/models": {
+      "get": {
+        "description": "The models of Claude, Pi and missions and the defaults the owner set.",
+        "operationId": "models.settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelSettings"
+                }
+              }
+            },
+            "description": "The model defaults of Settings for Claude, Pi, missions and the brainstorm."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Read the model defaults",
+        "tags": ["Models"]
+      }
+    },
+    "/api/v1/models/defaults": {
+      "put": {
+        "description": "Saves the defaults in place of the old ones; a model not offered is 422. A new brainstorm model is chosen at once and kept only when the brainstorm takes it.",
+        "operationId": "models.saveDefaults",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelDefaultsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelSettings"
+                }
+              }
+            },
+            "description": "The model defaults of Settings for Claude, Pi, missions and the brainstorm."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Save the model defaults",
+        "tags": ["Models"]
       }
     },
     "/api/v1/planets": {
@@ -9337,6 +10056,71 @@
         "summary": "Start a task",
         "tags": ["Tasks"]
       }
+    },
+    "/api/v1/usage": {
+      "get": {
+        "description": "Claude's usage limits from the newest mission report, and the live agents' usage since `since`.",
+        "operationId": "usage.overall",
+        "parameters": [
+          {
+            "description": "Today's start on the owner's device, in epoch milliseconds.",
+            "example": "1793318400000",
+            "in": "query",
+            "name": "since",
+            "required": true,
+            "schema": {
+              "description": "Today's start on the owner's device, in epoch milliseconds.",
+              "examples": ["1793318400000"],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverallUsage"
+                }
+              }
+            },
+            "description": "The usage for the overview."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Read the usage",
+        "tags": ["Usage"]
+      }
     }
   },
   "security": [],
@@ -9404,6 +10188,14 @@
     {
       "description": "The durable record of what happened, kept forever.",
       "name": "Logbook"
+    },
+    {
+      "description": "The models the agents start on and run on.",
+      "name": "Models"
+    },
+    {
+      "description": "The tokens, cost and usage limits of the agents.",
+      "name": "Usage"
     }
   ]
 }

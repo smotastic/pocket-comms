@@ -17,6 +17,7 @@ import {
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { AttachedImages } from './AttachedImages.js';
+import { ModelPicker } from './ModelPicker.js';
 import { useAttachments } from './attachments.js';
 import { suggestBranch } from './branch.js';
 import { useMultiplexerName } from './live.js';
@@ -51,6 +52,8 @@ const NewTaskForm = ({
   const [editedBranch, setBranch] = useState<string | undefined>(undefined);
   const [startAgent, setStartAgent] = useState(true);
   const [kind, setKind] = useState<AgentToStart>('claude');
+  // Default (empty) is the Settings default of the kind; a kind of its own offers its own models.
+  const [model, setModel] = useState('');
   const create = useMutation({ mutationFn: client.createTask, onSuccess: onCreated });
   // Images go with the agent's first prompt, so only a task with an agent takes them; images left
   // on a task without one are sent anyway, and the server refuses them (spec 014, req. 11).
@@ -61,7 +64,7 @@ const NewTaskForm = ({
   const issues = create.error instanceof RequestError ? create.error.issues : [];
   const issueOf = (field: string) => issues.find((issue) => issue.field === field)?.message;
   const unplaced = issues.filter(
-    (issue) => !['task', 'branch', 'agent', 'imageIds'].includes(issue.field),
+    (issue) => !['task', 'branch', 'agent', 'model', 'imageIds'].includes(issue.field),
   );
 
   return (
@@ -74,7 +77,7 @@ const NewTaskForm = ({
           planet,
           task,
           branch,
-          ...(startAgent ? { agent: { kind } } : {}),
+          ...(startAgent ? { agent: model === '' ? { kind } : { kind, model } } : {}),
           ...(images.ids.length > 0 ? { imageIds: images.ids } : {}),
         });
       }}
@@ -114,9 +117,19 @@ const NewTaskForm = ({
             label="Agent"
             options={AGENT_OPTIONS}
             selected={kind}
-            onSelect={setKind}
+            onSelect={(chosen) => {
+              setKind(chosen);
+              setModel('');
+            }}
           />
           {issueOf('agent') === undefined ? null : <Alert>{issueOf('agent')}</Alert>}
+          <ModelPicker
+            client={client}
+            kind={kind}
+            value={model}
+            onChange={setModel}
+            error={issueOf('model')}
+          />
         </Stack>
       ) : null}
       {startAgent || images.attachments.length > 0 ? (

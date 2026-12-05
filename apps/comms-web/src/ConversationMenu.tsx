@@ -14,7 +14,7 @@ import {
   Text,
   Tile,
 } from '@smotastic/pocket-design';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { AttachedPullRequestView } from './comms-client.js';
 import { moreLabel, pullRequestId, pullRequestName, STATE_LABELS } from './pull-requests.js';
 
@@ -122,15 +122,19 @@ const PullRequestItem = ({
  * agent's name, so the agent's attached pull requests (spec 031) and Close wait in a sheet. Each
  * pull request is a card that opens its changes; Close stands apart at the end, as the one action
  * that cannot be undone. The button counts the pull requests, and is left out while the sheet
- * would be empty. The brainstorm opens from the overview.
+ * would be empty. A Claude or Pi agent's model and usage come first (spec 048). The brainstorm opens
+ * from the overview.
  */
 export const ConversationMenu = ({
   close,
   pullRequests,
+  model,
 }: {
   /** Asks to close the agent's worktree; only an agent in a linked worktree can be closed. */
   readonly close?: { readonly onClose: () => void };
   readonly pullRequests?: MenuPullRequests;
+  /** The agent's model and usage, first in the sheet (spec 048). */
+  readonly model?: ReactNode;
 }) => {
   const [open, setOpen] = useState(false);
   const [removing, setRemoving] = useState<AttachedPullRequestView>();
@@ -144,7 +148,7 @@ export const ConversationMenu = ({
 
   return (
     <>
-      {!hasPullRequests && close === undefined ? null : (
+      {!hasPullRequests && close === undefined && model === undefined ? null : (
         <>
           <IconButton
             icon="settings"
@@ -164,6 +168,12 @@ export const ConversationMenu = ({
             }
           >
             <Stack gap="md">
+              {model === undefined ? null : (
+                <>
+                  {model}
+                  {hasPullRequests || close !== undefined ? <Separator /> : null}
+                </>
+              )}
               {!hasPullRequests ? null : (
                 <Stack gap="xs">
                   <SectionHeader title="Pull requests" count={list.length} />

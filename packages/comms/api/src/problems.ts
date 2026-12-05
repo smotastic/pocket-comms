@@ -314,6 +314,22 @@ export const problems = {
         detail: error.reason,
       }),
     ),
+  modelSettingsUnavailable: (error: { readonly reason: string }) =>
+    Effect.fail(
+      serviceUnavailableProblem({
+        slug: 'model-settings-unavailable',
+        title: 'The model defaults cannot be kept',
+        detail: error.reason,
+      }),
+    ),
+  agentBusy: (error: { readonly reason: string }) =>
+    Effect.fail(
+      conflictProblem({
+        slug: 'agent-busy',
+        title: 'The agent is busy',
+        detail: error.reason,
+      }),
+    ),
   imageNotFound: (error: { readonly id: string }) =>
     Effect.fail(
       notFoundProblem({

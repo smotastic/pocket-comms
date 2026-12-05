@@ -21,16 +21,37 @@ describe('the mission status line (spec 038)', () => {
     expect(limitedUntil({})).toBeUndefined();
   });
 
-  it('keeps the limit of its conversation for the server, and removes it after', () => {
+  it('keeps the limit and the windows of its conversation for the server', () => {
     const folder = join(mkdtempSync(join(tmpdir(), 'comms-state-')), 'limits');
     const path = join(folder, 'f1bfcb38-fb5d-44d9.json');
 
-    expect(handleStatus(JSON.stringify(status(100, 10)), folder)).toBe(
+    expect(handleStatus(JSON.stringify(status(100, 10)), folder, 5_000)).toBe(
       'mission · Opus · 5h 100% · 7d 10%',
     );
-    expect(JSON.parse(readFileSync(path, 'utf-8'))).toEqual({ until: 1_795_800_000 });
+    expect(JSON.parse(readFileSync(path, 'utf-8'))).toEqual({
+      until: 1_795_800_000,
+      at: 5_000,
+      windows: [
+        { name: 'five_hour', used: 100, resets: 1_795_800_000 },
+        { name: 'seven_day', used: 10, resets: 1_796_000_000 },
+      ],
+    });
 
-    handleStatus(JSON.stringify(status(3, 10)), folder);
+    handleStatus(JSON.stringify(status(3, 10)), folder, 6_000);
+    expect(JSON.parse(readFileSync(path, 'utf-8'))).toEqual({
+      at: 6_000,
+      windows: [
+        { name: 'five_hour', used: 3, resets: 1_795_800_000 },
+        { name: 'seven_day', used: 10, resets: 1_796_000_000 },
+      ],
+    });
+  });
+
+  it('removes the report of a conversation without limits', () => {
+    const folder = join(mkdtempSync(join(tmpdir(), 'comms-state-')), 'limits');
+    const path = join(folder, 'f1bfcb38-fb5d-44d9.json');
+    handleStatus(JSON.stringify(status(100, 10)), folder);
+    handleStatus(JSON.stringify({ session_id: 'f1bfcb38-fb5d-44d9' }), folder);
     expect(existsSync(path)).toBe(false);
   });
 
