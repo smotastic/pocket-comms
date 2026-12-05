@@ -228,11 +228,13 @@ const rowPattern = (digit: number | undefined, label: string) =>
   );
 
 /**
- * Whether the dialog on the screen shows the rows below the question's options where the call puts
- * them: `N+1. Type something` and `N+2. Chat about this`, or, below options with previews, Chat
+ * Whether the dialog on the screen shows the rows below the first question's options where the
+ * call puts them: `N+1. Type something` and `N+2. Chat about this`, or, below options with previews, Chat
  * about this without a digit and no Type something.
  */
-export const showsDialogRows = (screen: string, question: Question): boolean => {
+export const showsDialogRows = (screen: string, questions: ReadonlyArray<Question>): boolean => {
+  const question = questions[0];
+  if (question === undefined) return false;
   const lines = screen.replace(ESCAPES, '').split('\n');
   const tabRow = lastIndexOf(lines, TAB_ROW);
   const dialog = tabRow === -1 ? lines : lines.slice(tabRow);

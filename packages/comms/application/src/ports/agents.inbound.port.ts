@@ -73,12 +73,14 @@ export class AgentsInbound extends Context.Service<
     ) => Effect.Effect<void, Lookup | InvalidInputError | MultiplexerRejectedError>;
     /**
      * Answers the waiting question call `call` with the chosen options' indexes, one list per
-     * question, by pressing the dialog's keys.
+     * question, and each question's own answer (`texts`, empty for none), by pressing the dialog's
+     * keys and typing the own answers.
      */
     readonly answer: (
       ref: string,
       call: string,
       answers: ReadonlyArray<ReadonlyArray<number>>,
+      texts?: ReadonlyArray<string>,
     ) => Effect.Effect<
       void,
       Lookup | InvalidInputError | QuestionNotWaitingError | MultiplexerRejectedError

@@ -388,13 +388,13 @@ describe('showsDialogRows', () => {
   ];
 
   it('finds Type something and Chat about this after the options of a single choice', () => {
-    expect(showsDialogRows(singleDialog.join('\n'), three)).toBe(true);
+    expect(showsDialogRows(singleDialog.join('\n'), [three])).toBe(true);
   });
 
   it('reads through the colours of the screen', () => {
     const coloured = singleDialog.map((line) => `\u001b[2m${line}\u001b[0m`).join('\n');
 
-    expect(showsDialogRows(coloured, three)).toBe(true);
+    expect(showsDialogRows(coloured, [three])).toBe(true);
   });
 
   it('finds the rows of a multiple choice', () => {
@@ -410,7 +410,7 @@ describe('showsDialogRows', () => {
       '  4. Chat about this',
     ].join('\n');
 
-    expect(showsDialogRows(screen, sizes)).toBe(true);
+    expect(showsDialogRows(screen, [sizes])).toBe(true);
   });
 
   it('finds Chat about this without a digit below options with previews', () => {
@@ -425,27 +425,27 @@ describe('showsDialogRows', () => {
       '  Chat about this',
     ].join('\n');
 
-    expect(showsDialogRows(screen, withPreviews)).toBe(true);
+    expect(showsDialogRows(screen, [withPreviews])).toBe(true);
   });
 
   it('refuses rows at other digits than the question puts them', () => {
-    expect(showsDialogRows(singleDialog.join('\n'), color)).toBe(false);
+    expect(showsDialogRows(singleDialog.join('\n'), [color])).toBe(false);
   });
 
   it('refuses a dialog without Chat about this', () => {
     const screen = singleDialog.filter((line) => !line.includes('Chat about this')).join('\n');
 
-    expect(showsDialogRows(screen, three)).toBe(false);
+    expect(showsDialogRows(screen, [three])).toBe(false);
   });
 
   it('refuses a dialog without Type something', () => {
     const screen = singleDialog.filter((line) => !line.includes('Type something')).join('\n');
 
-    expect(showsDialogRows(screen, three)).toBe(false);
+    expect(showsDialogRows(screen, [three])).toBe(false);
   });
 
   it('refuses a numbered Chat about this for a question with previews', () => {
-    expect(showsDialogRows(singleDialog.join('\n'), withPreviews)).toBe(false);
+    expect(showsDialogRows(singleDialog.join('\n'), [withPreviews])).toBe(false);
   });
 });
 

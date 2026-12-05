@@ -7,6 +7,7 @@ import {
   parseTyped,
   promptExcerpt,
   promptWithImages,
+  showsDialogRows,
   showsQuestion,
   conversationFormatOf,
 } from '@pocket-comms/comms-domain';
@@ -90,6 +91,7 @@ export const makeInput = Effect.gen(function* () {
     ref: string,
     call: string,
     answers: ReadonlyArray<ReadonlyArray<number>>,
+    texts: ReadonlyArray<string> = [],
   ) {
     const { agent, workspace } = yield* find(ref);
     const notWaiting = (reason: string) =>
@@ -110,10 +112,15 @@ export const makeInput = Effect.gen(function* () {
     ) {
       return yield* notWaiting('This question was answered or moved on.');
     }
-    const steps = yield* Effect.fromResult(answerSteps(latest.questions, answers));
+    const steps = yield* Effect.fromResult(answerSteps(latest.questions, answers, texts));
     const screen = yield* herdrOutbound.readScreen(agent.paneId);
     if (!showsQuestion(screen, latest.questions)) {
       return yield* notWaiting("The agent's screen does not show this question.");
+    }
+    // An own answer goes to a row the call only implies, so the screen must show it there.
+    const typesOwnAnswer = steps.some((step) => 'text' in step);
+    if (typesOwnAnswer && !showsDialogRows(screen, latest.questions)) {
+      return yield* notWaiting("The agent's screen does not show Type something where expected.");
     }
     // Each step finishes before the next, so typed text never overtakes the keys before it.
     yield* Effect.forEach(
@@ -127,7 +134,7 @@ export const makeInput = Effect.gen(function* () {
     yield* record([
       {
         type: 'answered',
-        excerpt: answerExcerpt(latest.questions, answers),
+        excerpt: answerExcerpt(latest.questions, answers, texts),
         agent: activitySubject(agent, workspace),
       },
     ]);

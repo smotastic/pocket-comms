@@ -460,6 +460,20 @@ export const AnswerRequest = Schema.Struct({
       description: "One list per question of the call, in the call's order.",
       examples: [[[2], [0, 2]]],
     }),
+  texts: optional(
+    Schema.Array(Schema.String.check(Schema.isMaxLength(2_000)))
+      .check(Schema.isMaxLength(4))
+      .annotate({
+        description:
+          "The owner's own answer for each question, typed into Claude's Type something row; empty for none.",
+        examples: [['', 'Medium']],
+      }),
+    {
+      description:
+        "One own answer per question of the call, in the call's order; left out for none. A single choice takes an option or an own answer, a multiple choice both.",
+      examples: [['', 'Medium']],
+    },
+  ),
 }).annotate({
   identifier: 'AnswerRequest',
   description: "The owner's answer to a waiting question.",

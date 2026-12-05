@@ -95,7 +95,7 @@ export const agentsHandlers = HttpApiBuilder.group(
         ),
       )
       .handle('answer', ({ params, payload }) =>
-        agentsInbound.answer(params.agent, payload.call, payload.answers).pipe(
+        agentsInbound.answer(params.agent, payload.call, payload.answers, payload.texts ?? []).pipe(
           Effect.catchTags({
             ...lookup,
             MultiplexerRejectedError: problems.herdrRejected,

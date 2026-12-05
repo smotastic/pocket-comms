@@ -362,8 +362,8 @@ describe('the agents API', () => {
   it("answers an agent's waiting question with the chosen options", async () => {
     const answered: Array<unknown> = [];
     const call = serve({
-      answer: (ref, toolCall, answers) =>
-        Effect.sync(() => void answered.push([ref, toolCall, answers])),
+      answer: (ref, toolCall, answers, texts) =>
+        Effect.sync(() => void answered.push([ref, toolCall, answers, texts])),
     });
 
     const response = await call(
@@ -372,7 +372,34 @@ describe('the agents API', () => {
     );
 
     expect(response.status).toBe(204);
-    expect(answered).toEqual([['kirk', 'toolu-q', [[3], [0, 2]]]]);
+    expect(answered).toEqual([['kirk', 'toolu-q', [[3], [0, 2]], []]]);
+  });
+
+  it("answers an agent's waiting question with the owner's own answers", async () => {
+    const answered: Array<unknown> = [];
+    const call = serve({
+      answer: (ref, toolCall, answers, texts) =>
+        Effect.sync(() => void answered.push([ref, toolCall, answers, texts])),
+    });
+
+    const response = await call(
+      '/api/v1/agents/kirk/answer',
+      json({ call: 'toolu-q', answers: [[], [1]], texts: ['Purple', ''] }),
+    );
+
+    expect(response.status).toBe(204);
+    expect(answered).toEqual([['kirk', 'toolu-q', [[], [1]], ['Purple', '']]]);
+  });
+
+  it('answers 422 for an own answer longer than typed text may be, without asking the agent', async () => {
+    const call = serve({ answer: () => Effect.die('not called') });
+
+    const response = await call(
+      '/api/v1/agents/kirk/answer',
+      json({ call: 'q', answers: [[]], texts: ['x'.repeat(2_001)] }),
+    );
+
+    expect(response.status).toBe(422);
   });
 
   it('answers 409 when the question is no longer waiting', async () => {

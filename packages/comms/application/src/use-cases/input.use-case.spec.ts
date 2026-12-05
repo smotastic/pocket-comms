@@ -336,8 +336,11 @@ describe('AgentsInbound.answer', () => {
       return state;
     });
 
-  const answer = (answers: ReadonlyArray<ReadonlyArray<number>>, call = 'toolu-q') =>
-    AgentsInbound.use((inbound) => inbound.answer('kirk', call, answers));
+  const answer = (
+    answers: ReadonlyArray<ReadonlyArray<number>>,
+    call = 'toolu-q',
+    texts: ReadonlyArray<string> = [],
+  ) => AgentsInbound.use((inbound) => inbound.answer('kirk', call, answers, texts));
 
   const pressed = (state: FakeState['Service']) =>
     state.calls.filter((call) => call.method === 'sendKeys');
@@ -393,6 +396,68 @@ describe('AgentsInbound.answer', () => {
       expect(activityIn(state)).toEqual([]);
     }).pipe(Effect.provide(layer())),
   );
+
+  describe('with own answers', () => {
+    // The first question's rows as Claude Code v2.1.323 draws them below four options.
+    const withRows = [
+      '←  ☐ Color  ☐ Pets  ✔ Submit  →',
+      'Pick a color?',
+      '❯ 1. Red',
+      '  2. Green',
+      '  3. Blue',
+      '  4. Yellow',
+      '  5. Type something.',
+      '────────────────',
+      '  6. Chat about this',
+      'Enter to select · Tab/Arrow keys to navigate · Esc to cancel',
+    ].join('\n');
+
+    const inputs = (state: FakeState['Service']) =>
+      state.calls.filter((call) => call.method === 'sendKeys' || call.method === 'typeText');
+
+    it.effect('presses the keys and types each own answer in order, and records them', () =>
+      Effect.gen(function* () {
+        const state = yield* waiting({}, [asks], withRows);
+
+        yield* answer([[], [1]], 'toolu-q', ['Purple', 'Hamster']);
+
+        expect(inputs(state)).toEqual([
+          { method: 'sendKeys', target: 'w1:p1', params: ['5'] },
+          { method: 'typeText', target: 'w1:p1', params: 'Purple' },
+          { method: 'sendKeys', target: 'w1:p1', params: ['enter', '2', 'down', 'down', 'down'] },
+          { method: 'typeText', target: 'w1:p1', params: 'Hamster' },
+          { method: 'sendKeys', target: 'w1:p1', params: ['tab', 'enter', '1'] },
+        ]);
+        expect(activityIn(state)).toMatchObject([
+          { type: 'answered', excerpt: 'Purple; Dog, Hamster' },
+        ]);
+      }).pipe(Effect.provide(layer())),
+    );
+
+    it.effect('refuses own answers when the rows are not where the call puts them', () =>
+      Effect.gen(function* () {
+        const state = yield* waiting();
+
+        const error = yield* answer([[], [1]], 'toolu-q', ['Purple', '']).pipe(Effect.flip);
+
+        expect(error._tag).toBe('QuestionNotWaitingError');
+        expect(inputs(state)).toEqual([]);
+        expect(activityIn(state)).toEqual([]);
+      }).pipe(Effect.provide(layer())),
+    );
+
+    it.effect('needs no rows when every own answer is empty', () =>
+      Effect.gen(function* () {
+        const state = yield* waiting();
+
+        yield* answer([[3], [0, 2]], 'toolu-q', ['', '']);
+
+        expect(pressed(state)).toEqual([
+          { method: 'sendKeys', target: 'w1:p1', params: ['4', '1', '3', 'right', '1'] },
+        ]);
+      }).pipe(Effect.provide(layer())),
+    );
+  });
 
   it.effect('refuses answers that do not fit the call and presses nothing', () =>
     Effect.gen(function* () {
