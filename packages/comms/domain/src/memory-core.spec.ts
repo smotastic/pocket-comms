@@ -87,13 +87,18 @@ describe('the entry file format', () => {
 
   it('skips a file it cannot read', () => {
     expect(parseEntry('# Just a title')).toBeUndefined();
-    expect(parseEntry(renderTodo(todo()).replace('kind: "todo"', 'kind: "recipe"'))).toBeUndefined();
-    expect(parseEntry(renderTodo(todo()).replace('status: "open"', 'status: "later"'))).toBeUndefined();
+    expect(
+      parseEntry(renderTodo(todo()).replace('kind: "todo"', 'kind: "recipe"')),
+    ).toBeUndefined();
+    expect(
+      parseEntry(renderTodo(todo()).replace('status: "open"', 'status: "later"')),
+    ).toBeUndefined();
     expect(parseEntry(renderTodo(todo()).replace(/^alert: .*$/mu, 'alert: 3'))).toBeUndefined();
   });
 
   it('reads a note as a note, which the to-do screens skip', () => {
-    const note = '---\nid: "colima"\nkind: "note"\ncreated: "2026-12-05"\ntags: []\n---\n# Colima\n';
+    const note =
+      '---\nid: "colima"\nkind: "note"\ncreated: "2026-12-05"\ntags: []\n---\n# Colima\n';
     const entry = parseEntry(note);
     expect(entry).toMatchObject({ kind: 'note', id: 'colima' });
     expect(openTodos(entry === undefined ? [] : [entry])).toEqual([]);

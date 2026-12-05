@@ -221,7 +221,9 @@ const firingKey = (field: unknown): FiringKey | undefined => {
   if (!isRecord(field)) return undefined;
   const fingerprint = text(field['fingerprint']);
   const startsAt = text(field['startsAt']);
-  return fingerprint === undefined || startsAt === undefined ? undefined : { fingerprint, startsAt };
+  return fingerprint === undefined || startsAt === undefined
+    ? undefined
+    : { fingerprint, startsAt };
 };
 
 const investigation = (field: unknown): Investigation | undefined | false => {

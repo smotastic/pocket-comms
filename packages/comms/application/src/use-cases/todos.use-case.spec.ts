@@ -40,7 +40,11 @@ describe('TodosInbound.receive', () => {
       const received = yield* receive([firing()]);
 
       expect(received).toEqual({ created: [ID], changed: [] });
-      expect(stored(state)).toMatchObject({ status: 'open', planet: 'app', title: 'Disk is 84 % full' });
+      expect(stored(state)).toMatchObject({
+        status: 'open',
+        planet: 'app',
+        title: 'Disk is 84 % full',
+      });
       expect(state.memoryCore.commits).toEqual([{ message: `Add to-do ${ID}`, ids: [ID] }]);
       expect(state.pushes.map((push) => push.notification)).toEqual([
         {
@@ -175,14 +179,18 @@ describe('TodosInbound.done', () => {
       const todo = yield* TodosInbound.use((inbound) => inbound.done(ID));
 
       expect(todo.status).toBe('done');
-      expect(state.memoryCore.commits.at(-1)).toEqual({ message: `Mark to-do ${ID} done`, ids: [ID] });
+      expect(state.memoryCore.commits.at(-1)).toEqual({
+        message: `Mark to-do ${ID} done`,
+        ids: [ID],
+      });
       expect((yield* TodosInbound.use((inbound) => inbound.list)).todos).toEqual([]);
     }).pipe(Effect.provide(layer())),
   );
 });
 
 describe('TodosInbound.investigate', () => {
-  const investigate = () => TodosInbound.use((inbound) => inbound.investigate({ id: ID, agent: 'claude' }));
+  const investigate = () =>
+    TodosInbound.use((inbound) => inbound.investigate({ id: ID, agent: 'claude' }));
 
   it.effect('starts a new task with the investigation and names it in the to-do', () =>
     Effect.gen(function* () {

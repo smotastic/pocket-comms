@@ -29,9 +29,6 @@ export class MemoryCoreOutbound extends Context.Service<
     readonly write: (
       todos: ReadonlyArray<Todo>,
       message: string,
-    ) => Effect.Effect<
-      void,
-      MemoryCoreError | MemoryCoreNotConfiguredError | MemoryCorePushError
-    >;
+    ) => Effect.Effect<void, MemoryCoreError | MemoryCoreNotConfiguredError | MemoryCorePushError>;
   }
 >()('comms/application/MemoryCoreOutbound') {}

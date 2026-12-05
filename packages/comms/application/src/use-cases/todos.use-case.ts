@@ -127,18 +127,18 @@ export const makeTodos = Effect.gen(function* () {
         const names = new Set((yield* planets).map((planet) => planet.name));
         const change = applyAlerts(todos, alerts, { planets: names, now });
         const created = change.created.map((todo) => todo.id);
-        const changed = change.writes
-          .map((todo) => todo.id)
-          .filter((id) => !created.includes(id));
+        const changed = change.writes.map((todo) => todo.id).filter((id) => !created.includes(id));
         const received: AlertsReceivedDto = { created, changed };
         if (change.writes.length === 0) return received;
         // A to-do whose commit exists notifies once, even when the push failed: the next call
         // finds it and pushes, and notifies no one again.
-        yield* memoryCore.write(change.writes, alertsMessage(created, changed)).pipe(
-          Effect.tapError((error) =>
-            error._tag === 'MemoryCorePushError' ? notify(change.created) : Effect.void,
-          ),
-        );
+        yield* memoryCore
+          .write(change.writes, alertsMessage(created, changed))
+          .pipe(
+            Effect.tapError((error) =>
+              error._tag === 'MemoryCorePushError' ? notify(change.created) : Effect.void,
+            ),
+          );
         yield* notify(change.created);
         return received;
       }),

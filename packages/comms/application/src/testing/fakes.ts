@@ -1006,21 +1006,23 @@ const memoryCore = (fake: FakeState['Service']): MemoryCoreOutbound['Service'] =
       return Effect.succeed([...fake.memoryCore.entries.values()]);
     }),
   write: (todos, message) =>
-    Effect.suspend((): Effect.Effect<
-      void,
-      MemoryCoreError | MemoryCoreNotConfiguredError | MemoryCorePushError
-    > => {
-      const core = fake.memoryCore;
-      if (!core.configured) return Effect.fail(new MemoryCoreNotConfiguredError());
-      if (core.failure !== undefined) {
-        return Effect.fail(new MemoryCoreError({ reason: core.failure }));
-      }
-      for (const todo of todos) core.entries.set(todo.id, todo);
-      core.commits.push({ message, ids: todos.map((todo) => todo.id) });
-      return core.pushFailure === undefined
-        ? Effect.void
-        : Effect.fail(new MemoryCorePushError({ reason: core.pushFailure }));
-    }),
+    Effect.suspend(
+      (): Effect.Effect<
+        void,
+        MemoryCoreError | MemoryCoreNotConfiguredError | MemoryCorePushError
+      > => {
+        const core = fake.memoryCore;
+        if (!core.configured) return Effect.fail(new MemoryCoreNotConfiguredError());
+        if (core.failure !== undefined) {
+          return Effect.fail(new MemoryCoreError({ reason: core.failure }));
+        }
+        for (const todo of todos) core.entries.set(todo.id, todo);
+        core.commits.push({ message, ids: todos.map((todo) => todo.id) });
+        return core.pushFailure === undefined
+          ? Effect.void
+          : Effect.fail(new MemoryCorePushError({ reason: core.pushFailure }));
+      },
+    ),
 });
 
 /** The Activity events the fake logbook holds, oldest first. */

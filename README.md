@@ -51,6 +51,7 @@ the environment wins. To run Pocket Comms on another machine, see
 | `COMMS_GITEA_HOSTS`             | `gitea`                                          | Further host names (such as SSH aliases) of that Gitea in git remotes, comma-separated                                                                            |
 | `COMMS_SEED_EXCLUDE`            | none                                             | Repositories the one-time seed of the planets leaves out, comma-separated, such as `pocket-cloud,pocket-mission`                                                  |
 | `COMMS_STATE_DIR`               | `~/.pocket-comms`                                | `brainstorm.json`, images (`images/`, 30 days), push devices (`push/`) and the other owner settings                                                               |
+| `COMMS_MEMORY_CORE`             | none                                             | The git URL of the memory core on the app's Gitea (ADR 0026), which the mission bot pushes; without it alerts are refused and the overview shows no to-dos        |
 | `COMMS_DATABASE_URL`            | none                                             | The logbook's PostgreSQL database, a secret, such as `postgres://comms:…@127.0.0.1:5432/comms`; without it the logbook is not set up and Activity is empty        |
 | `COMMS_BRAINSTORM_PROVIDER`     | none                                             | The brainstorm's model provider, such as `openai`; without it the brainstorm says it is not set up                                                                |
 | `COMMS_BRAINSTORM_MODEL`        | none                                             | The brainstorm's model, such as `gpt-6-luna`                                                                                                                      |
@@ -140,6 +141,11 @@ the server running after a log-out, add a launch agent for `pnpm start` yourself
   statuses, prompts and answers. Newest first, page by page, filtered by planet and kind. It lives
   in PostgreSQL (`COMMS_DATABASE_URL`); run `node apps/comms-server/dist/migrate.js` before the
   server starts.
+- **To-dos and alerts (spec 051, ADR 0026):** with `COMMS_MEMORY_CORE` set, `POST /api/v1/alerts`
+  takes Alertmanager and Grafana webhooks and writes one to-do per alert firing, as Markdown, into
+  the memory core, and a new one notifies you. The overview shows the open to-dos; a to-do's page
+  has **Investigate**, which starts a new task on the alert's planet (`chore/investigate-<id>`)
+  whose agent diagnoses only and sends its diagnosis back into the to-do, and **Mark done**.
 - Nothing in the app moves the Herdr focus on the desktop. The "seen" state lives in server memory.
 
 ## The pocket buddy
