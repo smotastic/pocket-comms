@@ -25,6 +25,7 @@ import { planetHue } from './rows.js';
 import { startedNotice } from './started.js';
 import { UsageSheet } from './UsageSheet.js';
 import { startOfToday, usageChip } from './usage-words.js';
+import { TodosSection } from './Todos.js';
 
 export interface OverviewProps {
   readonly client: CommsClient;
@@ -36,6 +37,8 @@ export interface OverviewProps {
   readonly onSettings: () => void;
   /** Opens Mission Control (spec 035). */
   readonly onMissions: () => void;
+  /** Opens a to-do of the memory core (spec 051). */
+  readonly onTodo: (id: string) => void;
 }
 
 const Rows = ({
@@ -114,6 +117,7 @@ export const Overview = ({
   onStarted,
   onSettings,
   onMissions,
+  onTodo,
 }: OverviewProps) => {
   const missions = useQuery(missionsQuery(client));
   const newMissions = missions.data?.newCount ?? 0;
@@ -212,6 +216,7 @@ export const Overview = ({
             <Alert>{overview.error.message}</Alert>
           ) : null}
           {planets.error === null ? null : <Alert>{planets.error.message}</Alert>}
+          <TodosSection client={client} onTodo={onTodo} />
           {data === undefined ? (
             overview.isPending ? (
               <Text tone="muted">Loading the agents…</Text>
