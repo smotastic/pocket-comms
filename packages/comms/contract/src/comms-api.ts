@@ -291,6 +291,11 @@ export const ConversationEntry = Schema.Union([
             description: 'Several options may be chosen; given together with `options`.',
             examples: [false],
           }),
+          previews: optional(Schema.Boolean, {
+            description:
+              "The options show previews; Claude's dialog then offers no own answer. Left out otherwise.",
+            examples: [true],
+          }),
         }).annotate({ identifier: 'Question', description: 'One question and its answer.' }),
       ),
       {

@@ -72,13 +72,16 @@ export const ConversationEntries = ({
               return (
                 <QuestionCard
                   key={entry.id}
-                  questions={entry.questions.map(({ header, text, answer, options, multiple }) => ({
-                    text,
-                    ...(header === undefined ? {} : { header }),
-                    ...(answer === undefined ? {} : { answer }),
-                    ...(options === undefined ? {} : { options }),
-                    ...(multiple === undefined ? {} : { multiple }),
-                  }))}
+                  questions={entry.questions.map(
+                    ({ header, text, answer, options, multiple, previews }) => ({
+                      text,
+                      ...(header === undefined ? {} : { header }),
+                      ...(answer === undefined ? {} : { answer }),
+                      ...(options === undefined ? {} : { options }),
+                      ...(multiple === undefined ? {} : { multiple }),
+                      ...(previews === undefined ? {} : { previews }),
+                    }),
+                  )}
                   state={QUESTION_STATES[entry.outcome]}
                   {...(answering?.call === entry.id ? { answering } : {})}
                 />

@@ -1235,6 +1235,141 @@ describe("answering an agent's question in the conversation", () => {
     expect(await screen.findByRole('region', { name: 'Claude needs your answer' })).toBeDefined();
   });
 
+  it('offers an own answer for each question, which replaces the option of a single choice', async () => {
+    openAsking();
+
+    const own = await screen.findByRole('textbox', { name: 'Your own answer to Undo' });
+    await userEvent.click(screen.getByRole('radio', { name: 'No undo' }));
+    await userEvent.type(own, 'Only today');
+
+    expect((screen.getByRole('radio', { name: 'No undo' }) as HTMLInputElement).checked).toBe(
+      false,
+    );
+    await userEvent.click(screen.getByRole('radio', { name: 'No undo' }));
+    expect((own as HTMLInputElement).value).toBe('');
+    expect(screen.getByRole('textbox', { name: 'Your own answer to Pets' })).toBeDefined();
+  });
+
+  it('keeps the option of a single choice while the own answer is blank', async () => {
+    openAsking();
+
+    await userEvent.click(await screen.findByRole('radio', { name: 'No undo' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Your own answer to Undo' }), ' ');
+
+    expect((screen.getByRole('radio', { name: 'No undo' }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('sends the own answers with the chosen options, and shows them as sent', async () => {
+    const fake = openAsking();
+
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: 'Your own answer to Undo' }),
+      'Only today',
+    );
+    expect(screen.getByRole('button', { name: 'Send answers' }).hasAttribute('disabled')).toBe(
+      true,
+    );
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Cat' }));
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Your own answer to Pets' }),
+      'Hamster',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Send answers' }));
+
+    await waitFor(() =>
+      expect(fake.calls.answers).toEqual([['kirk', 'q1', [[], [0]], ['Only today', 'Hamster']]]),
+    );
+    expect(await screen.findByText('Sent')).toBeDefined();
+    expect(screen.getByText('Only today')).toBeDefined();
+    expect(screen.getByText('Cat, Hamster')).toBeDefined();
+  });
+
+  it('takes an own answer alone as the answer of a multiple choice', async () => {
+    const fake = openAsking();
+
+    await userEvent.click(await screen.findByRole('radio', { name: 'No undo' }));
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Your own answer to Pets' }),
+      'Hamster',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Send answers' }));
+
+    await waitFor(() =>
+      expect(fake.calls.answers).toEqual([['kirk', 'q1', [[1], []], ['', 'Hamster']]]),
+    );
+  });
+
+  it('offers no own answer for a question whose options show previews', async () => {
+    const agent = fakeAgent({ status: 'blocked', needsYou: true });
+    const fake = fakeClient({
+      agents: new Map([[agent.ref, agent]]),
+      conversations: new Map([
+        [
+          agent.ref,
+          {
+            entries: [
+              {
+                ...asks,
+                questions: [
+                  {
+                    header: 'Undo',
+                    text: 'Can you undo an accepted item?',
+                    options: [{ label: 'Yes' }, { label: 'No undo' }],
+                    multiple: false,
+                    previews: true,
+                  },
+                ],
+              },
+            ],
+            currentStep: 'Waiting for your answer…',
+          },
+        ],
+      ]),
+    });
+    renderApp({ client: fake.client, path: `/agents/${agent.ref}` });
+
+    await screen.findByRole('radio', { name: 'No undo' });
+    expect(screen.queryByRole('textbox', { name: 'Your own answer to Undo' })).toBeNull();
+  });
+
+  it('chooses Chat about this, saying that the choices are not sent', async () => {
+    const fake = openAsking();
+    await choose();
+
+    expect(
+      await screen.findByText(
+        'Your choices are not sent. Claude stops the questions and waits for your message.',
+      ),
+    ).toBeDefined();
+    await userEvent.click(screen.getByRole('button', { name: 'Chat about this' }));
+
+    await waitFor(() => expect(fake.calls.chats).toEqual([['kirk', 'q1']]));
+    expect(fake.calls.answers).toEqual([]);
+    expect(
+      await screen.findByText('You chose to chat about this. Write your message below.'),
+    ).toBeDefined();
+    expect(screen.queryByRole('radio', { name: 'No undo' })).toBeNull();
+  });
+
+  it('keeps the question and says why when Chat about this fails', async () => {
+    const fake = openAsking();
+    fake.state.chatFailure = new RequestError(
+      "The agent's screen does not show this question.",
+      409,
+      [],
+      'question-not-waiting',
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Chat about this' }));
+
+    expect(
+      await screen.findByText(
+        "The agent's screen does not show this question. Check the Screen view.",
+      ),
+    ).toBeDefined();
+    expect(screen.getByRole('radio', { name: 'No undo' })).toBeDefined();
+  });
+
   it('chooses one option of a single choice at a time', async () => {
     openAsking();
 

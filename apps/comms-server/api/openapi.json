@@ -3727,6 +3727,18 @@
               ]
             ]
           },
+          "previews": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The options show previews; Claude's dialog then offers no own answer. Left out otherwise.",
+            "examples": [true]
+          },
           "text": {
             "description": "The question.",
             "examples": ["Keep Effect as the backend stack?"],
