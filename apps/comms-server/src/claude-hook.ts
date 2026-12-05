@@ -2,7 +2,7 @@
  * The Claude Code hook that tells the server which `AskUserQuestion` call waits: Claude writes the
  * call to its session file only once it is answered. Set up for `PreToolUse` and `PostToolUse` of
  * `AskUserQuestion` and for `Stop`, `UserPromptSubmit` and `SessionStart`. In an hc terminal, a
- * `SessionStart` also labels the terminal with its session (spec 033).
+ * `SessionStart` of the terminal's own Claude also labels the terminal with its session (spec 033).
  *
  * It must never get in Claude's way: it prints nothing and always exits 0. It runs whenever it is
  * started, also through the release's `current` link, so it has no entry-point check.
