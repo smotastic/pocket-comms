@@ -17,13 +17,14 @@ import { AgentItem } from './AgentItem.js';
 import { BrainstormAction } from './Brainstorm.js';
 import type { AgentView, CommsClient } from './comms-client.js';
 import { RequestError } from './comms-client.js';
-import { missionsQuery, overviewQuery, planetsQuery } from './comms-queries.js';
+import { missionsQuery, overviewQuery, planetsQuery, usageQuery } from './comms-queries.js';
 import { activeFilter, agentsOf, ALL } from './everything-else.js';
 import { useMultiplexerName, useNow, useOverviewLive } from './live.js';
 import { PlanetsSheet } from './PlanetsSheet.js';
 import { planetHue } from './rows.js';
 import { startedNotice } from './started.js';
-import { UsageSection } from './UsageSection.js';
+import { UsageSheet } from './UsageSheet.js';
+import { startOfToday, usageChip } from './usage-words.js';
 
 export interface OverviewProps {
   readonly client: CommsClient;
@@ -123,6 +124,9 @@ export const Overview = ({
   const now = useNow();
   const [chosen, setChosen] = useState(ALL);
   const [planetsOpen, setPlanetsOpen] = useState(false);
+  const [usageOpen, setUsageOpen] = useState(false);
+  const usage = useQuery(usageQuery(client, startOfToday(now))).data;
+  const chip = usage === undefined ? undefined : usageChip(usage);
 
   const away =
     unavailable ??
@@ -176,6 +180,9 @@ export const Overview = ({
           else onPlanet(planet, startedNotice(created));
         }}
       />
+      {usage === undefined ? null : (
+        <UsageSheet usage={usage} now={now} open={usageOpen} onClose={() => setUsageOpen(false)} />
+      )}
       <Page
         kind="home"
         hero="compact"
@@ -184,7 +191,15 @@ export const Overview = ({
         rain
         {...(running === undefined
           ? {}
-          : { kicker: { label: `Agents · ${String(running)} running`, icon: 'automation' } })}
+          : {
+              kicker: {
+                label: `Agents · ${String(running)} running`,
+                icon: 'automation',
+                ...(chip === undefined
+                  ? {}
+                  : { action: { ...chip, onClick: () => setUsageOpen(true) } }),
+              },
+            })}
         header={<Heading level={1}>{statusOf(data?.needsYou.length ?? 0, running)}</Heading>}
       >
         <Stack gap="lg">
@@ -233,7 +248,6 @@ export const Overview = ({
               )}
             </>
           )}
-          <UsageSection client={client} now={now} />
         </Stack>
       </Page>
     </>
