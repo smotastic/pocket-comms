@@ -1,5 +1,7 @@
 import {
+  Badge,
   IconButton,
+  Inline,
   List,
   ListLinkItem,
   Sheet,
@@ -23,27 +25,30 @@ export const menuLabel = (newMissions: number) =>
     ? 'Menu'
     : `Menu, ${String(newMissions)} new ${plural(newMissions, 'mission', 'missions')}`;
 
-const missionsWords = (count: number) => (count === 0 ? 'No new missions' : `${String(count)} new`);
-
 const todosWords = (count: number) =>
   count === 0 ? 'No open to-dos' : `${String(count)} ${plural(count, 'open to-do', 'open to-dos')}`;
 
 /**
- * One place of the drawer: its name, and a muted line under it when there is one. Opening it
- * leaves the overview, which closes the drawer with it.
+ * One place of the drawer: its name with a badge for what is new there, and a muted line under it
+ * when there is one. Opening it leaves the overview, which closes the drawer with it.
  */
 const Place = ({
   href,
   name,
+  badge,
   detail,
 }: {
   readonly href: string;
   readonly name: string;
+  readonly badge?: string | undefined;
   readonly detail?: string | undefined;
 }) => (
   <ListLinkItem href={href}>
     <Stack gap="xs">
-      <Text>{name}</Text>
+      <Inline gap="sm">
+        <Text>{name}</Text>
+        {badge === undefined ? null : <Badge>{badge}</Badge>}
+      </Inline>
       {detail === undefined ? null : (
         <Text size="sm" tone="muted">
           {detail}
@@ -81,7 +86,13 @@ export const MenuDrawer = ({ client }: { readonly client: CommsClient }) => {
       >
         {open ? (
           <List aria-label="Places">
-            <Place href="/missions" name="Mission Control" detail={missionsWords(newMissions)} />
+            {/* New missions stand out with the accent of the Menu button's count. */}
+            <Place
+              href="/missions"
+              name="Mission Control"
+              badge={newMissions === 0 ? undefined : `${String(newMissions)} new`}
+              detail={newMissions === 0 ? 'No new missions' : undefined}
+            />
             <Place
               href="/memory"
               name="Memory core"
