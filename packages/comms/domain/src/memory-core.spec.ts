@@ -14,7 +14,6 @@ import {
   renderNote,
   investigationTask,
   MEMORY_CORE_README,
-  openTodos,
   parseEntry,
   renderTodo,
   todoIdFor,
@@ -106,12 +105,11 @@ describe('the entry file format', () => {
     expect(parseEntry(renderTodo(todo()).replace(/^alert: .*$/mu, 'alert: 3'))).toBeUndefined();
   });
 
-  it('reads a note as a note, which the to-do screens skip', () => {
+  it('reads a note as a note', () => {
     const note =
       '---\nid: "colima"\nkind: "note"\ncreated: "2026-12-05"\ntags: []\n---\n# Colima\n';
     const entry = parseEntry(note);
     expect(entry).toMatchObject({ kind: 'note', id: 'colima' });
-    expect(openTodos(entry === undefined ? [] : [entry])).toEqual([]);
   });
 });
 
@@ -304,15 +302,6 @@ describe('applyAlerts, against odd alerts', () => {
       const task = investigationTask({ ...created, description: 'd'.repeat(20_000) });
       expect(task.length).toBeLessThanOrEqual(MAX_TASK_LENGTH);
     }
-  });
-});
-
-describe('openTodos', () => {
-  it('lists the open to-dos, newest first', () => {
-    const older = todo({ id: 'a', created: '2026-12-04T00:00:00Z' });
-    const newer = todo({ id: 'b', created: '2026-12-05T00:00:00Z' });
-    const done = todo({ id: 'c', status: 'done' });
-    expect(openTodos([older, done, newer]).map((each) => each.id)).toEqual(['b', 'a']);
   });
 });
 

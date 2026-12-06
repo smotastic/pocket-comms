@@ -173,7 +173,6 @@ export type {
   InvestigateInput,
   InvestigationStartedDto,
   TodoDto,
-  TodoListDto,
   TodoSummaryDto,
 } from './dto/todo.dto.js';
 export { MemoryInbound } from './ports/memory.inbound.port.js';

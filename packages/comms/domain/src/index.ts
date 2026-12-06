@@ -391,7 +391,6 @@ export {
   investigationTask,
   MEMORY_CORE_README,
   NOTES_FOLDER,
-  openTodos,
   parseEntry,
   noteMatches,
   parseNoteInput,

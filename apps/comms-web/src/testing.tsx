@@ -518,24 +518,6 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
       calls.dismissedTaskStarts.push(ref);
       state.taskStarts.delete(ref);
     },
-    todos: async () => {
-      const todos = [...state.todos.values()]
-        .filter((todo) => todo.status === 'open')
-        .map((todo) => ({
-          id: todo.id,
-          title: todo.title,
-          source: todo.source,
-          planet: todo.planet,
-          status: todo.status,
-          created: todo.created,
-          resolved: todo.resolved,
-          investigation:
-            todo.investigation === null
-              ? null
-              : { branch: todo.investigation.branch, agent: todo.investigation.agent },
-        }));
-      return { configured: state.memoryCore, todos };
-    },
     memoryTodos: async () => {
       if (state.memoryFailure !== undefined) throw state.memoryFailure;
       const rows =
@@ -564,12 +546,9 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     },
     notes: async () => {
       if (state.memoryFailure !== undefined) throw state.memoryFailure;
-      const notes = [...state.notes.values()].map(({ id, title, tags, created }) => ({
-        id,
-        title,
-        tags,
-        created,
-      }));
+      const notes = [...state.notes.values()].map(
+        ({ body: _body, links: _links, ...summary }) => summary,
+      );
       return { configured: state.memoryCore, notes: state.memoryCore ? notes : [] };
     },
     note: async (id) => {

@@ -546,17 +546,6 @@ export const applyAlerts = (
   };
 };
 
-// --- Reading and changing to-dos ---
-
-const isTodo = (entry: Entry): entry is Todo => entry.kind === 'todo';
-
-/** The open to-dos, the newest first. */
-export const openTodos = (entries: ReadonlyArray<Entry>): ReadonlyArray<Todo> =>
-  entries
-    .filter(isTodo)
-    .filter((todo) => todo.status === 'open')
-    .sort((a, b) => b.created.localeCompare(a.created) || a.id.localeCompare(b.id));
-
 // --- The memory core screen (spec 052) ---
 
 /**

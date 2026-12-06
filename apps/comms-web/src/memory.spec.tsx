@@ -221,6 +221,9 @@ const note = (overrides: Partial<NoteView> = {}): NoteView => ({
   title: 'Disk fills from Docker build cache',
   tags: ['disk', 'docker'],
   created: new Date(Date.now() - 24 * 3_600_000).toISOString(),
+  updated: new Date(Date.now() - 24 * 3_600_000).toISOString(),
+  summary: '',
+  planet: null,
   body: '# Disk fills from Docker build cache\n\nSee [[disk-3]], [[deploy]] and [[nowhere]].',
   links: [
     { id: 'disk-3', kind: 'todo', title: 'Disk is 91 % full' },
@@ -293,6 +296,27 @@ describe('the memory core notes (spec 052)', () => {
     expect(screen.getByText('[[disk-3]]')).toBeTruthy();
     expect(screen.getByText('[[deploy]]')).toBeTruthy();
     expect(screen.getAllByRole('link', { name: 'How a release deploys' })).toHaveLength(1);
+  });
+
+  it('shows the summary and planet of a note in the list, and its planet and change on its screen', async () => {
+    const { client } = withNotes(
+      note({
+        summary: 'docker builder prune frees the disk.',
+        planet: 'pocket-cloud',
+        updated: '2026-12-06T10:00:00.000Z',
+      }),
+    );
+    renderApp({ client, path: '/memory?tab=notes' });
+
+    const list = await screen.findByRole('list', { name: 'Notes' });
+    expect(within(list).getByText('docker builder prune frees the disk.')).toBeTruthy();
+    expect(within(list).getByText('pocket-cloud')).toBeTruthy();
+
+    await userEvent.click(within(list).getByRole('button', { name: /Disk fills from Docker/u }));
+    expect(await screen.findByText(/pocket-cloud · Made .* · Changed /u)).toBeTruthy();
+    expect(
+      screen.getByText(new RegExp(new Date('2026-12-06T10:00:00.000Z').toLocaleString(), 'u')),
+    ).toBeTruthy();
   });
 
   it('says when the memory core has no notes', async () => {

@@ -12,7 +12,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { CommsClient } from './comms-client.js';
-import { missionsQuery, todosQuery } from './comms-queries.js';
+import { missionsQuery, openTodosQuery } from './comms-queries.js';
 
 // The overview's menu (spec 053): one button at the start of its app bar that opens a drawer
 // with the places one tap further away than Brainstorm and Planets.
@@ -62,7 +62,7 @@ const Place = ({
 export const MenuDrawer = ({ client }: { readonly client: CommsClient }) => {
   const [open, setOpen] = useState(false);
   const newMissions = useQuery(missionsQuery(client)).data?.newCount ?? 0;
-  const todos = useQuery(todosQuery(client)).data;
+  const todos = useQuery(openTodosQuery(client)).data;
   const close = () => setOpen(false);
   return (
     <>

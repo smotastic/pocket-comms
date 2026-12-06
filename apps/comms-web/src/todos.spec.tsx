@@ -49,6 +49,34 @@ describe('the to-dos (spec 051)', () => {
     expect(router.state.location.pathname).toBe('/todos/2026-12-05-vm-disk-filling');
   });
 
+  it('shows one row per alert on the overview, the open ones only (spec 055)', async () => {
+    const row = {
+      id: 'disk-2',
+      title: 'Disk is 91 % full',
+      source: 'alert' as const,
+      planet: 'pocket-cloud',
+      status: 'open' as const,
+      created: new Date().toISOString(),
+      resolved: null,
+      investigation: null,
+      state: 'open' as const,
+      firings: 2,
+    };
+    const { client } = fakeClient({
+      memoryRows: [
+        row,
+        { ...row, id: 'cpu-1', title: 'CPU', status: 'done', state: 'closed-by-itself' },
+      ],
+    });
+    const { router } = renderApp({ client });
+
+    const section = await screen.findByRole('region', { name: 'To-dos' });
+    expect(within(section).getAllByRole('button')).toHaveLength(1);
+    expect(within(section).queryByText('CPU')).toBeNull();
+    await userEvent.click(within(section).getByRole('button', { name: /Disk is 91/u }));
+    expect(router.state.location.pathname).toBe('/todos/disk-2');
+  });
+
   it('shows no section without a memory core or without open to-dos', async () => {
     const { client } = fakeClient({ memoryCore: false, todos: new Map([['a', todo()]]) });
     renderApp({ client });

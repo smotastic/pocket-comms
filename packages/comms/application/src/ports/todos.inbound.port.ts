@@ -7,7 +7,6 @@ import type {
   InvestigateInput,
   InvestigationStartedDto,
   TodoDto,
-  TodoListDto,
 } from '../dto/todo.dto.js';
 import type {
   InvestigationExistsError,
@@ -34,8 +33,8 @@ export type CreateTaskError =
   | MultiplexerUnavailableError
   | MultiplexerRejectedError;
 
-// The inbound port of the to-dos (spec 051): alerts that become to-dos in the memory core, the
-// owner's lists, and investigations started from them.
+// The inbound port of the to-dos (spec 051): alerts that become to-dos in the memory core, one
+// to-do, and investigations started from it. The lists are the memory core's (spec 052, 055).
 
 export class TodosInbound extends Context.Service<
   TodosInbound,
@@ -44,7 +43,6 @@ export class TodosInbound extends Context.Service<
     readonly receive: (
       alerts: ReadonlyArray<AlertFiring>,
     ) => Effect.Effect<AlertsReceivedDto, WriteError>;
-    readonly list: Effect.Effect<TodoListDto, ReadError>;
     readonly read: (id: string) => Effect.Effect<TodoDto, ReadError | TodoNotFoundError>;
     readonly done: (id: string) => Effect.Effect<TodoDto, WriteError | TodoNotFoundError>;
     /** Starts a new task with the to-do's investigation, and names it in the to-do. */

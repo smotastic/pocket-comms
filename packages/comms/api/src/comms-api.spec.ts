@@ -21,6 +21,7 @@ import {
   MemoryCoreNotConfiguredError,
   MemoryCorePushError,
   TodoNotFoundError,
+  NoteExistsError,
   NoteNotFoundError,
   MemoryCoreError,
   MemoryInbound,
@@ -2420,7 +2421,7 @@ describe('the alerts and to-dos API', () => {
     const call = todos({ receive });
 
     const response = await call(
-      '/api/v1/alerts',
+      '/api/v1/memory/alerts',
       json({
         version: '4',
         groupKey: '{}:{alertname="VmDiskFilling"}',
@@ -2482,7 +2483,7 @@ describe('the alerts and to-dos API', () => {
 
   it('refuses alerts without the allowed login', async () => {
     const receive = vi.fn(() => Effect.succeed({ created: [], changed: [] }));
-    const response = await todos({ receive })('/api/v1/alerts', {
+    const response = await todos({ receive })('/api/v1/memory/alerts', {
       ...json({ alerts: [] }),
       login: null,
     });
@@ -2493,7 +2494,7 @@ describe('the alerts and to-dos API', () => {
   it('answers 503 without a memory core and when a change is not pushed', async () => {
     const notConfigured = await todos({
       receive: () => Effect.fail(new MemoryCoreNotConfiguredError()),
-    })('/api/v1/alerts', json({ alerts: [] }));
+    })('/api/v1/memory/alerts', json({ alerts: [] }));
     expect(notConfigured.status).toBe(503);
     expect(await notConfigured.json()).toMatchObject({
       type: 'urn:pocket-comms:problem:memory-core-not-configured',
@@ -2501,35 +2502,44 @@ describe('the alerts and to-dos API', () => {
 
     const notPushed = await todos({
       receive: () => Effect.fail(new MemoryCorePushError({ reason: 'Gitea is down.' })),
-    })('/api/v1/alerts', json({ alerts: [] }));
+    })('/api/v1/memory/alerts', json({ alerts: [] }));
     expect(notPushed.status).toBe(503);
     expect(await notPushed.json()).toMatchObject({
       type: 'urn:pocket-comms:problem:memory-core-not-pushed',
     });
   });
 
-  it('lists, reads and closes to-dos', async () => {
+  it('reads and closes to-dos', async () => {
     const call = todos({
-      list: Effect.succeed({ configured: true, todos: [{ ...todo, investigation: null }] }),
       read: () => Effect.succeed(todo),
       done: () => Effect.succeed({ ...todo, status: 'done' as const }),
     });
 
-    expect(await (await call('/api/v1/todos')).json()).toMatchObject({
-      configured: true,
-      todos: [{ id: todo.id }],
-    });
-    expect(await (await call(`/api/v1/todos/${todo.id}`)).json()).toEqual(todo);
-    const done = await call(`/api/v1/todos/${todo.id}/done`, { method: 'POST' });
+    expect(await (await call(`/api/v1/memory/todos/${todo.id}`)).json()).toEqual(todo);
+    const done = await call(`/api/v1/memory/todos/${todo.id}/done`, { method: 'POST' });
     expect(await done.json()).toMatchObject({ status: 'done' });
+  });
+
+  it('has no memory core endpoint at the paths before spec 055', async () => {
+    const call = todos({
+      receive: () => Effect.die('not called'),
+      read: () => Effect.die('not called'),
+      diagnose: () => Effect.die('not called'),
+    });
+    expect((await call('/api/v1/alerts', json({ alerts: [] }))).status).toBe(404);
+    expect((await call('/api/v1/todos')).status).toBe(404);
+    expect((await call(`/api/v1/todos/${todo.id}`)).status).toBe(404);
+    expect((await call(`/api/v1/todos/${todo.id}/diagnosis`, json({ text: 'x' }))).status).toBe(
+      404,
+    );
   });
 
   it('answers 404 for an unknown to-do and refuses an id with a slash', async () => {
     const call = todos({ read: (id) => Effect.fail(new TodoNotFoundError({ id })) });
-    const missing = await call('/api/v1/todos/nope');
+    const missing = await call('/api/v1/memory/todos/nope');
     expect(missing.status).toBe(404);
     expect(await missing.json()).toMatchObject({ type: 'urn:pocket-comms:problem:todo-not-found' });
-    expect((await call('/api/v1/todos/a%2Fb')).status).not.toBe(200);
+    expect((await call('/api/v1/memory/todos/a%2Fb')).status).not.toBe(200);
   });
 
   it('starts an investigation with the chosen agent and model', async () => {
@@ -2543,7 +2553,7 @@ describe('the alerts and to-dos API', () => {
       }),
     );
     const response = await todos({ investigate })(
-      `/api/v1/todos/${todo.id}/investigate`,
+      `/api/v1/memory/todos/${todo.id}/investigate`,
       json({ agent: { kind: 'claude', model: 'sonnet' } }),
     );
     expect(response.status).toBe(201);
@@ -2554,7 +2564,7 @@ describe('the alerts and to-dos API', () => {
     const response = await todos({
       investigate: () =>
         Effect.fail(new InvestigationExistsError({ id: todo.id, branch: 'chore/investigate-x' })),
-    })(`/api/v1/todos/${todo.id}/investigate`, json({ agent: { kind: 'claude' } }));
+    })(`/api/v1/memory/todos/${todo.id}/investigate`, json({ agent: { kind: 'claude' } }));
     expect(response.status).toBe(409);
   });
 
@@ -2563,7 +2573,7 @@ describe('the alerts and to-dos API', () => {
       Effect.succeed({ ...todo, diagnosis: text }),
     );
     const response = await todos({ diagnose })(
-      `/api/v1/todos/${todo.id}/diagnosis`,
+      `/api/v1/memory/todos/${todo.id}/diagnosis`,
       json({ text: 'The cache grew.' }),
     );
     expect(response.status).toBe(200);
@@ -2613,7 +2623,17 @@ describe('the memory core API', () => {
     title: 'Docker cache',
     tags: ['disk'],
     created: '2026-12-02T08:00:00.000Z',
+    summary: 'The Docker build cache fills the disk.',
+    planet: 'pocket-cloud',
+    updated: '2026-12-03T08:00:00.000Z',
   };
+  const noteInput = {
+    summary: note.summary,
+    planet: note.planet,
+    tags: note.tags,
+    body: '# Docker cache',
+  };
+  const fullNote = { ...note, body: '# Docker cache', links: [] };
   const change = {
     commit: 'bbb',
     at: '2026-12-03T08:00:00.000Z',
@@ -2627,7 +2647,7 @@ describe('the memory core API', () => {
   it('lists the to-dos per alert, the notes, one note and the changes', async () => {
     const call = memory({
       todos: Effect.succeed({ configured: true, rows: [row] }),
-      notes: Effect.succeed({ configured: true, notes: [note] }),
+      notes: () => Effect.succeed({ configured: true, notes: [note] }),
       note: () =>
         Effect.succeed({
           ...note,
@@ -2664,6 +2684,91 @@ describe('the memory core API', () => {
     expect(missing.status).toBe(404);
     expect(await missing.json()).toMatchObject({ type: 'urn:pocket-comms:problem:note-not-found' });
     expect((await call('/api/v1/memory/changes')).status).toBe(503);
+  });
+
+  it('passes the note filters on', async () => {
+    const notes = vi.fn((_filter: unknown) => Effect.succeed({ configured: true, notes: [note] }));
+    const call = memory({ notes });
+    const response = await call(
+      '/api/v1/memory/notes?planet=pocket-cloud&tag=disk&q=build%20cache',
+    );
+    expect(response.status).toBe(200);
+    expect(notes).toHaveBeenCalledWith({ planet: 'pocket-cloud', tag: 'disk', q: 'build cache' });
+  });
+
+  it('creates, replaces and deletes notes', async () => {
+    const createNote = vi.fn((_id: string, _input: unknown) => Effect.succeed(fullNote));
+    const replaceNote = vi.fn((_id: string, _input: unknown) => Effect.succeed(fullNote));
+    const deleteNote = vi.fn((_id: string) => Effect.void);
+    const call = memory({ createNote, replaceNote, deleteNote });
+
+    const created = await call('/api/v1/memory/notes', json({ id: 'docker-cache', ...noteInput }));
+    expect(created.status).toBe(201);
+    expect(await created.json()).toEqual(fullNote);
+    expect(createNote).toHaveBeenCalledWith('docker-cache', noteInput);
+
+    const replaced = await call('/api/v1/memory/notes/docker-cache', {
+      ...json(noteInput),
+      method: 'PUT',
+    });
+    expect(replaced.status).toBe(200);
+    expect(replaceNote).toHaveBeenCalledWith('docker-cache', noteInput);
+
+    const deleted = await call('/api/v1/memory/notes/docker-cache', { method: 'DELETE' });
+    expect(deleted.status).toBe(204);
+    expect(deleteNote).toHaveBeenCalledWith('docker-cache');
+  });
+
+  it('answers 409, 404 and 422 for note writes that fail', async () => {
+    const call = memory({
+      createNote: (id) => Effect.fail(new NoteExistsError({ id })),
+      replaceNote: () =>
+        Effect.fail(
+          new InvalidInputError({ issues: [{ field: 'summary', message: 'One line.' }] }),
+        ),
+      deleteNote: (id) => Effect.fail(new NoteNotFoundError({ id })),
+    });
+
+    const exists = await call('/api/v1/memory/notes', json({ id: 'docker-cache', ...noteInput }));
+    expect(exists.status).toBe(409);
+    expect(await exists.json()).toMatchObject({ type: 'urn:pocket-comms:problem:note-exists' });
+    const invalid = await call('/api/v1/memory/notes/docker-cache', {
+      ...json(noteInput),
+      method: 'PUT',
+    });
+    expect(invalid.status).toBe(422);
+    expect(JSON.stringify(await invalid.json())).toContain('summary');
+    expect((await call('/api/v1/memory/notes/nope', { method: 'DELETE' })).status).toBe(404);
+    expect((await call('/api/v1/memory/notes', json({ id: '../x', ...noteInput }))).status).toBe(
+      422,
+    );
+  });
+
+  it('answers 404 for a replace of no note, 503 for a write that is not pushed', async () => {
+    const notPushed = () =>
+      Effect.fail(
+        new MemoryCorePushError({ reason: 'The memory core was committed but not pushed' }),
+      );
+    const call = memory({
+      createNote: notPushed,
+      replaceNote: (id) =>
+        id === 'nope' ? Effect.fail(new NoteNotFoundError({ id })) : notPushed(),
+      deleteNote: notPushed,
+    });
+    const put = (id: string) =>
+      call(`/api/v1/memory/notes/${id}`, { ...json(noteInput), method: 'PUT' });
+
+    expect((await put('nope')).status).toBe(404);
+    for (const response of [
+      await call('/api/v1/memory/notes', json({ id: 'docker-cache', ...noteInput })),
+      await put('docker-cache'),
+      await call('/api/v1/memory/notes/docker-cache', { method: 'DELETE' }),
+    ]) {
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({
+        type: 'urn:pocket-comms:problem:memory-core-not-pushed',
+      });
+    }
   });
 
   it('refuses a caller without the owner login', async () => {
