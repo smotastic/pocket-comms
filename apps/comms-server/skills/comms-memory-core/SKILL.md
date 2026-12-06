@@ -30,7 +30,7 @@ TODO_ID='<the to-do id from your first prompt>'
 base="${COMMS_URL:-https://$(tailscale status --json | jq -r '.Self.DNSName | rtrimstr(".")')}"
 todo="$(jq -rn --arg id "$TODO_ID" '$id | @uri')"
 answer="$(curl -sS -w '\n%{http_code}' -X POST \
-  "$base/api/v1/todos/$todo/diagnosis" \
+  "$base/api/v1/memory/todos/$todo/diagnosis" \
   -H 'content-type: application/json' \
   -d "$(jq -n --rawfile text diagnosis.md '{text: $text}')")"
 echo "${answer##*$'\n'}"
@@ -53,6 +53,13 @@ The first line is the HTTP status, then the body.
 
 On any status but `200`, do not retry and do not work around it: tell the owner the status and the
 body's `detail`, and put the diagnosis in your answer instead.
+
+## Before you finish
+
+Check what this investigation taught you: the cause of the incident, its fix, a fact about the
+environment. Keep it as a note with the `comms-notes` skill and link the to-do as `[[<to-do id>]]`,
+or decide that nothing is worth a note. Search the notes first: an earlier investigation may have
+found the same cause.
 
 ## Notes
 
