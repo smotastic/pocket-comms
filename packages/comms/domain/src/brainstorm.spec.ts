@@ -5,7 +5,6 @@ import {
   brainstormImages,
   cutDoc,
   cutIssueBody,
-  isRepositoryDoc,
   MAX_DOC_LENGTH,
   MAX_ISSUE_BODY,
   MAX_ISSUE_TITLE,
@@ -153,13 +152,6 @@ describe('issue reads', () => {
 });
 
 describe('planet docs', () => {
-  it('allows only the top-level README.md and AGENTS.md', () => {
-    expect(['README.md', 'AGENTS.md'].map(isRepositoryDoc)).toEqual([true, true]);
-    expect(
-      ['../secrets', 'src/main.ts', 'readme.md', 'docs/README.md'].map(isRepositoryDoc),
-    ).toEqual([false, false, false, false]);
-  });
-
   it('cuts a long doc and says so', () => {
     expect(cutDoc('short')).toBe('short');
     const cut = cutDoc('x'.repeat(MAX_DOC_LENGTH + 10));

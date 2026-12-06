@@ -189,6 +189,46 @@ describe('the brainstorm', () => {
     expect(within(sheet).queryByText('running')).toBeNull();
   });
 
+  it('shows the code tools of spec 054 with their verbs and targets', async () => {
+    const { sheet, emitBrainstorm } = await openBrainstorm(ready({ entries: [said('Hi')] }));
+    await within(sheet).findByText('Hi');
+
+    act(() => {
+      emitBrainstorm(
+        entry(2, {
+          kind: 'toolStarted',
+          callId: 'c1',
+          tool: 'list_planet_files',
+          target: 'field/src',
+        }),
+      );
+      emitBrainstorm(entry(3, { kind: 'toolFinished', callId: 'c1', isError: false }));
+      emitBrainstorm(
+        entry(4, {
+          kind: 'toolStarted',
+          callId: 'c2',
+          tool: 'search_planet_code',
+          target: 'field',
+        }),
+      );
+      emitBrainstorm(entry(5, { kind: 'toolFinished', callId: 'c2', isError: false }));
+      emitBrainstorm(
+        entry(6, {
+          kind: 'toolStarted',
+          callId: 'c3',
+          tool: 'read_planet_file',
+          target: 'field/src/sound.ts',
+        }),
+      );
+    });
+
+    expect(await within(sheet).findByText('Listed files')).toBeDefined();
+    expect(within(sheet).getByText('field/src')).toBeDefined();
+    expect(within(sheet).getByText('Searched code')).toBeDefined();
+    expect(within(sheet).getByText('Reading file')).toBeDefined();
+    expect(within(sheet).getByText('field/src/sound.ts')).toBeDefined();
+  });
+
   it('shows nothing where the agent took steering messages', async () => {
     const { sheet, emitBrainstorm } = await openBrainstorm(ready({ entries: [said('Hi')] }));
     await within(sheet).findByText('Hi');

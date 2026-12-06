@@ -387,34 +387,6 @@ describe('Planets.layerGit for a worktree of its own', () => {
   );
 });
 
-describe('Planets.layerGit for the brainstorm', () => {
-  const readDoc = (root: string, name: string, doc: 'README.md' | 'AGENTS.md') =>
-    RepositoriesOutbound.use((outbound) =>
-      outbound.readDoc({ name, path: join(root, name) }, doc),
-    ).pipe(Effect.provide(layerGit({ root, worktreesRoot: worktreesOf(root) })));
-
-  it.live('reads a top-level doc, and none when it is missing', () =>
-    Effect.gen(function* () {
-      const { root } = repositoriesRoot();
-
-      expect(yield* readDoc(root, 'alpha', 'README.md')).toEqual(Option.some('seed\n'));
-      expect(yield* readDoc(root, 'alpha', 'AGENTS.md')).toEqual(Option.none());
-    }),
-  );
-
-  it.live('reads no symlink and no folder', () =>
-    Effect.gen(function* () {
-      const { root } = repositoriesRoot();
-      writeFileSync(join(root, 'secret.txt'), 'secret\n');
-      symlinkSync(join(root, 'secret.txt'), join(root, 'alpha', 'AGENTS.md'));
-      mkdirSync(join(root, 'beta', 'README.md'));
-
-      expect(yield* readDoc(root, 'alpha', 'AGENTS.md')).toEqual(Option.none());
-      expect(yield* readDoc(root, 'beta', 'README.md')).toEqual(Option.none());
-    }),
-  );
-});
-
 describe('Planets.layerGit for releases (spec 036)', () => {
   const planet = (root: string, name: string) => ({ name, path: join(root, name) });
 
@@ -488,5 +460,285 @@ describe('Planets.layerGit for releases (spec 036)', () => {
       expect(found.later).toEqual(['app-v0.2.0']);
       expect(found.bad).toBeInstanceOf(RepositoryGitError);
     }),
+  );
+});
+
+describe('Planets.layerGit for reading code (spec 054)', () => {
+  const planet = (root: string, name: string) => ({ name, path: join(root, name) });
+
+  // `code` is cloned from a bare `origin` whose `main` has text, a symlink, a binary file, a
+  // secret-like file and paths that look like git options; it has an ignored `.env` and an
+  // uncommitted file on disk. `local` has a commit and no remote; `empty` has no commit.
+  const codeRoot = () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), 'code-')));
+    const root = join(base, 'root');
+    const origin = join(base, 'origin.git');
+    mkdirSync(root);
+    run(base, 'init', '--quiet', '--bare', '--initial-branch=main', origin);
+    const seed = join(base, 'seed');
+    run(base, 'clone', '--quiet', origin, seed);
+    mkdirSync(join(seed, 'src'));
+    mkdirSync(join(seed, 'assets'));
+    mkdirSync(join(seed, 'config'));
+    writeFileSync(join(seed, 'README.md'), 'Birds\n');
+    writeFileSync(
+      join(seed, 'src', 'sound.ts'),
+      'export const identify = () => birdnet();\nconst BirdNet = 1;\n',
+    );
+    writeFileSync(join(seed, 'assets', 'bird.png'), Buffer.from([0x89, 0x50, 0x00, 0x47, 0x0a]));
+    writeFileSync(join(seed, 'config', '.env.production'), 'TOKEN=birdnet\n');
+    writeFileSync(join(seed, '--output=x'), 'option-like birdnet\n');
+    writeFileSync(join(seed, '.gitignore'), '.env\n');
+    symlinkSync('README.md', join(seed, 'src', 'link'));
+    run(seed, 'add', '.');
+    run(seed, 'commit', '--quiet', '-m', 'seed');
+    run(seed, 'push', '--quiet', 'origin', 'HEAD:main');
+    run(root, 'clone', '--quiet', origin, 'code');
+    writeFileSync(join(root, 'code', '.env'), 'TOKEN=ignored\n');
+    writeFileSync(join(root, 'code', 'draft.ts'), 'uncommitted birdnet\n');
+    run(root, 'init', '--quiet', '--initial-branch=main', 'local');
+    writeFileSync(join(root, 'local', 'a.txt'), 'a\n');
+    run(join(root, 'local'), 'add', '.');
+    run(join(root, 'local'), 'commit', '--quiet', '-m', 'a');
+    run(root, 'init', '--quiet', 'empty');
+    return { root, origin, seed };
+  };
+
+  const provide = (root: string) =>
+    Effect.provide(layerGit({ root, worktreesRoot: worktreesOf(root) }));
+
+  it.live('reads origin’s default branch, and fetches only when asked', () =>
+    Effect.gen(function* () {
+      const { root, seed } = codeRoot();
+      const first = run(seed, 'rev-parse', 'HEAD').trim();
+      writeFileSync(join(seed, 'README.md'), 'Birds 2\n');
+      run(seed, 'commit', '--quiet', '-am', 'second');
+      run(seed, 'push', '--quiet', 'origin', 'HEAD:main');
+      const second = run(seed, 'rev-parse', 'HEAD').trim();
+
+      const found = yield* RepositoriesOutbound.use((outbound) =>
+        Effect.gen(function* () {
+          const code = planet(root, 'code');
+          return {
+            unfetched: yield* outbound.codeRevision(code, false),
+            fetched: yield* outbound.codeRevision(code, true),
+          };
+        }),
+      ).pipe(provide(root));
+
+      expect(found.unfetched).toEqual({ ref: 'origin/main', commit: first });
+      expect(found.fetched).toEqual({ ref: 'origin/main', commit: second });
+    }),
+  );
+
+  it.live('reads the last fetched commit with a note when the fetch fails', () =>
+    Effect.gen(function* () {
+      const { root, seed } = codeRoot();
+      const first = run(seed, 'rev-parse', 'HEAD').trim();
+      run(join(root, 'code'), 'remote', 'set-url', 'origin', join(root, '..', 'gone.git'));
+
+      const revision = yield* RepositoriesOutbound.use((outbound) =>
+        outbound.codeRevision(planet(root, 'code'), true),
+      ).pipe(provide(root));
+
+      expect(revision.ref).toBe('origin/main');
+      expect(revision.commit).toBe(first);
+      expect(revision.note).toMatch(/fetch failed/u);
+    }),
+  );
+
+  it.live(
+    'reads HEAD with a note for a planet without origin, and fails for one without commits',
+    () =>
+      Effect.gen(function* () {
+        const { root } = codeRoot();
+        const head = run(join(root, 'local'), 'rev-parse', 'HEAD').trim();
+
+        const found = yield* RepositoriesOutbound.use((outbound) =>
+          Effect.gen(function* () {
+            return {
+              local: yield* outbound.codeRevision(planet(root, 'local'), true),
+              empty: yield* outbound.codeRevision(planet(root, 'empty'), true).pipe(Effect.flip),
+            };
+          }),
+        ).pipe(provide(root));
+
+        expect(found.local.ref).toBe('HEAD');
+        expect(found.local.commit).toBe(head);
+        expect(found.local.note).toMatch(/no origin/u);
+        expect(found.empty).toBeInstanceOf(RepositoryGitError);
+      }),
+  );
+
+  it.live('lists the committed regular files, without symlinks and files only on disk', () =>
+    Effect.gen(function* () {
+      const { root, seed } = codeRoot();
+      const commit = run(seed, 'rev-parse', 'HEAD').trim();
+
+      const found = yield* RepositoriesOutbound.use((outbound) =>
+        Effect.gen(function* () {
+          const code = planet(root, 'code');
+          return {
+            all: yield* outbound.listCodeFiles(code, commit, ''),
+            src: yield* outbound.listCodeFiles(code, commit, 'src'),
+            none: yield* outbound.listCodeFiles(code, commit, 'nope'),
+          };
+        }),
+      ).pipe(provide(root));
+
+      expect(found.all.map((file) => file.path)).toEqual([
+        '--output=x',
+        '.gitignore',
+        'README.md',
+        'assets/bird.png',
+        'config/.env.production',
+        'src/sound.ts',
+      ]);
+      expect(found.src).toEqual([{ path: 'src/sound.ts' }]);
+      expect(found.none).toEqual([]);
+    }),
+  );
+
+  it.live('searches the committed text files with an extended expression', () =>
+    Effect.gen(function* () {
+      const { root, seed } = codeRoot();
+      const commit = run(seed, 'rev-parse', 'HEAD').trim();
+
+      const found = yield* RepositoriesOutbound.use((outbound) =>
+        Effect.gen(function* () {
+          const code = planet(root, 'code');
+          const search = (pattern: string, folder = '', ignoreCase = false) =>
+            outbound.searchCode(code, commit, { pattern, folder, ignoreCase });
+          return {
+            exact: yield* search('birdnet\\(\\)'),
+            folder: yield* search('birdnet', 'src', true),
+            option: yield* search('--output'),
+            none: yield* search('nightingale'),
+            invalid: yield* search('(').pipe(Effect.flip),
+          };
+        }),
+      ).pipe(provide(root));
+
+      expect(found.exact).toEqual({
+        matches: [
+          { path: 'src/sound.ts', line: 1, text: 'export const identify = () => birdnet();' },
+        ],
+        cut: false,
+      });
+      expect(found.folder.matches.map((match) => match.line)).toEqual([1, 2]);
+      expect(found.option).toEqual({ matches: [], cut: false });
+      expect(found.none).toEqual({ matches: [], cut: false });
+      expect(found.invalid).toBeInstanceOf(RepositoryGitError);
+    }),
+  );
+
+  it.live('searches no binary file and keeps every committed text match', () =>
+    Effect.gen(function* () {
+      const { root, seed } = codeRoot();
+      const commit = run(seed, 'rev-parse', 'HEAD').trim();
+
+      const found = yield* RepositoriesOutbound.use((outbound) =>
+        outbound.searchCode(planet(root, 'code'), commit, {
+          pattern: 'birdnet|P',
+          folder: '',
+          ignoreCase: false,
+        }),
+      ).pipe(provide(root));
+
+      expect(found.matches.map((match) => match.path)).toEqual([
+        '--output=x',
+        'config/.env.production',
+        'src/sound.ts',
+      ]);
+    }),
+  );
+
+  it.live(
+    'reads paths with tabs, newlines and unicode, takes folders literally, and skips submodules',
+    () =>
+      Effect.gen(function* () {
+        const { root, seed } = codeRoot();
+        mkdirSync(join(seed, 'src*'));
+        writeFileSync(join(seed, 'src*', 'star.ts'), 'birdnet star\n');
+        writeFileSync(join(seed, 'tab\tname.ts'), 'birdnet tab\n');
+        writeFileSync(join(seed, 'nl\nname.ts'), 'birdnet newline\n');
+        writeFileSync(join(seed, 'vögel.ts'), 'birdnet umlaut\n');
+        run(seed, 'add', '.');
+        run(
+          seed,
+          'update-index',
+          '--add',
+          '--cacheinfo',
+          `160000,${run(seed, 'rev-parse', 'HEAD').trim()},sub`,
+        );
+        run(seed, 'commit', '--quiet', '-m', 'odd paths');
+        const commit = run(seed, 'rev-parse', 'HEAD').trim();
+
+        const found = yield* RepositoriesOutbound.use((outbound) =>
+          Effect.gen(function* () {
+            const code = { name: 'seed', path: seed };
+            return {
+              all: yield* outbound.listCodeFiles(code, commit, ''),
+              star: yield* outbound.listCodeFiles(code, commit, 'src*'),
+              magic: yield* outbound.listCodeFiles(code, commit, ':(top)src'),
+              matches: yield* outbound.searchCode(code, commit, {
+                pattern: 'birdnet (tab|newline|umlaut|star)',
+                folder: '',
+                ignoreCase: false,
+              }),
+              sub: yield* outbound.readCodeFile(code, commit, 'sub', 1_000),
+              badCommit: yield* outbound.listCodeFiles(code, '--output=x', '').pipe(Effect.flip),
+            };
+          }),
+        ).pipe(provide(root));
+
+        expect(found.all.map((file) => file.path)).toEqual(
+          expect.arrayContaining(['tab\tname.ts', 'nl\nname.ts', 'vögel.ts', 'src*/star.ts']),
+        );
+        expect(found.all.map((file) => file.path)).not.toContain('sub');
+        expect(found.star).toEqual([{ path: 'src*/star.ts' }]);
+        expect(found.magic).toEqual([]);
+        expect(found.matches.matches.map((match) => match.path).sort()).toEqual(
+          ['nl\nname.ts', 'src*/star.ts', 'tab\tname.ts', 'vögel.ts'].sort(),
+        );
+        expect(found.sub).toEqual({ _tag: 'missing' });
+        expect(found.badCommit).toBeInstanceOf(RepositoryGitError);
+      }),
+  );
+
+  it.live(
+    'reads a committed file, and tells a missing path, a folder, a symlink and a large file',
+    () =>
+      Effect.gen(function* () {
+        const { root, seed } = codeRoot();
+        const commit = run(seed, 'rev-parse', 'HEAD').trim();
+
+        const found = yield* RepositoriesOutbound.use((outbound) =>
+          Effect.gen(function* () {
+            const code = planet(root, 'code');
+            const read = (path: string, maxBytes = 1_000_000) =>
+              outbound.readCodeFile(code, commit, path, maxBytes);
+            return {
+              file: yield* read('README.md'),
+              option: yield* read('--output=x'),
+              missing: yield* read('draft.ts'),
+              ignored: yield* read('.env'),
+              folder: yield* read('src'),
+              symlink: yield* read('src/link'),
+              large: yield* read('src/sound.ts', 10),
+            };
+          }),
+        ).pipe(provide(root));
+
+        expect(found.file._tag === 'content' && new TextDecoder().decode(found.file.bytes)).toBe(
+          'Birds\n',
+        );
+        expect(found.option._tag).toBe('content');
+        expect(found.missing).toEqual({ _tag: 'missing' });
+        expect(found.ignored).toEqual({ _tag: 'missing' });
+        expect(found.folder).toEqual({ _tag: 'missing' });
+        expect(found.symlink).toEqual({ _tag: 'symlink' });
+        expect(found.large).toEqual({ _tag: 'tooLarge', size: 60 });
+      }),
   );
 });

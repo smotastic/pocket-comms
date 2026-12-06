@@ -1,7 +1,10 @@
 import type {
+  CodeFile,
+  CodeFileRead,
+  CodeMatch,
+  CodeRevision,
   ReleaseCommit,
   Repository,
-  RepositoryDoc,
   Worktree,
 } from '@pocket-comms/comms-domain';
 import * as Context from 'effect/Context';
@@ -11,7 +14,7 @@ import type { RepositoryGitError } from '../errors.js';
 
 /**
  * The git repositories below the repositories root, the git questions a new or closing worktree asks,
- * and the top-level docs the brainstorm reads.
+ * and the committed code the brainstorm inspects (spec 054).
  */
 export class RepositoriesOutbound extends Context.Service<
   RepositoriesOutbound,
@@ -59,13 +62,40 @@ export class RepositoriesOutbound extends Context.Service<
       path: string,
     ) => Effect.Effect<boolean, RepositoryGitError>;
     /**
-     * The text of a doc at the planet's top level; none when it is missing, unreadable or not a
-     * regular file (a symlink counts as none).
+     * The commit the brainstorm's code tools read: `origin`'s default branch, after a fetch when
+     * `fetch`. A failed fetch reads the last fetched commit with a note; a planet without `origin`
+     * or its default branch reads `HEAD` with a note. Fails when there is no commit to read.
      */
-    readonly readDoc: (
+    readonly codeRevision: (
       planet: Repository,
-      doc: RepositoryDoc,
-    ) => Effect.Effect<Option.Option<string>>;
+      fetch: boolean,
+    ) => Effect.Effect<CodeRevision, RepositoryGitError>;
+    /** The committed regular files of `commit` below `folder` ('' for the root), in path order. */
+    readonly listCodeFiles: (
+      planet: Repository,
+      commit: string,
+      folder: string,
+    ) => Effect.Effect<ReadonlyArray<CodeFile>, RepositoryGitError>;
+    /**
+     * The lines of the committed text files of `commit` below `folder` that match `pattern`, an
+     * extended regular expression; at most `MAX_RAW_MATCHES`, `cut` when git found more. An invalid
+     * pattern or a search past its time limit fails.
+     */
+    readonly searchCode: (
+      planet: Repository,
+      commit: string,
+      query: { readonly pattern: string; readonly folder: string; readonly ignoreCase: boolean },
+    ) => Effect.Effect<
+      { readonly matches: ReadonlyArray<CodeMatch>; readonly cut: boolean },
+      RepositoryGitError
+    >;
+    /** The committed file at `path` of `commit`, read only when at most `maxBytes` long. */
+    readonly readCodeFile: (
+      planet: Repository,
+      commit: string,
+      path: string,
+      maxBytes: number,
+    ) => Effect.Effect<CodeFileRead, RepositoryGitError>;
     /** Fetches `origin` with its tags, so the tags and commits below are current (spec 036). */
     readonly fetchTags: (planet: Repository) => Effect.Effect<void, RepositoryGitError>;
     /** The planet's tags, as of the last fetch. */

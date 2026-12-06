@@ -1,12 +1,21 @@
 import {
-  cutDoc,
   cutIssueBody,
+  cutList,
+  cutMatches,
+  excerptLines,
+  isBinary,
+  isDeniedPath,
+  MAX_CODE_FILE_BYTES,
+  MAX_LISTED_FILES,
   orderIssues,
+  parseCodePath,
   parseProposedIssue,
   parseIssueEdit,
-  isRepositoryDoc,
-  PLANET_DOCS,
+  parseSearchPattern,
+  shortCommit,
+  type CodeRevision,
   type InvalidInputError,
+  type Repository,
   type ProposedIssue,
   type IssueRead,
   type IssueText,
@@ -17,18 +26,28 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
+import type { RepositoryGitError } from '../errors.js';
 import { GiteaOutbound } from '../ports/gitea.outbound.port.js';
 import { RepositoriesOutbound } from '../ports/repositories.outbound.port.js';
 import { makeIssuePlanet } from '../use-cases/issue-planet.js';
 import { makePlanetRegistry } from '../use-cases/planet-registry.js';
 
-// The tools of the brainstorm. Four read; none takes a path, and a planet is only ever a
-// name the repositories port lists. Two propose, a new issue or an edit of one, with the brainstorm
-// images that go along, and end the turn: only the owner's decision writes.
+// The tools of the brainstorm. Six read: the planets, their issues, and a planet's committed code
+// (spec 054), where a path is checked by the domain and a planet is only ever a name the registry
+// lists. Two propose, a new issue or an edit of one, with the brainstorm images that go along, and
+// end the turn: only the owner's decision writes.
 
 const PlanetName = Schema.String.annotate({
   description: 'The name of a planet, as list_planets names it.',
 });
+
+const Folder = Schema.optional(
+  Schema.String.annotate({
+    description: 'A folder of the planet, relative to its root, such as `src/sound`; none for all.',
+  }),
+);
+
+const LineNumber = Schema.Int.check(Schema.isGreaterThan(0));
 
 const IssueNumber = Schema.Int.check(Schema.isGreaterThan(0)).annotate({
   description: "The issue's number in the planet's Gitea repository.",
@@ -103,13 +122,15 @@ const decodeShown = Schema.decodeUnknownOption(
   Schema.Struct({
     planet: Schema.optional(Schema.String),
     number: Schema.optional(Schema.Number),
-    file: Schema.optional(Schema.String),
+    path: Schema.optional(Schema.String),
+    folder: Schema.optional(Schema.String),
   }),
 );
 
 /**
- * What a tool's row in the brainstorm shows of its call (spec 026): the planet, the issue or the file
- * it works on, never the rest of its input, such as a proposed body.
+ * What a tool's row in the brainstorm shows of its call (spec 026): the planet, the issue, the file
+ * or the folder it works on (spec 054), never the rest of its input, such as a proposed body or a
+ * search pattern.
  */
 export const describeBrainstormCall = (
   _tool: string,
@@ -117,13 +138,14 @@ export const describeBrainstormCall = (
 ): { readonly target?: string } => {
   const shown = decodeShown(input);
   if (Option.isNone(shown)) return {};
-  const { planet, number, file } = shown.value;
+  const { planet, number, path, folder } = shown.value;
   if (planet === undefined || planet === '') return {};
+  const place = path ?? folder?.replace(/\/+$/u, '');
   const target =
     number !== undefined
       ? `${planet} #${number}`
-      : file !== undefined && isRepositoryDoc(file)
-        ? `${planet}/${file}`
+      : place !== undefined && place !== ''
+        ? `${planet}/${place}`
         : planet;
   return { target: target.length <= MAX_TARGET ? target : `${target.slice(0, MAX_TARGET - 1)}…` };
 };
@@ -156,173 +178,310 @@ export const makeBrainstormTools = Effect.gen(function* () {
       refuse(`Gitea cannot be reached: ${error.reason}`),
   };
 
+  const gitRefusal = (planet: string) => (error: RepositoryGitError) =>
+    refuse(`The code of ${planet} cannot be read: ${error.reason}`);
+
+  /** What every code output starts with: the ref, the short commit and the reasons to doubt it. */
+  const revisionFields = (revision: CodeRevision, notes: ReadonlyArray<string> = []) => {
+    const all = [...(revision.note === undefined ? [] : [revision.note]), ...notes];
+    return {
+      ref: revision.ref,
+      commit: shortCommit(revision.commit),
+      ...(all.length > 0 ? { notes: all } : {}),
+    };
+  };
+
+  const parsed = <A>(result: Result.Result<A, InvalidInputError>) =>
+    Result.isFailure(result) ? refusal(result.failure) : Effect.succeed(result.success);
+
   /** The tools of one turn, which act on the brainstorm through `hooks`. */
-  return (hooks: BrainstormHooks): ReadonlyArray<AgentTool> => [
-    defineTool({
-      name: 'list_planets',
-      description:
-        "The owner's planets: the git repositories they registered, by name, and whether each has a repository on the owner's Gitea, where issues can be filed.",
-      parameters: Schema.Struct({}),
-      run: () =>
-        Effect.gen(function* () {
-          const planets = yield* registry.planets;
-          const listed = yield* Effect.forEach(planets, (planet) =>
-            planetsOutbound.originUrl(planet).pipe(
-              Effect.map((origin) => ({
-                name: planet.name,
-                onGitea: Option.isSome(Option.flatMap(origin, giteaOutbound.repositoryOf)),
-              })),
-            ),
-          );
-          return { output: listed };
+  return (hooks: BrainstormHooks): ReadonlyArray<AgentTool> => {
+    // Each planet is fetched at most once per turn, also when calls run side by side (spec 054).
+    const revisions = new Map<string, Effect.Effect<CodeRevision, RepositoryGitError>>();
+    const revisionOf = (planet: Repository) =>
+      Effect.cached(planetsOutbound.codeRevision(planet, true)).pipe(
+        Effect.map((fresh) => {
+          const known = revisions.get(planet.name);
+          if (known !== undefined) return known;
+          revisions.set(planet.name, fresh);
+          return fresh;
         }),
-    }),
-    defineTool({
-      name: 'list_open_issues',
-      description:
-        "A planet's open Gitea issues, by number and title. Read them before proposing an issue, so no idea is filed twice.",
-      parameters: Schema.Struct({ planet: PlanetName }),
-      run: ({ planet }) =>
-        Effect.gen(function* () {
-          const repository = yield* repositoryOf(planet);
-          const issues = yield* giteaOutbound
-            .openIssues(repository)
-            .pipe(Effect.catchTags(giteaRefusals));
-          return {
-            output: orderIssues(issues).map((issue) => ({
-              number: issue.number,
-              title: issue.title,
-            })),
-          };
-        }),
-    }),
-    defineTool({
-      name: 'read_planet_doc',
-      description: `A planet's ${PLANET_DOCS.join(' or ')} at its top level, to learn what the planet is. No other file can be read.`,
-      parameters: Schema.Struct({
-        planet: PlanetName,
-        file: Schema.Literals(PLANET_DOCS).annotate({ description: 'The file to read.' }),
+        Effect.flatten,
+      );
+
+    /** The planet and the commit its code is read at in this turn. */
+    const codeOf = (name: string) =>
+      Effect.gen(function* () {
+        const { planet } = yield* findPlanet(name);
+        const revision = yield* revisionOf(planet).pipe(Effect.catch(gitRefusal(name)));
+        return { planet, revision };
+      });
+
+    return [
+      defineTool({
+        name: 'list_planets',
+        description:
+          "The owner's planets: the git repositories they registered, by name, and whether each has a repository on the owner's Gitea, where issues can be filed.",
+        parameters: Schema.Struct({}),
+        run: () =>
+          Effect.gen(function* () {
+            const planets = yield* registry.planets;
+            const listed = yield* Effect.forEach(planets, (planet) =>
+              planetsOutbound.originUrl(planet).pipe(
+                Effect.map((origin) => ({
+                  name: planet.name,
+                  onGitea: Option.isSome(Option.flatMap(origin, giteaOutbound.repositoryOf)),
+                })),
+              ),
+            );
+            return { output: listed };
+          }),
       }),
-      run: ({ planet, file }) =>
-        Effect.gen(function* () {
-          const found = yield* findPlanet(planet);
-          const text = yield* planetsOutbound.readDoc(found.planet, file);
-          if (Option.isNone(text)) return yield* refuse(`${planet} has no ${file}.`);
-          return { output: cutDoc(text.value) };
+      defineTool({
+        name: 'list_open_issues',
+        description:
+          "A planet's open Gitea issues, by number and title. Read them before proposing an issue, so no idea is filed twice.",
+        parameters: Schema.Struct({ planet: PlanetName }),
+        run: ({ planet }) =>
+          Effect.gen(function* () {
+            const repository = yield* repositoryOf(planet);
+            const issues = yield* giteaOutbound
+              .openIssues(repository)
+              .pipe(Effect.catchTags(giteaRefusals));
+            return {
+              output: orderIssues(issues).map((issue) => ({
+                number: issue.number,
+                title: issue.title,
+              })),
+            };
+          }),
+      }),
+      defineTool({
+        name: 'list_planet_files',
+        description: `The committed files of a planet's default branch below a folder, at most ${MAX_LISTED_FILES}, with the ref and commit they come from. Files that may hold secrets are left out.`,
+        parameters: Schema.Struct({ planet: PlanetName, folder: Folder }),
+        run: ({ planet, folder = '' }) =>
+          Effect.gen(function* () {
+            const below = yield* parsed(parseCodePath(folder, 'folder'));
+            const { planet: found, revision } = yield* codeOf(planet);
+            const files = yield* planetsOutbound
+              .listCodeFiles(found, revision.commit, below)
+              .pipe(Effect.catch(gitRefusal(planet)));
+            const shown = cutList(
+              files.map((file) => file.path).filter((path) => !isDeniedPath(path)),
+              MAX_LISTED_FILES,
+            );
+            const notes = shown.cut
+              ? [
+                  `Showing ${shown.items.length} of ${shown.total} files; name a folder to see the rest.`,
+                ]
+              : shown.total === 0
+                ? [`No file is listed below ${below === '' ? 'the root' : below}.`]
+                : [];
+            return { output: { ...revisionFields(revision, notes), files: shown.items } };
+          }),
+      }),
+      defineTool({
+        name: 'search_planet_code',
+        description:
+          "Searches the committed text files of a planet's default branch for an extended regular expression, as git grep -E does: at most 50 matching lines with their path and line number. Files that may hold secrets are left out.",
+        parameters: Schema.Struct({
+          planet: PlanetName,
+          pattern: Schema.String.annotate({
+            description: 'An extended regular expression, at most 200 characters.',
+          }),
+          folder: Folder,
+          ignoreCase: Schema.optional(
+            Schema.Boolean.annotate({ description: 'Whether case is ignored; false when absent.' }),
+          ),
         }),
-    }),
-    defineTool({
-      name: 'read_issue',
-      description:
-        'One issue of a planet, open or closed, by its number: its title, its whole body, its state and its page. Read an issue before proposing an edit to it.',
-      parameters: Schema.Struct({ planet: PlanetName, number: IssueNumber }),
-      run: ({ planet, number }) =>
-        Effect.gen(function* () {
-          const repository = yield* repositoryOf(planet);
-          const issue = yield* giteaOutbound.issue(repository, number).pipe(
-            Effect.catchTags({
-              ...giteaRefusals,
-              IssueNotFoundError: () => refuse(`${planet} has no issue #${number}.`),
-            }),
-          );
-          if (issue.pull) return yield* refuse(`#${number} of ${planet} is a pull request.`);
-          const { body, cut } = cutIssueBody(issue.body);
-          yield* hooks.remember({
-            planet,
-            number,
-            url: issue.url,
-            title: issue.title,
-            body,
-            cut,
-          });
-          return {
-            output: {
+        run: ({ planet, pattern, folder = '', ignoreCase = false }) =>
+          Effect.gen(function* () {
+            const expression = yield* parsed(parseSearchPattern(pattern));
+            const below = yield* parsed(parseCodePath(folder, 'folder'));
+            const { planet: found, revision } = yield* codeOf(planet);
+            const searched = yield* planetsOutbound
+              .searchCode(found, revision.commit, {
+                pattern: expression,
+                folder: below,
+                ignoreCase,
+              })
+              .pipe(Effect.catch(gitRefusal(planet)));
+            const shown = cutMatches(
+              searched.matches.filter((match) => !isDeniedPath(match.path)),
+              searched.cut,
+            );
+            const notes = shown.cut
+              ? ['There are more matches; narrow the pattern or the folder.']
+              : shown.matches.length === 0
+                ? ['Nothing matches.']
+                : [];
+            return {
+              output: {
+                ...revisionFields(revision, notes),
+                matches: shown.matches.map(({ path, line, text }) => ({ path, line, text })),
+              },
+            };
+          }),
+      }),
+      defineTool({
+        name: 'read_planet_file',
+        description:
+          "Reads numbered lines of one committed text file of a planet's default branch, such as README.md, AGENTS.md or a source file: at most 400 lines from fromLine, with the file's line count. Cite what you use as path:line.",
+        parameters: Schema.Struct({
+          planet: PlanetName,
+          path: Schema.String.annotate({
+            description: 'The file, relative to the planet root, such as `src/sound/identify.ts`.',
+          }),
+          fromLine: Schema.optional(
+            LineNumber.annotate({ description: 'The first line; 1 when absent.' }),
+          ),
+          toLine: Schema.optional(LineNumber.annotate({ description: 'The last line wanted.' })),
+        }),
+        run: ({ planet, path, fromLine, toLine }) =>
+          Effect.gen(function* () {
+            const file = yield* parsed(parseCodePath(path, 'path'));
+            if (isDeniedPath(file))
+              return yield* refuse(`${file} may hold secrets, so it is not read.`);
+            const { planet: found, revision } = yield* codeOf(planet);
+            const read = yield* planetsOutbound
+              .readCodeFile(found, revision.commit, file, MAX_CODE_FILE_BYTES)
+              .pipe(Effect.catch(gitRefusal(planet)));
+            switch (read._tag) {
+              case 'missing':
+                return yield* refuse(
+                  `${planet} has no file ${file} at ${revision.ref} ${shortCommit(revision.commit)}.`,
+                );
+              case 'symlink':
+                return yield* refuse(`${file} is a symlink, which is not read.`);
+              case 'tooLarge':
+                return yield* refuse(
+                  `${file} has ${read.size} bytes; a file over ${MAX_CODE_FILE_BYTES} bytes is not read.`,
+                );
+              case 'content': {
+                if (isBinary(read.bytes))
+                  return yield* refuse(`${file} is a binary file, which is not read.`);
+                const excerpt = yield* parsed(
+                  excerptLines(new TextDecoder().decode(read.bytes), fromLine, toLine),
+                );
+                return { output: { ...revisionFields(revision), path: file, ...excerpt } };
+              }
+            }
+          }),
+      }),
+      defineTool({
+        name: 'read_issue',
+        description:
+          'One issue of a planet, open or closed, by its number: its title, its whole body, its state and its page. Read an issue before proposing an edit to it.',
+        parameters: Schema.Struct({ planet: PlanetName, number: IssueNumber }),
+        run: ({ planet, number }) =>
+          Effect.gen(function* () {
+            const repository = yield* repositoryOf(planet);
+            const issue = yield* giteaOutbound.issue(repository, number).pipe(
+              Effect.catchTags({
+                ...giteaRefusals,
+                IssueNotFoundError: () => refuse(`${planet} has no issue #${number}.`),
+              }),
+            );
+            if (issue.pull) return yield* refuse(`#${number} of ${planet} is a pull request.`);
+            const { body, cut } = cutIssueBody(issue.body);
+            yield* hooks.remember({
+              planet,
               number,
+              url: issue.url,
               title: issue.title,
               body,
-              state: issue.state,
-              url: issue.url,
-              ...(cut
-                ? {
-                    note: 'The body is cut because it is too long, so this issue cannot be edited here.',
-                  }
-                : {}),
-            },
-          };
-        }),
-    }),
-    defineTool({
-      name: 'propose_issue',
-      description:
-        'Proposes an idea as a Gitea issue in a planet. The owner sees it as a card, may edit it, and creates or discards it; you learn their decision in the next message. This ends your turn. Nothing is filed without the owner.',
-      parameters: Schema.Struct({
-        planet: PlanetName,
-        title: Schema.String.annotate({ description: 'A short issue title.' }),
-        body: Schema.String.annotate({
-          description: 'The issue body in Markdown: the idea, why, and a rough shape.',
-        }),
-        images: Images,
-        ...LaneParameters,
+              cut,
+            });
+            return {
+              output: {
+                number,
+                title: issue.title,
+                body,
+                state: issue.state,
+                url: issue.url,
+                ...(cut
+                  ? {
+                      note: 'The body is cut because it is too long, so this issue cannot be edited here.',
+                    }
+                  : {}),
+              },
+            };
+          }),
       }),
-      run: ({ images: numbers = [], lane, laneReason, ...input }) =>
-        Effect.gen(function* () {
-          const proposed = parseProposedIssue(input);
-          if (Result.isFailure(proposed)) return yield* refusal(proposed.failure);
-          const images = yield* hooks.images(numbers);
-          if (Result.isFailure(images)) return yield* refusal(images.failure);
-          const { repository } = yield* findPlanet(proposed.success.planet);
-          if (Option.isNone(repository)) {
-            return yield* refuse(
-              `${proposed.success.planet} has no repository on Gitea, so no issue can be filed there.`,
-            );
-          }
-          yield* hooks.propose(proposed.success, images.success, suggestionOf(lane, laneReason));
-          return {
-            output: 'The owner sees the proposal now. Wait for their decision.',
-            pause: true,
-          };
+      defineTool({
+        name: 'propose_issue',
+        description:
+          'Proposes an idea as a Gitea issue in a planet. The owner sees it as a card, may edit it, and creates or discards it; you learn their decision in the next message. This ends your turn. Nothing is filed without the owner.',
+        parameters: Schema.Struct({
+          planet: PlanetName,
+          title: Schema.String.annotate({ description: 'A short issue title.' }),
+          body: Schema.String.annotate({
+            description: 'The issue body in Markdown: the idea, why, and a rough shape.',
+          }),
+          images: Images,
+          ...LaneParameters,
         }),
-    }),
-    defineTool({
-      name: 'propose_issue_edit',
-      description:
-        'Proposes a new title and body for an existing issue you read with read_issue in this brainstorm. Send the whole new body, and keep every part of it the edit is not about. The owner sees the edit next to the current version, may change it, and applies or discards it; you learn their decision in the next message. This ends your turn. Nothing changes without the owner.',
-      parameters: Schema.Struct({
-        planet: PlanetName,
-        number: IssueNumber,
-        title: Schema.String.annotate({ description: "The issue's whole new title." }),
-        body: Schema.String.annotate({ description: "The issue's whole new body in Markdown." }),
-        images: Images,
-        ...LaneParameters,
+        run: ({ images: numbers = [], lane, laneReason, ...input }) =>
+          Effect.gen(function* () {
+            const proposed = parseProposedIssue(input);
+            if (Result.isFailure(proposed)) return yield* refusal(proposed.failure);
+            const images = yield* hooks.images(numbers);
+            if (Result.isFailure(images)) return yield* refusal(images.failure);
+            const { repository } = yield* findPlanet(proposed.success.planet);
+            if (Option.isNone(repository)) {
+              return yield* refuse(
+                `${proposed.success.planet} has no repository on Gitea, so no issue can be filed there.`,
+              );
+            }
+            yield* hooks.propose(proposed.success, images.success, suggestionOf(lane, laneReason));
+            return {
+              output: 'The owner sees the proposal now. Wait for their decision.',
+              pause: true,
+            };
+          }),
       }),
-      run: ({ planet, number, images: numbers = [], lane, laneReason, ...text }) =>
-        Effect.gen(function* () {
-          const read = yield* hooks.readOf(planet, number);
-          if (read === undefined) {
-            return yield* refuse(
-              `Read the issue #${number} of ${planet} with read_issue first, then propose the edit.`,
-            );
-          }
-          if (read.cut) {
-            return yield* refuse(
-              `The body of the issue #${number} is too long to edit here, so nothing of it is lost.`,
-            );
-          }
-          const edit = parseIssueEdit(text);
-          if (Result.isFailure(edit)) return yield* refusal(edit.failure);
-          const images = yield* hooks.images(numbers);
-          if (Result.isFailure(images)) return yield* refusal(images.failure);
-          yield* hooks.proposeEdit({
-            ...edit.success,
-            read,
-            images: images.success,
-            suggestedLane: suggestionOf(lane, laneReason),
-          });
-          return {
-            output: 'The owner sees the edit now. Wait for their decision.',
-            pause: true,
-          };
+      defineTool({
+        name: 'propose_issue_edit',
+        description:
+          'Proposes a new title and body for an existing issue you read with read_issue in this brainstorm. Send the whole new body, and keep every part of it the edit is not about. The owner sees the edit next to the current version, may change it, and applies or discards it; you learn their decision in the next message. This ends your turn. Nothing changes without the owner.',
+        parameters: Schema.Struct({
+          planet: PlanetName,
+          number: IssueNumber,
+          title: Schema.String.annotate({ description: "The issue's whole new title." }),
+          body: Schema.String.annotate({ description: "The issue's whole new body in Markdown." }),
+          images: Images,
+          ...LaneParameters,
         }),
-    }),
-  ];
+        run: ({ planet, number, images: numbers = [], lane, laneReason, ...text }) =>
+          Effect.gen(function* () {
+            const read = yield* hooks.readOf(planet, number);
+            if (read === undefined) {
+              return yield* refuse(
+                `Read the issue #${number} of ${planet} with read_issue first, then propose the edit.`,
+              );
+            }
+            if (read.cut) {
+              return yield* refuse(
+                `The body of the issue #${number} is too long to edit here, so nothing of it is lost.`,
+              );
+            }
+            const edit = parseIssueEdit(text);
+            if (Result.isFailure(edit)) return yield* refusal(edit.failure);
+            const images = yield* hooks.images(numbers);
+            if (Result.isFailure(images)) return yield* refusal(images.failure);
+            yield* hooks.proposeEdit({
+              ...edit.success,
+              read,
+              images: images.success,
+              suggestedLane: suggestionOf(lane, laneReason),
+            });
+            return {
+              output: 'The owner sees the edit now. Wait for their decision.',
+              pause: true,
+            };
+          }),
+      }),
+    ];
+  };
 });

@@ -54,6 +54,10 @@ const TOOL_VERBS: Readonly<Record<string, readonly [running: string, done: strin
   list_planets: ['Listing planets', 'Listed planets'],
   list_open_issues: ['Listing open issues', 'Listed open issues'],
   read_issue: ['Reading issue', 'Read issue'],
+  list_planet_files: ['Listing files', 'Listed files'],
+  search_planet_code: ['Searching code', 'Searched code'],
+  read_planet_file: ['Reading file', 'Read file'],
+  // Before spec 054; older brainstorms still hold its rows.
   read_planet_doc: ['Reading', 'Read'],
   propose_issue: ['Proposing an issue', 'Proposed an issue'],
   propose_issue_edit: ['Proposing an edit', 'Proposed an edit'],

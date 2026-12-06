@@ -2,12 +2,12 @@
 
 The backend of pocket-comms: it reads Herdr's agents and the agents' session files and serves
 them over `CommsApi`, it starts new tasks in Herdr worktrees and closes them, it reads,
-closes and marks in progress the planets' Gitea issues, it runs the brainstorm with Pi, which proposes new issues and edits of existing ones, it keeps the images
+closes and marks in progress the planets' Gitea issues, it runs the brainstorm with Pi, which reads the planets' committed code (spec 054) and proposes new issues and edits of existing ones, it keeps the images
 the owner attaches to a prompt or a brainstorm message and attaches the chosen ones to approved issues in Gitea, it pushes a notification to the owner's devices when an agent
 needs them, it follows the background work and the subagents of Claude agents, and it keeps the
 pull requests agents attach to their conversation and reads their changes from Gitea. Its behaviour is specs 004, 005, 006, 007, 010,
 011, 013, 014, 015, 017, 018, 019, 020, 022, 023, 024, 025, 026, 027, 030, 031, 032, 034, 035,
-038, 048, 049, 051 and 052, under `pocket-comms/` in the flight archive (ADR 0023). It keeps the
+038, 048, 049, 051, 052 and 054, under `pocket-comms/` in the flight archive (ADR 0023). It keeps the
 memory core, where alerts become to-dos that the owner investigates (spec 051, ADR 0026), and
 shows it on the memory core screen (spec 052).
 Its one database, PostgreSQL, holds only the logbook (ADR 0024), and is optional
@@ -36,6 +36,7 @@ The older files still name a planet `project`, the word from before spec 034.
 | Issue rules (remote, order, branch, task text, work per issue)                   | `domain` (`src/issue.ts`)                                   |
 | Brainstorm entries, issue and edit proposals, issue reads, brainstorm images     | `domain` (`src/brainstorm.ts`)                              |
 | Image rules (kinds, ids, limits, paths in a prompt)                              | `domain` (`src/image.ts`)                                   |
+| Code reading rules (paths, the deny-list, binary files, limits, excerpts)        | `domain` (`src/planet-code.ts`)                             |
 | Voice message rules, the speech-to-text service                                  | `@smotastic/pocket-agent` (`./speech`), wired by the server |
 | Suggested replies, the quick replies' rules and default list                     | `domain` (`src/replies.ts`)                                 |
 | Usage rules (records, Claude price table, sums, limit reports)                   | `domain` (`src/usage.ts`)                                   |

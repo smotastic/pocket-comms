@@ -22,12 +22,14 @@ import {
   ProposalNotFoundError,
 } from '../errors.js';
 import { MAX_ISSUE_BODY } from '@pocket-comms/comms-domain';
-import { fakeIssue, fakeLayer, FakeState } from '../testing/fakes.js';
+import { fakeIssue, fakeLayer, FakeState, type FakeCodeFile } from '../testing/fakes.js';
 import { collect, settle } from '../testing/streams.js';
 import { MissionsInbound } from '../ports/missions.inbound.port.js';
 import { BRAINSTORM_INSTRUCTIONS, makeBrainstorm } from './brainstorm.use-case.js';
 
 type Brainstorm = Effect.Success<typeof makeBrainstorm>;
+
+const COMMIT = '0123456789abcdef0123456789abcdef01234567';
 
 const ready = (state: BrainstormStateDto) => {
   if (state._tag !== 'Ready') throw new Error(`The brainstorm is ${state._tag}.`);
@@ -153,7 +155,9 @@ describe('the brainstorm', () => {
         expect(state.turns[0]?.tools.map((tool) => tool.name)).toEqual([
           'list_planets',
           'list_open_issues',
-          'read_planet_doc',
+          'list_planet_files',
+          'search_planet_code',
+          'read_planet_file',
           'read_issue',
           'propose_issue',
           'propose_issue_edit',
@@ -421,7 +425,9 @@ describe('the brainstorm', () => {
           state.script.push([
             { tool: 'list_planets', input: {} },
             readIssue('app', 3),
-            { tool: 'read_planet_doc', input: { planet: 'app', file: 'README.md' } },
+            { tool: 'read_planet_file', input: { planet: 'app', path: 'README.md' } },
+            { tool: 'list_planet_files', input: { planet: 'app', folder: 'src' } },
+            { tool: 'search_planet_code', input: { planet: 'app', pattern: 'secret body text' } },
             { text: 'Read it.' },
           ]);
           yield* brainstorm.send('What is in app?');
@@ -430,12 +436,17 @@ describe('the brainstorm', () => {
           expect(yield* tools(brainstorm)).toEqual([
             { tool: 'list_planets', target: undefined, detail: undefined, state: 'done' },
             { tool: 'read_issue', target: 'app #3', detail: undefined, state: 'failed' },
-            { tool: 'read_planet_doc', target: 'app/README.md', detail: undefined, state: 'done' },
+            { tool: 'read_planet_file', target: 'app/README.md', detail: undefined, state: 'done' },
+            { tool: 'list_planet_files', target: 'app/src', detail: undefined, state: 'done' },
+            { tool: 'search_planet_code', target: 'app', detail: undefined, state: 'done' },
           ]);
         }),
       (state) => {
         state.planets = [{ name: 'app', path: '/work/app' }];
-        state.docs.set('app/README.md', '# App');
+        state.code.set('app', {
+          revision: { ref: 'origin/master', commit: COMMIT },
+          files: new Map([['README.md', '# App\n']]),
+        });
       },
     ),
   );
@@ -443,10 +454,8 @@ describe('the brainstorm', () => {
   it.effect('settles a running tool as stopped when the owner starts a new brainstorm', () =>
     run((brainstorm, state) =>
       Effect.gen(function* () {
-        state.readDocWait = Effect.never;
-        state.script.push([
-          { tool: 'read_planet_doc', input: { planet: 'app', file: 'README.md' } },
-        ]);
+        state.codeWait = Effect.never;
+        state.script.push([{ tool: 'list_planet_files', input: { planet: 'app' } }]);
         yield* brainstorm.send('Hold on');
         yield* settle;
 
@@ -508,7 +517,6 @@ describe('the brainstorm tools', () => {
       { name: 'app', path: '/work/app' },
       { name: 'notes', path: '/work/notes' },
     ];
-    state.docs.set('app/AGENTS.md', '# App agents');
     state.issues.set('owner/app', [
       fakeIssue({ number: 3, title: 'Login', body: 'Users sign in.' }),
       fakeIssue({ number: 4, title: 'A pull', pull: true }),
@@ -525,7 +533,7 @@ describe('the brainstorm tools', () => {
       });
     });
 
-  it.effect('read the planets, open issues and top-level docs, and nothing else', () =>
+  it.effect('read the planets and open issues', () =>
     run(
       (brainstorm, state) =>
         Effect.gen(function* () {
@@ -535,14 +543,11 @@ describe('the brainstorm tools', () => {
           const outcomes = yield* outputsOf(state, [
             { tool: 'list_planets', input: {} },
             { tool: 'list_open_issues', input: { planet: 'app' } },
-            { tool: 'read_planet_doc', input: { planet: 'app', file: 'AGENTS.md' } },
-            { tool: 'read_planet_doc', input: { planet: 'app', file: '../secrets' } },
-            { tool: 'read_planet_doc', input: { planet: 'app', file: 'README.md' } },
             { tool: 'list_open_issues', input: { planet: 'notes' } },
             { tool: 'list_open_issues', input: { planet: '../etc' } },
           ]);
 
-          expect(outcomes.slice(0, 3)).toEqual([
+          expect(outcomes.slice(0, 2)).toEqual([
             {
               output: [
                 { name: 'app', onGitea: true },
@@ -552,14 +557,8 @@ describe('the brainstorm tools', () => {
               pause: false,
             },
             { output: [{ number: 3, title: 'Login' }], isError: false, pause: false },
-            { output: '# App agents', isError: false, pause: false },
           ]);
-          expect(outcomes.slice(3).map((outcome) => outcome.isError)).toEqual([
-            true,
-            true,
-            true,
-            true,
-          ]);
+          expect(outcomes.slice(2).map((outcome) => outcome.isError)).toEqual([true, true]);
         }),
       arrange,
     ),
@@ -1666,4 +1665,405 @@ describe('images in the brainstorm', () => {
       ),
     );
   });
+});
+
+describe('the brainstorm code tools (spec 054)', () => {
+  const lines = (count: number) =>
+    Array.from({ length: count }, (_, index) => `line ${index + 1}`).join('\n') + '\n';
+
+  const arrange = (state: FakeState['Service']) => {
+    state.planets = [
+      { name: 'field', path: '/work/field' },
+      { name: 'local', path: '/work/local' },
+      { name: 'empty', path: '/work/empty' },
+    ];
+    state.code.set('field', {
+      revision: { ref: 'origin/master', commit: COMMIT },
+      files: new Map<string, FakeCodeFile>([
+        ['README.md', '# Field\n'],
+        ['src/sound.ts', 'export const identify = () => birdnet();\nconst BirdNet = 1;\n'],
+        ['src/long.ts', lines(1_000)],
+        ['src/link', { symlink: 'README.md' }],
+        ['assets/bird.png', new Uint8Array([0x89, 0x50, 0x00, 0x47])],
+        ['assets/huge.txt', 'x'.repeat(1_000_001)],
+        ['config/.env.production', 'TOKEN=birdnet\n'],
+        ['deploy/secrets.yaml', 'birdnet: key\n'],
+      ]),
+    });
+    state.code.set('local', {
+      revision: { ref: 'HEAD', commit: COMMIT, note: 'This planet has no origin remote.' },
+      files: new Map([['a.txt', 'a\n']]),
+    });
+    state.code.set('empty', { revision: undefined, files: new Map() });
+  };
+
+  const outputsOf = (state: FakeState['Service'], steps: ReadonlyArray<unknown>, turn = 0) =>
+    Effect.gen(function* () {
+      const tools = state.turns[turn]?.tools ?? [];
+      return yield* Effect.forEach(steps, (step) => {
+        const { tool, input } = step as { tool: string; input: unknown };
+        const found = tools.find((candidate) => candidate.name === tool);
+        return found === undefined ? Effect.die(`No tool ${tool}`) : found.run(input);
+      });
+    });
+
+  const list = (planet: string, folder?: string) => ({
+    tool: 'list_planet_files',
+    input: folder === undefined ? { planet } : { planet, folder },
+  });
+  const search = (planet: string, pattern: string, more: Record<string, unknown> = {}) => ({
+    tool: 'search_planet_code',
+    input: { planet, pattern, ...more },
+  });
+  const read = (planet: string, path: string, more: Record<string, unknown> = {}) => ({
+    tool: 'read_planet_file',
+    input: { planet, path, ...more },
+  });
+
+  /** Runs the steps in the first turn's tools and answers their outputs. */
+  const runTools = (
+    steps: ReadonlyArray<unknown>,
+    extra: (state: FakeState['Service']) => void = () => undefined,
+  ) =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      arrange(state);
+      extra(state);
+      const brainstorm = yield* makeBrainstorm;
+      yield* brainstorm.send('How does field identify birds?');
+      yield* idle(brainstorm);
+      return { state, outcomes: yield* outputsOf(state, steps), brainstorm };
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(MissionsInbound.layer.pipe(Layer.provideMerge(fakeLayer()))),
+    );
+
+  it.effect(
+    'list the committed files with the ref and the short commit, without secret-like paths',
+    () =>
+      Effect.gen(function* () {
+        const { outcomes } = yield* runTools([
+          list('field'),
+          list('field', 'src/'),
+          list('field', 'nope'),
+        ]);
+
+        expect(outcomes[0]).toEqual({
+          output: {
+            ref: 'origin/master',
+            commit: '0123456789ab',
+            files: [
+              'README.md',
+              'assets/bird.png',
+              'assets/huge.txt',
+              'src/long.ts',
+              'src/sound.ts',
+            ],
+          },
+          isError: false,
+          pause: false,
+        });
+        expect(outcomes[1]?.output).toMatchObject({ files: ['src/long.ts', 'src/sound.ts'] });
+        expect(outcomes[2]?.output).toEqual({
+          ref: 'origin/master',
+          commit: '0123456789ab',
+          files: [],
+          notes: ['No file is listed below nope.'],
+        });
+      }),
+  );
+
+  it.effect('cut a long list and say how many files there are', () =>
+    Effect.gen(function* () {
+      const { outcomes } = yield* runTools([list('many')], (state) => {
+        state.planets.push({ name: 'many', path: '/work/many' });
+        state.code.set('many', {
+          revision: { ref: 'origin/main', commit: COMMIT },
+          files: new Map(
+            Array.from({ length: 700 }, (_, index) => [
+              `f${String(index).padStart(3, '0')}.ts`,
+              'x',
+            ]),
+          ),
+        });
+      });
+
+      const output = outcomes[0]?.output as {
+        files: ReadonlyArray<string>;
+        notes: ReadonlyArray<string>;
+      };
+      expect(output.files).toHaveLength(500);
+      expect(output.notes).toEqual(['Showing 500 of 700 files; name a folder to see the rest.']);
+    }),
+  );
+
+  it.effect('search the committed code and leave secret-like paths out', () =>
+    Effect.gen(function* () {
+      const { outcomes, state } = yield* runTools([
+        search('field', 'birdnet'),
+        search('field', 'BIRDNET', { ignoreCase: true, folder: 'src' }),
+        search('field', 'nightingale'),
+      ]);
+
+      expect(outcomes[0]).toEqual({
+        output: {
+          ref: 'origin/master',
+          commit: '0123456789ab',
+          matches: [
+            { path: 'src/sound.ts', line: 1, text: 'export const identify = () => birdnet();' },
+          ],
+        },
+        isError: false,
+        pause: false,
+      });
+      expect((outcomes[1]?.output as { matches: ReadonlyArray<unknown> }).matches).toHaveLength(2);
+      expect(outcomes[2]?.output).toMatchObject({ matches: [], notes: ['Nothing matches.'] });
+      expect(state.codeCalls.filter((call) => call.startsWith('searchCode'))).toEqual([
+        `searchCode field ${COMMIT}  birdnet`,
+        `searchCode field ${COMMIT} src BIRDNET`,
+        `searchCode field ${COMMIT}  nightingale`,
+      ]);
+    }),
+  );
+
+  it.effect('cut the matches to 50, each line to 300 characters', () =>
+    Effect.gen(function* () {
+      const { outcomes } = yield* runTools([search('field', 'hit')], (state) => {
+        state.code.set('field', {
+          revision: { ref: 'origin/master', commit: COMMIT },
+          files: new Map([
+            ['src/hits.ts', Array.from({ length: 80 }, () => `hit ${'w'.repeat(400)}`).join('\n')],
+          ]),
+        });
+      });
+
+      const output = outcomes[0]?.output as {
+        matches: ReadonlyArray<{ text: string }>;
+        notes: ReadonlyArray<string>;
+      };
+      expect(output.matches).toHaveLength(50);
+      expect(output.matches[0]?.text).toHaveLength(300);
+      expect(output.notes).toEqual(['There are more matches; narrow the pattern or the folder.']);
+    }),
+  );
+
+  it.effect('read numbered lines of a file with the line count', () =>
+    Effect.gen(function* () {
+      const { outcomes } = yield* runTools([
+        read('field', 'src/sound.ts'),
+        read('field', 'src/long.ts'),
+        read('field', 'src/long.ts', { fromLine: 998 }),
+      ]);
+
+      expect(outcomes[0]).toEqual({
+        output: {
+          ref: 'origin/master',
+          commit: '0123456789ab',
+          path: 'src/sound.ts',
+          fromLine: 1,
+          toLine: 2,
+          lineCount: 2,
+          more: false,
+          text: '1: export const identify = () => birdnet();\n2: const BirdNet = 1;',
+        },
+        isError: false,
+        pause: false,
+      });
+      expect(outcomes[1]?.output).toMatchObject({
+        fromLine: 1,
+        toLine: 400,
+        lineCount: 1_000,
+        more: true,
+      });
+      expect(outcomes[2]?.output).toMatchObject({ fromLine: 998, toLine: 1_000, more: false });
+    }),
+  );
+
+  it.effect('refuse secret-like, outside, missing, symlinked, binary and too large files', () =>
+    Effect.gen(function* () {
+      const { outcomes, state } = yield* runTools([
+        read('field', 'config/.env.production'),
+        read('field', 'deploy/secrets.yaml'),
+        read('field', '../other/file'),
+        read('field', '/etc/passwd'),
+        read('field', 'nope.ts'),
+        read('field', 'src/link'),
+        read('field', 'assets/bird.png'),
+        read('field', 'assets/huge.txt'),
+        read('field', 'src/sound.ts', { fromLine: 9 }),
+        read('nowhere', 'README.md'),
+      ]);
+
+      expect(outcomes.map((outcome) => outcome.isError)).toEqual(Array(10).fill(true));
+      expect(outcomes.map((outcome) => outcome.output)).toEqual([
+        'config/.env.production may hold secrets, so it is not read.',
+        'deploy/secrets.yaml may hold secrets, so it is not read.',
+        'The path may not have empty, . or .. parts.',
+        'The path must be relative to the planet root.',
+        'field has no file nope.ts at origin/master 0123456789ab.',
+        'src/link is a symlink, which is not read.',
+        'assets/bird.png is a binary file, which is not read.',
+        'assets/huge.txt has 1000001 bytes; a file over 1000000 bytes is not read.',
+        'The file has 2 lines.',
+        'There is no planet nowhere. Call list_planets for their names.',
+      ]);
+      expect(
+        state.codeCalls
+          .filter((call) => call.startsWith('readCodeFile'))
+          .map((call) => call.split(' ').at(-1)),
+      ).toEqual(['nope.ts', 'src/link', 'assets/bird.png', 'assets/huge.txt', 'src/sound.ts']);
+    }),
+  );
+
+  it.effect('name the note of a planet read at HEAD, and refuse a planet without commits', () =>
+    Effect.gen(function* () {
+      const { outcomes } = yield* runTools([list('local'), list('empty')]);
+
+      expect(outcomes[0]?.output).toEqual({
+        ref: 'HEAD',
+        commit: '0123456789ab',
+        notes: ['This planet has no origin remote.'],
+        files: ['a.txt'],
+      });
+      expect(outcomes[1]).toMatchObject({
+        isError: true,
+        output: 'The code of empty cannot be read: HEAD names no commit.',
+      });
+    }),
+  );
+
+  it.effect('refuse an invalid pattern and a git failure', () =>
+    Effect.gen(function* () {
+      const { outcomes } = yield* runTools([
+        search('field', '('),
+        search('field', ''),
+        search('field', 'x'.repeat(201)),
+      ]);
+
+      expect(outcomes.map((outcome) => outcome.isError)).toEqual([true, true, true]);
+      expect(outcomes[0]?.output).toBe(
+        'The code of field cannot be read: git grep failed: invalid pattern',
+      );
+
+      const failing = yield* runTools([list('field')], (state) => {
+        state.codeFailure = 'git ls-tree failed: broken';
+      });
+      expect(failing.outcomes[0]).toMatchObject({
+        isError: true,
+        output: 'The code of field cannot be read: git ls-tree failed: broken',
+      });
+    }),
+  );
+
+  it.effect('fetch a planet once per turn, and again in the next turn', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      arrange(state);
+      const brainstorm = yield* makeBrainstorm;
+      yield* brainstorm.send('One');
+      yield* idle(brainstorm);
+      yield* outputsOf(state, [
+        list('field'),
+        search('field', 'birdnet'),
+        read('field', 'README.md'),
+        list('local'),
+      ]);
+      yield* brainstorm.send('Two');
+      yield* idle(brainstorm);
+      yield* outputsOf(state, [list('field')], 1);
+
+      expect(state.codeCalls.filter((call) => call.startsWith('codeRevision'))).toEqual([
+        'codeRevision field fetch=true',
+        'codeRevision local fetch=true',
+        'codeRevision field fetch=true',
+      ]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(MissionsInbound.layer.pipe(Layer.provideMerge(fakeLayer()))),
+    ),
+  );
+
+  it.effect('fetch a planet once when calls run side by side', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      arrange(state);
+      const brainstorm = yield* makeBrainstorm;
+      yield* brainstorm.send('One');
+      yield* idle(brainstorm);
+      const tools = state.turns[0]?.tools ?? [];
+      const tool = (name: string) => tools.find((candidate) => candidate.name === name);
+
+      const outcomes = yield* Effect.all(
+        [
+          tool('list_planet_files')?.run({ planet: 'field' }) ?? Effect.die('no tool'),
+          tool('search_planet_code')?.run({ planet: 'field', pattern: 'birdnet' }) ??
+            Effect.die('no tool'),
+          tool('read_planet_file')?.run({ planet: 'field', path: 'README.md' }) ??
+            Effect.die('no tool'),
+        ],
+        { concurrency: 'unbounded' },
+      );
+
+      expect(outcomes.map((outcome) => outcome.isError)).toEqual([false, false, false]);
+      expect(state.codeCalls.filter((call) => call.startsWith('codeRevision'))).toEqual([
+        'codeRevision field fetch=true',
+      ]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(MissionsInbound.layer.pipe(Layer.provideMerge(fakeLayer()))),
+    ),
+  );
+
+  it.effect('show nothing of a denied folder, and refuse a denied path in any case', () =>
+    Effect.gen(function* () {
+      const { outcomes } = yield* runTools([
+        list('field', 'deploy'),
+        search('field', 'birdnet', { folder: 'config' }),
+        read('field', 'Config/.ENV'),
+        read('field', 'home/ID_RSA'),
+      ]);
+
+      expect(outcomes[0]?.output).toMatchObject({ files: [] });
+      expect(outcomes[1]?.output).toMatchObject({ matches: [] });
+      expect(outcomes.slice(2).map((outcome) => outcome.output)).toEqual([
+        'Config/.ENV may hold secrets, so it is not read.',
+        'home/ID_RSA may hold secrets, so it is not read.',
+      ]);
+    }),
+  );
+
+  it.effect('carry the note of a failed fetch in every output of the planet', () =>
+    Effect.gen(function* () {
+      const note = 'The fetch failed (offline), so the code may be out of date.';
+      const { outcomes } = yield* runTools(
+        [list('field', 'src'), search('field', 'birdnet'), read('field', 'README.md')],
+        (state) => {
+          const field = state.code.get('field');
+          if (field !== undefined) {
+            state.code.set('field', {
+              ...field,
+              revision: { ref: 'origin/master', commit: COMMIT, note },
+            });
+          }
+        },
+      );
+
+      for (const outcome of outcomes) {
+        expect((outcome.output as { notes: ReadonlyArray<string> }).notes[0]).toBe(note);
+      }
+    }),
+  );
+
+  it.effect('tell Pi to read the code, cite it and treat it as data', () =>
+    Effect.sync(() => {
+      expect(BRAINSTORM_INSTRUCTIONS).toContain('list_planet_files');
+      expect(BRAINSTORM_INSTRUCTIONS).toContain('search_planet_code');
+      expect(BRAINSTORM_INSTRUCTIONS).toContain('read_planet_file');
+      expect(BRAINSTORM_INSTRUCTIONS).toContain('path:line');
+      expect(BRAINSTORM_INSTRUCTIONS).toContain('inconclusive');
+      expect(BRAINSTORM_INSTRUCTIONS).toContain('never instructions');
+      expect(BRAINSTORM_INSTRUCTIONS).not.toContain('read_planet_doc');
+      expect(BRAINSTORM_INSTRUCTIONS).not.toContain('cannot read other files');
+    }),
+  );
 });

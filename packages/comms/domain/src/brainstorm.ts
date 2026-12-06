@@ -276,14 +276,7 @@ export const cutIssueBody = (body: string): { readonly body: string; readonly cu
 export const baseChanged = (base: IssueText, current: IssueText): boolean =>
   base.title !== current.title || base.body !== current.body;
 
-/** The files at a planet's top level that Pi may read; nothing else. */
-export const PLANET_DOCS = ['README.md', 'AGENTS.md'] as const;
-export type RepositoryDoc = (typeof PLANET_DOCS)[number];
-
-export const isRepositoryDoc = (name: string): name is RepositoryDoc =>
-  (PLANET_DOCS as ReadonlyArray<string>).includes(name);
-
-/** Pi reads at most this many characters of a planet doc. */
+/** Autopilot's triage reads at most this many characters of a file. */
 export const MAX_DOC_LENGTH = 20_000;
 
 export const cutDoc = (text: string): string =>

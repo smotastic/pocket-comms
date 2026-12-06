@@ -1,11 +1,18 @@
 import { RepositoryGitError, RepositoriesOutbound } from '@pocket-comms/comms-application';
-import type { Repository, RepositoryDoc, Worktree } from '@pocket-comms/comms-domain';
+import {
+  MAX_RAW_MATCHES,
+  type CodeFile,
+  type CodeMatch,
+  type CodeRevision,
+  type Repository,
+  type Worktree,
+} from '@pocket-comms/comms-domain';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import { execFile } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
-import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
+import { readdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 
 export interface GitOptions {
@@ -20,6 +27,8 @@ export interface GitOptions {
    * the default is 5 minutes.
    */
   readonly removeTimeoutMs?: number;
+  /** How long a code search may take (spec 054). Default 10 seconds. */
+  readonly searchTimeoutMs?: number;
 }
 
 interface GitResult {
@@ -74,6 +83,47 @@ const git = (cwd: string, args: ReadonlyArray<string>, timeout: number) =>
     return Effect.sync(() => void child.kill());
   });
 
+interface RawGitResult {
+  readonly code: number;
+  readonly stdout: Buffer;
+  readonly stderr: string;
+  /** git ran out of time. */
+  readonly timedOut: boolean;
+  /** git wrote more than `maxBuffer`; `stdout` holds what came before. */
+  readonly overflow: boolean;
+}
+
+// Runs git with an argument array, never through a shell, keeping its output as bytes and
+// bounded by `maxBuffer`: the code tools read files and searches of any size (spec 054).
+const gitRaw = (cwd: string, args: ReadonlyArray<string>, timeout: number, maxBuffer: number) =>
+  Effect.callback<RawGitResult>((resume) => {
+    const child = execFile(
+      'git',
+      [...args],
+      { cwd, timeout, maxBuffer, encoding: 'buffer', env: gitEnvironment(process.env) },
+      (error, stdout, stderr) => {
+        const overflow = error?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+        const timedOut = !overflow && error?.killed === true;
+        // A git stopped for its time limit or its output may have written nothing to say why.
+        const reason = timedOut
+          ? `git ran out of time after ${timeout} ms.`
+          : overflow
+            ? 'git wrote more than its output limit.'
+            : error?.message;
+        resume(
+          Effect.succeed({
+            code: error === null ? 0 : typeof error.code === 'number' ? error.code : Number.NaN,
+            stdout,
+            stderr: stderr.toString('utf-8') || (reason ?? ''),
+            timedOut,
+            overflow,
+          }),
+        );
+      },
+    );
+    return Effect.sync(() => void child.kill());
+  });
+
 const isDirectory = (path: string) => existsSync(path) && statSync(path).isDirectory();
 
 const lastLine = (text: string) => text.trim().split('\n').at(-1)?.trim() ?? '';
@@ -103,6 +153,7 @@ export const layerGit = ({
   worktreesRoot,
   fetchTimeoutMs = 60_000,
   removeTimeoutMs = 300_000,
+  searchTimeoutMs = 10_000,
 }: GitOptions) => {
   const quick = 10_000;
 
@@ -308,17 +359,183 @@ export const layerGit = ({
       }
     }).pipe(Effect.withSpan('Planets.removeWorktree'));
 
-  // Only a regular file directly in the planet folder: a symlink could point anywhere.
-  const readDoc = (planet: Repository, doc: RepositoryDoc) =>
-    Effect.promise(async () => {
-      const path = join(planet.path, doc);
-      try {
-        const stats = await lstat(path);
-        return stats.isFile() ? Option.some(await readFile(path, 'utf-8')) : Option.none();
-      } catch {
-        return Option.none<string>();
+  // ---- Code reading (spec 054) --------------------------------------------------------------
+  // Only git objects of a resolved commit are read, never the working tree. Paths reach git only
+  // after `--` and as literal pathspecs, and the pattern only after `-e`, so no input of Pi can
+  // become a git option, a revision or pathspec magic.
+
+  const headRevision = (planet: Repository, note: string) =>
+    Effect.map(commitOf(planet, 'HEAD'), (commit): CodeRevision => ({ ref: 'HEAD', commit, note }));
+
+  const codeRevision = (planet: Repository, fetch: boolean) =>
+    Effect.gen(function* () {
+      if (Option.isNone(yield* originUrl(planet))) {
+        return yield* headRevision(
+          planet,
+          'This planet has no origin remote, so its local HEAD is read.',
+        );
       }
-    }).pipe(Effect.withSpan('Planets.readDoc'));
+      let note: string | undefined;
+      if (fetch) {
+        const fetched = yield* run(planet, ['fetch', '--prune', 'origin'], fetchTimeoutMs);
+        if (fetched.code !== 0) {
+          note = `The fetch failed (${lastLine(fetched.stderr) || 'no reason given'}), so the code may be out of date.`;
+        }
+      }
+      const base = yield* remoteHead(planet);
+      if (base === undefined) {
+        return yield* headRevision(
+          planet,
+          'origin has no known default branch here, so the local HEAD is read.',
+        );
+      }
+      const commit = yield* commitOf(planet, base);
+      return note === undefined ? { ref: base, commit } : { ref: base, commit, note };
+    }).pipe(Effect.withSpan('Planets.codeRevision'));
+
+  const LIST_BUFFER = 32 * 1024 * 1024;
+
+  // The commit always comes from `codeRevision`; a full hash can never be an option or a
+  // `<rev>:<path>`.
+  const checkCommit = (planet: Repository, commit: string) =>
+    /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u.test(commit)
+      ? Effect.void
+      : Effect.fail(failed(planet, 'The commit must be a full hash.'));
+  const SEARCH_BUFFER = 8 * 1024 * 1024;
+
+  // `ls-tree -z`: `<mode> <type> <object>[ <size>]\t<path>` records, each ended by NUL.
+  const parseTree = (output: Buffer) =>
+    output
+      .toString('utf-8')
+      .split('\u0000')
+      .filter((record) => record !== '')
+      .flatMap((record) => {
+        const tab = record.indexOf('\t');
+        if (tab < 0) return [];
+        const [mode = '', type = '', object = '', size = ''] = record
+          .slice(0, tab)
+          .trim()
+          .split(/\s+/u);
+        return [{ mode, type, object, size, path: record.slice(tab + 1) }];
+      });
+
+  const isRegular = (mode: string) => mode === '100644' || mode === '100755';
+
+  const listCodeFiles = (planet: Repository, commit: string, folder: string) =>
+    Effect.gen(function* () {
+      yield* checkCommit(planet, commit);
+      const listed = yield* gitRaw(
+        planet.path,
+        [
+          '--literal-pathspecs',
+          'ls-tree',
+          '-r',
+          '-z',
+          '--full-tree',
+          commit,
+          '--',
+          ...(folder === '' ? [] : [folder]),
+        ],
+        quick,
+        LIST_BUFFER,
+      );
+      if (listed.overflow) return yield* failed(planet, 'The planet has too many files to list.');
+      if (listed.code !== 0) {
+        return yield* failed(planet, `git ls-tree failed: ${lastLine(listed.stderr)}`);
+      }
+      return parseTree(listed.stdout)
+        .filter((entry) => entry.type === 'blob' && isRegular(entry.mode))
+        .map((entry): CodeFile => ({ path: entry.path }))
+        .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    }).pipe(Effect.withSpan('Planets.listCodeFiles'));
+
+  // `grep -z -n` on a commit: one `<commit>:<path>\0<line>\0<text>\n` record per match. A path
+  // may hold a newline, so a record starts at each `\n<commit>:`; no path can hold the hash of
+  // the commit it is in.
+  const parseMatches = (output: string, commit: string): ReadonlyArray<CodeMatch> =>
+    `\n${output}`
+      .split(`\n${commit}:`)
+      .slice(1)
+      .flatMap((record) => {
+        const [path = '', line = '', ...text] = record.replace(/\n$/u, '').split('\u0000');
+        const number = Number(line);
+        if (path === '' || !Number.isInteger(number) || number < 1) return [];
+        return [{ path, line: number, text: text.join('\u0000') }];
+      });
+
+  const searchCode = (
+    planet: Repository,
+    commit: string,
+    query: { readonly pattern: string; readonly folder: string; readonly ignoreCase: boolean },
+  ) =>
+    Effect.gen(function* () {
+      yield* checkCommit(planet, commit);
+      const searched = yield* gitRaw(
+        planet.path,
+        [
+          '--literal-pathspecs',
+          'grep',
+          '-z',
+          '-n',
+          '-I',
+          '-E',
+          '--no-color',
+          ...(query.ignoreCase ? ['-i'] : []),
+          '-e',
+          query.pattern,
+          commit,
+          '--',
+          ...(query.folder === '' ? [] : [query.folder]),
+        ],
+        searchTimeoutMs,
+        SEARCH_BUFFER,
+      );
+      if (searched.timedOut) {
+        return yield* failed(planet, `The search ran out of time after ${searchTimeoutMs} ms.`);
+      }
+      if (!searched.overflow && searched.code === 1) return { matches: [], cut: false };
+      if (!searched.overflow && searched.code !== 0) {
+        return yield* failed(planet, `git grep failed: ${lastLine(searched.stderr)}`);
+      }
+      const output = searched.stdout.toString('utf-8');
+      // After an overflow the last line may be half written.
+      const whole = searched.overflow ? output.slice(0, output.lastIndexOf('\n')) : output;
+      const matches = parseMatches(whole, commit);
+      return {
+        matches: matches.slice(0, MAX_RAW_MATCHES),
+        cut: searched.overflow || matches.length > MAX_RAW_MATCHES,
+      };
+    }).pipe(Effect.withSpan('Planets.searchCode'));
+
+  const readCodeFile = (planet: Repository, commit: string, path: string, maxBytes: number) =>
+    Effect.gen(function* () {
+      yield* checkCommit(planet, commit);
+      const listed = yield* gitRaw(
+        planet.path,
+        ['--literal-pathspecs', 'ls-tree', '-z', '--long', '--full-tree', commit, '--', path],
+        quick,
+        LIST_BUFFER,
+      );
+      if (listed.code !== 0) {
+        return yield* failed(planet, `git ls-tree failed: ${lastLine(listed.stderr)}`);
+      }
+      const entry = parseTree(listed.stdout).find((found) => found.path === path);
+      if (entry === undefined || entry.type !== 'blob') return { _tag: 'missing' } as const;
+      if (entry.mode === '120000') return { _tag: 'symlink' } as const;
+      if (!isRegular(entry.mode)) return { _tag: 'missing' } as const;
+      const size = Number(entry.size);
+      if (size > maxBytes) return { _tag: 'tooLarge', size } as const;
+      const read = yield* gitRaw(
+        planet.path,
+        ['cat-file', 'blob', entry.object],
+        quick,
+        maxBytes + 1,
+      );
+      if (read.code !== 0 || read.overflow) {
+        return yield* failed(planet, `git cat-file failed: ${lastLine(read.stderr)}`);
+      }
+      return { _tag: 'content', bytes: new Uint8Array(read.stdout) } as const;
+    }).pipe(Effect.withSpan('Planets.readCodeFile'));
 
   return Layer.succeed(
     RepositoriesOutbound,
@@ -332,7 +549,10 @@ export const layerGit = ({
       hasChanges,
       addWorktree,
       removeWorktree,
-      readDoc,
+      codeRevision,
+      listCodeFiles,
+      searchCode,
+      readCodeFile,
       fetchTags,
       tags,
       tagsContaining,

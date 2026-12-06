@@ -38,6 +38,10 @@ import {
   type LimitReport,
   type ModelDefaults,
   type ModelOption,
+  type CodeFileRead,
+  type CodeMatch,
+  type CodeRevision,
+  MAX_RAW_MATCHES,
 } from '@pocket-comms/comms-domain';
 import { AgentRuntime, type Clip, type ModelChoice, type TurnInput } from '@smotastic/pocket-agent';
 import {
@@ -111,6 +115,21 @@ import {
 } from '../ports/conversation.outbound.port.js';
 
 /** One request the fake Herdr received, so a test can prove what was sent, and what was not. */
+/** A committed file of a fake planet (spec 054): its text or bytes, or a symlink. */
+export type FakeCodeFile = string | Uint8Array | { readonly symlink: string };
+
+/** The committed code of a fake planet: the revision it reads, or none to fail, and its files. */
+export interface FakeCode {
+  readonly revision: CodeRevision | undefined;
+  readonly files: ReadonlyMap<string, FakeCodeFile>;
+}
+
+const isSymlink = (file: FakeCodeFile): file is { readonly symlink: string } =>
+  typeof file === 'object' && 'symlink' in file;
+
+const below = (path: string, folder: string) =>
+  folder === '' || path === folder || path.startsWith(`${folder}/`);
+
 export interface MultiplexerCall {
   readonly method:
     | 'snapshot'
@@ -240,10 +259,14 @@ export class FakeState extends Context.Service<
     /** When set, only reading the attached pull requests file fails, until the next save. */
     attachedListsLoadFailure: string | undefined;
     readonly giteaCalls: Array<string>;
-    /** The top-level docs of every planet, by `<planet>/<file>`. */
-    readonly docs: Map<string, string>;
-    /** Runs before a doc is read, so a test can hold Pi's tool open. */
-    readDocWait: Effect.Effect<void> | undefined;
+    /** The committed code of every planet, by planet name (spec 054). */
+    readonly code: Map<string, FakeCode>;
+    /** The code calls, such as `codeRevision app fetch=true`. */
+    readonly codeCalls: Array<string>;
+    /** Runs before a revision is answered, so a test can hold Pi's tool open. */
+    codeWait: Effect.Effect<void> | undefined;
+    /** When set, every code call but `codeRevision` fails with this reason. */
+    codeFailure: string | undefined;
     /** Why the runtime is not set up, when it is not. */
     notSetUp: string | undefined;
     /** The runtime's model takes images. */
@@ -618,10 +641,82 @@ const planets = (state: FakeState['Service']) => {
           .slice(start, end + 1)
           .map(({ subject, body, files }) => ({ subject, body, files }));
       }),
-    readDoc: (planet, doc) =>
-      Effect.map(state.readDocWait ?? Effect.void, () =>
-        Option.fromNullishOr(state.docs.get(`${planet.name}/${doc}`)),
-      ),
+    codeRevision: (planet, fetch) =>
+      Effect.suspend(() => {
+        if (state.codeWait !== undefined) return Effect.andThen(state.codeWait, Effect.never);
+        state.codeCalls.push(`codeRevision ${planet.name} fetch=${fetch}`);
+        const revision = state.code.get(planet.name)?.revision;
+        return revision === undefined
+          ? Effect.fail(
+              new RepositoryGitError({ planet: planet.name, reason: 'HEAD names no commit.' }),
+            )
+          : Effect.succeed(revision);
+      }),
+    listCodeFiles: (planet, commit, folder) =>
+      Effect.suspend(() => {
+        state.codeCalls.push(`listCodeFiles ${planet.name} ${commit} ${folder}`);
+        if (state.codeFailure !== undefined) {
+          return Effect.fail(
+            new RepositoryGitError({ planet: planet.name, reason: state.codeFailure }),
+          );
+        }
+        const files = [...(state.code.get(planet.name)?.files ?? new Map<string, FakeCodeFile>())];
+        return Effect.succeed(
+          files
+            .filter(([path, file]) => !isSymlink(file) && below(path, folder))
+            .map(([path]) => ({ path }))
+            .sort((a, b) => (a.path < b.path ? -1 : 1)),
+        );
+      }),
+    searchCode: (planet, commit, { pattern, folder, ignoreCase }) =>
+      Effect.suspend(() => {
+        state.codeCalls.push(`searchCode ${planet.name} ${commit} ${folder} ${pattern}`);
+        if (state.codeFailure !== undefined) {
+          return Effect.fail(
+            new RepositoryGitError({ planet: planet.name, reason: state.codeFailure }),
+          );
+        }
+        let expression: RegExp;
+        try {
+          expression = new RegExp(pattern, ignoreCase ? 'i' : '');
+        } catch {
+          return Effect.fail(
+            new RepositoryGitError({
+              planet: planet.name,
+              reason: 'git grep failed: invalid pattern',
+            }),
+          );
+        }
+        const matches: Array<CodeMatch> = [];
+        for (const [path, file] of [...(state.code.get(planet.name)?.files ?? [])].sort()) {
+          if (typeof file !== 'string' || !below(path, folder)) continue;
+          file.split('\n').forEach((text, index) => {
+            if (expression.test(text)) matches.push({ path, line: index + 1, text });
+          });
+        }
+        return Effect.succeed({
+          matches: matches.slice(0, MAX_RAW_MATCHES),
+          cut: matches.length > MAX_RAW_MATCHES,
+        });
+      }),
+    readCodeFile: (planet, commit, path, maxBytes) =>
+      Effect.suspend((): Effect.Effect<CodeFileRead, RepositoryGitError> => {
+        state.codeCalls.push(`readCodeFile ${planet.name} ${commit} ${path}`);
+        if (state.codeFailure !== undefined) {
+          return Effect.fail(
+            new RepositoryGitError({ planet: planet.name, reason: state.codeFailure }),
+          );
+        }
+        const file = state.code.get(planet.name)?.files.get(path);
+        if (file === undefined) return Effect.succeed({ _tag: 'missing' } as const);
+        if (isSymlink(file)) return Effect.succeed({ _tag: 'symlink' } as const);
+        const bytes = typeof file === 'string' ? new TextEncoder().encode(file) : file;
+        return Effect.succeed(
+          bytes.length > maxBytes
+            ? ({ _tag: 'tooLarge', size: bytes.length } as const)
+            : ({ _tag: 'content', bytes } as const),
+        );
+      }),
     hasChanges: (planet, path) =>
       Effect.as(ask(`hasChanges ${planet.name} ${path}`), state.changed.has(path)),
     // A new worktree is `/worktrees/<branch with - for />`, listed after the others.
@@ -1153,8 +1248,10 @@ export const fakeLayer = () => {
         taskStartsFailure: undefined,
         attachedListsFailure: undefined,
         attachedListsLoadFailure: undefined,
-        docs: new Map(),
-        readDocWait: undefined,
+        code: new Map(),
+        codeCalls: [],
+        codeFailure: undefined,
+        codeWait: undefined,
         notSetUp: undefined,
         seesImages: true,
         brainstormModels: undefined,
