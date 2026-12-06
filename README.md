@@ -146,6 +146,11 @@ the server running after a log-out, add a launch agent for `pnpm start` yourself
   the memory core, and a new one notifies you. The overview shows the open to-dos; a to-do's page
   has **Investigate**, which starts a new task on the alert's planet (`chore/investigate-<id>`)
   whose agent diagnoses only and sends its diagnosis back into the to-do, and **Mark done**.
+- **The memory core screen (spec 052):** the overview's **Memory core** button opens `/memory`
+  at any time, with three tabs: **Changes** (the entries the latest 50 commits changed),
+  **To-dos** (one row per alert, open and done, with **closed by itself** and **fired N×**,
+  filtered by state and planet) and **Notes** (search, and one note with its Markdown and wiki
+  links). It only reads, through `GET /api/v1/memory/...`.
 - Nothing in the app moves the Herdr focus on the desktop. The "seen" state lives in server memory.
 
 ## The pocket buddy
