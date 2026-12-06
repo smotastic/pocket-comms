@@ -1,10 +1,12 @@
 import {
   agentRef,
   applyAlerts,
+  earlierFirings,
   investigationBranch,
   investigationTask,
   openTodos,
   todoNotification,
+  todoStateOf,
   withDiagnosis,
   type AlertFiring,
   type Entry,
@@ -48,7 +50,7 @@ export type TodosError =
 
 const isTodo = (entry: Entry): entry is Todo => entry.kind === 'todo';
 
-const summaryOf = (todo: Todo): TodoSummaryDto => ({
+export const summaryOf = (todo: Todo): TodoSummaryDto => ({
   id: todo.id,
   title: todo.title,
   source: todo.source,
@@ -59,7 +61,7 @@ const summaryOf = (todo: Todo): TodoSummaryDto => ({
   investigation: todo.agent ?? null,
 });
 
-const detailOf = (todo: Todo, live: boolean): TodoDto => ({
+const detailOf = (todo: Todo, live: boolean, todos: ReadonlyArray<Todo>): TodoDto => ({
   ...summaryOf(todo),
   startsAt: todo.alert.startsAt,
   labels: todo.labels,
@@ -67,6 +69,11 @@ const detailOf = (todo: Todo, live: boolean): TodoDto => ({
   links: todo.links,
   diagnosis: todo.diagnosis ?? null,
   investigation: todo.agent === undefined ? null : { ...todo.agent, live },
+  earlierFirings: earlierFirings(todos, todo).map((firing) => ({
+    id: firing.id,
+    state: todoStateOf(firing),
+    startsAt: firing.alert.startsAt,
+  })),
 });
 
 /** The commit message of a webhook's changes. */
@@ -91,10 +98,12 @@ export const makeTodos = Effect.gen(function* () {
   const todosOf = (fresh: boolean) =>
     Effect.map(memoryCore.entries({ fresh }), (read) => read.entries.filter(isTodo));
 
+  /** The to-do with this id, and every to-do of the same read. */
   const find = Effect.fnUntraced(function* (id: string, fresh: boolean) {
-    const todo = (yield* todosOf(fresh)).find((each) => each.id === id);
+    const todos = yield* todosOf(fresh);
+    const todo = todos.find((each) => each.id === id);
     if (todo === undefined) return yield* new TodoNotFoundError({ id });
-    return todo;
+    return { todo, todos };
   });
 
   const isLive = (todo: Todo) =>
@@ -160,17 +169,18 @@ export const makeTodos = Effect.gen(function* () {
   }).pipe(Effect.withSpan('Todos.list'));
 
   const read = Effect.fn('Todos.read')(function* (id: string) {
-    const todo = yield* find(id, false);
-    return detailOf(todo, yield* isLive(todo));
+    const { todo, todos } = yield* find(id, false);
+    return detailOf(todo, yield* isLive(todo), todos);
   });
 
   /** Changes one to-do under the lock and writes it with `message`. */
   const change = (id: string, message: string, next: (todo: Todo) => Todo) =>
     lock.withPermits(1)(
       Effect.gen(function* () {
-        const changed = next(yield* find(id, true));
+        const { todo, todos } = yield* find(id, true);
+        const changed = next(todo);
         yield* memoryCore.write([changed], message);
-        return detailOf(changed, yield* isLive(changed));
+        return detailOf(changed, yield* isLive(changed), todos);
       }),
     );
 
@@ -185,7 +195,7 @@ export const makeTodos = Effect.gen(function* () {
     );
 
   const investigate = Effect.fn('Todos.investigate')(function* (input: InvestigateInput) {
-    const todo = yield* find(input.id, true);
+    const { todo } = yield* find(input.id, true);
     if (todo.agent !== undefined) {
       return yield* new InvestigationExistsError({ id: todo.id, branch: todo.agent.branch });
     }

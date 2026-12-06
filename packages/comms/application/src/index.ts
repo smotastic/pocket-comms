@@ -82,6 +82,7 @@ export {
   MemoryCoreNotConfiguredError,
   MemoryCorePushError,
   TodoNotFoundError,
+  NoteNotFoundError,
   InvestigationExistsError,
   DeployError,
   MissionNotFoundError,
@@ -172,6 +173,17 @@ export type {
   TodoListDto,
   TodoSummaryDto,
 } from './dto/todo.dto.js';
+export { MemoryInbound } from './ports/memory.inbound.port.js';
+export type {
+  MemoryChangeDto,
+  MemoryChangesDto,
+  MemoryTodoListDto,
+  MemoryTodoRowDto,
+  NoteDto,
+  NoteLinkDto,
+  NoteListDto,
+  NoteSummaryDto,
+} from './dto/memory.dto.js';
 export { TasksInbound } from './ports/tasks.inbound.port.js';
 export { TaskStartsInbound } from './ports/task-starts.inbound.port.js';
 export { TaskStartsOutbound } from './ports/task-starts.outbound.port.js';

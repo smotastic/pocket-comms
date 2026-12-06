@@ -183,9 +183,37 @@ describe('TodosInbound.list and read', () => {
         links: [{ label: 'Source', url: 'http://prometheus/graph' }],
         diagnosis: null,
         investigation: null,
+        earlierFirings: [],
       });
       const missing = yield* Effect.flip(TodosInbound.use((inbound) => inbound.read('nope')));
       expect(missing).toMatchObject({ _tag: 'TodoNotFoundError', id: 'nope' });
+    }).pipe(Effect.provide(layer())),
+  );
+});
+
+describe('TodosInbound.read, earlier firings', () => {
+  it.effect('lists the other firings of the same alert, newest first, with their states', () =>
+    Effect.gen(function* () {
+      yield* receive([firing({ startsAt: '2026-12-03T08:00:00Z' })]);
+      yield* receive([
+        firing({
+          status: 'resolved',
+          startsAt: '2026-12-03T08:00:00Z',
+          endsAt: '2026-12-03T09:00:00Z',
+        }),
+      ]);
+      yield* receive([firing({ startsAt: '2026-12-04T08:00:00Z' })]);
+      yield* receive([firing()]);
+
+      const todo = yield* TodosInbound.use((inbound) => inbound.read(ID));
+      expect(todo.earlierFirings).toEqual([
+        { id: '2026-12-04-vm-disk-filling', state: 'open', startsAt: '2026-12-04T08:00:00Z' },
+        {
+          id: '2026-12-03-vm-disk-filling',
+          state: 'closed-by-itself',
+          startsAt: '2026-12-03T08:00:00Z',
+        },
+      ]);
     }).pipe(Effect.provide(layer())),
   );
 });

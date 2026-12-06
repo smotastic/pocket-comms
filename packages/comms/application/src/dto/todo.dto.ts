@@ -1,4 +1,4 @@
-import type { TodoLink, TodoStatus } from '@pocket-comms/comms-domain';
+import type { TodoLink, TodoState, TodoStatus } from '@pocket-comms/comms-domain';
 import type { TaskCreatedDto } from './task.dto.js';
 
 /** A to-do as the lists show it (spec 051). */
@@ -30,6 +30,13 @@ export interface TodoDto extends Omit<TodoSummaryDto, 'investigation'> {
     readonly agent: string;
     readonly live: boolean;
   } | null;
+  /** The other firings of the same alert, newest first (spec 052). */
+  readonly earlierFirings: ReadonlyArray<{
+    readonly id: string;
+    readonly state: TodoState;
+    /** When the firing started, as an ISO time. */
+    readonly startsAt: string;
+  }>;
 }
 
 /** The open to-dos, newest first; `configured` is false without a memory core. */
