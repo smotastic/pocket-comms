@@ -508,6 +508,82 @@ export const openTodos = (entries: ReadonlyArray<Entry>): ReadonlyArray<Todo> =>
     .filter((todo) => todo.status === 'open')
     .sort((a, b) => b.created.localeCompare(a.created) || a.id.localeCompare(b.id));
 
+// --- The memory core screen (spec 052) ---
+
+/**
+ * How a to-do ended, as the memory core screen shows it: `closed-by-itself` when its alert
+ * resolved before anyone investigated (`applyAlerts` closed it), `done` in any other way.
+ */
+export type TodoState = 'open' | 'closed-by-itself' | 'done';
+
+export const todoStateOf = (todo: Todo): TodoState =>
+  todo.status === 'open'
+    ? 'open'
+    : todo.resolved !== undefined && todo.agent === undefined
+      ? 'closed-by-itself'
+      : 'done';
+
+/** Newest firing first: by the start of its alert, then by when it was made, then by id. */
+const newestFiringFirst = (a: Todo, b: Todo) =>
+  b.alert.startsAt.localeCompare(a.alert.startsAt) ||
+  b.created.localeCompare(a.created) ||
+  a.id.localeCompare(b.id);
+
+/** The firings of one alert: its latest to-do and how many to-dos the alert made. */
+export interface TodoGroup {
+  readonly latest: Todo;
+  readonly firings: number;
+}
+
+/**
+ * The to-dos grouped per alert (spec 052, requirements 8–9): to-dos with the same fingerprint are
+ * the firings of one alert. The groups are newest first, by their latest firing.
+ */
+export const todoGroups = (todos: ReadonlyArray<Todo>): ReadonlyArray<TodoGroup> => {
+  const groups = new Map<string, Array<Todo>>();
+  for (const todo of todos) {
+    const group = groups.get(todo.alert.fingerprint);
+    if (group === undefined) groups.set(todo.alert.fingerprint, [todo]);
+    else group.push(todo);
+  }
+  const result: Array<TodoGroup> = [];
+  for (const group of groups.values()) {
+    const [latest] = [...group].sort(newestFiringFirst);
+    if (latest !== undefined) result.push({ latest, firings: group.length });
+  }
+  return result.sort((a, b) => newestFiringFirst(a.latest, b.latest));
+};
+
+/** The other firings of a to-do's alert, newest first. */
+export const earlierFirings = (todos: ReadonlyArray<Todo>, todo: Todo): ReadonlyArray<Todo> =>
+  todos
+    .filter((each) => each.alert.fingerprint === todo.alert.fingerprint && each.id !== todo.id)
+    .sort(newestFiringFirst);
+
+/** A note's title: the text of its first `# ` heading, else its id. */
+export const noteTitle = (note: Note): string => {
+  const heading = /^# +(.*)$/mu.exec(note.body)?.[1]?.trim();
+  return heading === undefined || heading === '' ? note.id : heading;
+};
+
+/** The ids a body links as `[[id]]`, once each and in order; a link that is no entry id is not. */
+export const wikiLinkIds = (body: string): ReadonlyArray<string> => [
+  ...new Set(
+    [...body.matchAll(/\[\[([^\]\n]+)\]\]/gu)]
+      .map((match) => match[1]?.trim() ?? '')
+      .filter(isEntryId),
+  ),
+];
+
+/** The entry of a file the memory core's history names, when the file is one. */
+export const entryOfPath = (
+  path: string,
+): { readonly kind: EntryKind; readonly id: string } | undefined => {
+  const match = /^(todos|notes)\/([^/]+)\.md$/u.exec(path);
+  if (match === null || !isEntryId(match[2] ?? '')) return undefined;
+  return { kind: match[1] === TODOS_FOLDER ? 'todo' : 'note', id: match[2] ?? '' };
+};
+
 /** The to-do with its diagnosis, replacing an earlier one. */
 export const withDiagnosis = (todo: Todo, diagnosis: string): Todo => ({
   ...todo,

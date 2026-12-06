@@ -1,6 +1,13 @@
 import { describe, expect, it } from '@effect/vitest';
 import {
   applyAlerts,
+  earlierFirings,
+  entryOfPath,
+  noteTitle,
+  todoGroups,
+  todoStateOf,
+  wikiLinkIds,
+  type Note,
   investigationBranch,
   investigationTask,
   MEMORY_CORE_README,
@@ -352,5 +359,92 @@ describe('MEMORY_CORE_README', () => {
     expect(MEMORY_CORE_README).toContain('todos/');
     expect(MEMORY_CORE_README).toContain('notes/');
     expect(MEMORY_CORE_README).toContain('Pocket Comms');
+  });
+});
+
+describe('todoStateOf', () => {
+  it('is open, closed by itself, or done', () => {
+    expect(todoStateOf(todo())).toBe('open');
+    expect(todoStateOf(todo({ status: 'done', resolved: '2026-12-05T09:00:00Z' }))).toBe(
+      'closed-by-itself',
+    );
+    // The owner marked it done while it fired.
+    expect(todoStateOf(todo({ status: 'done' }))).toBe('done');
+    // An investigated to-do the owner closed after its alert resolved.
+    expect(
+      todoStateOf(
+        todo({
+          status: 'done',
+          resolved: '2026-12-05T09:00:00Z',
+          agent: { branch: 'chore/investigate-x', agent: 'x' },
+        }),
+      ),
+    ).toBe('done');
+  });
+});
+
+describe('todoGroups', () => {
+  const firings = [
+    todo({ id: 'a-1', alert: { fingerprint: 'disk', startsAt: '2026-12-01T08:00:00Z' } }),
+    todo({ id: 'b-1', alert: { fingerprint: 'cpu', startsAt: '2026-12-03T08:00:00Z' } }),
+    todo({ id: 'a-3', alert: { fingerprint: 'disk', startsAt: '2026-12-04T08:00:00Z' } }),
+    todo({ id: 'a-2', alert: { fingerprint: 'disk', startsAt: '2026-12-02T08:00:00Z' } }),
+  ];
+
+  it('makes one group per alert with its latest firing and how often it fired', () => {
+    const groups = todoGroups(firings);
+    expect(groups.map((group) => [group.latest.id, group.firings])).toStrictEqual([
+      ['a-3', 3],
+      ['b-1', 1],
+    ]);
+  });
+
+  it('is empty without to-dos', () => {
+    expect(todoGroups([])).toStrictEqual([]);
+  });
+
+  it('lists the earlier firings of a to-do, newest first', () => {
+    const latest = firings[2] ?? todo();
+    expect(earlierFirings(firings, latest).map((each) => each.id)).toStrictEqual(['a-2', 'a-1']);
+    expect(earlierFirings(firings, firings[1] ?? todo())).toStrictEqual([]);
+  });
+});
+
+describe('notes and links', () => {
+  const note = (body: string): Note => ({
+    id: 'docker-cache',
+    kind: 'note',
+    created: '2026-12-05T08:00:00Z',
+    tags: ['disk'],
+    body,
+  });
+
+  it('titles a note by its first heading, else by its id', () => {
+    expect(noteTitle(note('Intro\n\n#  Disk fills from the cache \n\n# Second'))).toBe(
+      'Disk fills from the cache',
+    );
+    expect(noteTitle(note('No heading here.\n\n## Not a title'))).toBe('docker-cache');
+  });
+
+  it('finds the wiki links of a body once each, only valid ids', () => {
+    expect(
+      wikiLinkIds(
+        'See [[2026-12-04-disk-full]] and [[docker-cache]], [[2026-12-04-disk-full]], [[../x]].',
+      ),
+    ).toStrictEqual(['2026-12-04-disk-full', 'docker-cache']);
+  });
+
+  it('names the entry of a changed file', () => {
+    expect(entryOfPath('todos/2026-12-04-disk-full.md')).toStrictEqual({
+      kind: 'todo',
+      id: '2026-12-04-disk-full',
+    });
+    expect(entryOfPath('notes/docker-cache.md')).toStrictEqual({
+      kind: 'note',
+      id: 'docker-cache',
+    });
+    expect(entryOfPath('README.md')).toBeUndefined();
+    expect(entryOfPath('notes/.gitkeep')).toBeUndefined();
+    expect(entryOfPath('todos/sub/x.md')).toBeUndefined();
   });
 });
