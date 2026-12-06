@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 import {
   applyAlerts,
-  earlierFirings,
+  otherFirings,
   entryOfPath,
   noteTitle,
   todoGroups,
@@ -403,10 +403,10 @@ describe('todoGroups', () => {
     expect(todoGroups([])).toStrictEqual([]);
   });
 
-  it('lists the earlier firings of a to-do, newest first', () => {
+  it('lists the other firings of a to-do, newest first', () => {
     const latest = firings[2] ?? todo();
-    expect(earlierFirings(firings, latest).map((each) => each.id)).toStrictEqual(['a-2', 'a-1']);
-    expect(earlierFirings(firings, firings[1] ?? todo())).toStrictEqual([]);
+    expect(otherFirings(firings, latest).map((each) => each.id)).toStrictEqual(['a-2', 'a-1']);
+    expect(otherFirings(firings, firings[1] ?? todo())).toStrictEqual([]);
   });
 });
 

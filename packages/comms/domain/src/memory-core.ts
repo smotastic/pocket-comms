@@ -555,7 +555,7 @@ export const todoGroups = (todos: ReadonlyArray<Todo>): ReadonlyArray<TodoGroup>
 };
 
 /** The other firings of a to-do's alert, newest first. */
-export const earlierFirings = (todos: ReadonlyArray<Todo>, todo: Todo): ReadonlyArray<Todo> =>
+export const otherFirings = (todos: ReadonlyArray<Todo>, todo: Todo): ReadonlyArray<Todo> =>
   todos
     .filter((each) => each.alert.fingerprint === todo.alert.fingerprint && each.id !== todo.id)
     .sort(newestFiringFirst);

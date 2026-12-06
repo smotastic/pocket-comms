@@ -2118,31 +2118,6 @@
         "required": ["kind", "text"],
         "type": "object"
       },
-      "EarlierFiring": {
-        "additionalProperties": false,
-        "description": "Another firing of the same alert.",
-        "properties": {
-          "id": {
-            "description": "The to-do's id.",
-            "examples": ["2026-12-05-vm-disk-filling"],
-            "pattern": "^[A-Za-z0-9._-]{1,100}$",
-            "type": "string"
-          },
-          "startsAt": {
-            "description": "An ISO time.",
-            "examples": ["2026-12-05T08:14:30.000Z"],
-            "type": "string"
-          },
-          "state": {
-            "description": "Open; closed by itself (its alert resolved before anyone investigated); or done in another way.",
-            "enum": ["open", "closed-by-itself", "done"],
-            "examples": ["closed-by-itself"],
-            "type": "string"
-          }
-        },
-        "required": ["id", "state", "startsAt"],
-        "type": "object"
-      },
       "FieldError": {
         "additionalProperties": false,
         "description": "One failed input field.",
@@ -3969,6 +3944,31 @@
         "required": ["id", "title", "tags", "created"],
         "type": "object"
       },
+      "OtherFiring": {
+        "additionalProperties": false,
+        "description": "Another firing of the same alert.",
+        "properties": {
+          "id": {
+            "description": "The to-do's id.",
+            "examples": ["2026-12-05-vm-disk-filling"],
+            "pattern": "^[A-Za-z0-9._-]{1,100}$",
+            "type": "string"
+          },
+          "startsAt": {
+            "description": "An ISO time.",
+            "examples": ["2026-12-05T08:14:30.000Z"],
+            "type": "string"
+          },
+          "state": {
+            "description": "Open; closed by itself (its alert resolved before anyone investigated); or done in another way.",
+            "enum": ["open", "closed-by-itself", "done"],
+            "examples": ["closed-by-itself"],
+            "type": "string"
+          }
+        },
+        "required": ["id", "state", "startsAt"],
+        "type": "object"
+      },
       "OverallUsage": {
         "additionalProperties": false,
         "description": "The usage for the overview.",
@@ -5316,14 +5316,6 @@
             "description": "The investigation's diagnosis, Markdown.",
             "examples": [null]
           },
-          "earlierFirings": {
-            "description": "The other firings of the same alert, newest first.",
-            "examples": [[]],
-            "items": {
-              "$ref": "#/components/schemas/EarlierFiring"
-            },
-            "type": "array"
-          },
           "id": {
             "description": "The to-do's id.",
             "examples": ["2026-12-05-vm-disk-filling"],
@@ -5359,6 +5351,14 @@
             "examples": [[]],
             "items": {
               "$ref": "#/components/schemas/TodoLink"
+            },
+            "type": "array"
+          },
+          "otherFirings": {
+            "description": "The other firings of the same alert, newest first.",
+            "examples": [[]],
+            "items": {
+              "$ref": "#/components/schemas/OtherFiring"
             },
             "type": "array"
           },
@@ -5416,7 +5416,7 @@
           "links",
           "diagnosis",
           "investigation",
-          "earlierFirings"
+          "otherFirings"
         ],
         "type": "object"
       },

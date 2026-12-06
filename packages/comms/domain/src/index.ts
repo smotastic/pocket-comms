@@ -380,7 +380,7 @@ export {
 } from './model.js';
 export {
   applyAlerts,
-  earlierFirings,
+  otherFirings,
   entryOfPath,
   noteTitle,
   todoGroups,

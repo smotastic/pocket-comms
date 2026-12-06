@@ -1,7 +1,7 @@
 import {
   agentRef,
   applyAlerts,
-  earlierFirings,
+  otherFirings,
   investigationBranch,
   investigationTask,
   openTodos,
@@ -69,7 +69,7 @@ const detailOf = (todo: Todo, live: boolean, todos: ReadonlyArray<Todo>): TodoDt
   links: todo.links,
   diagnosis: todo.diagnosis ?? null,
   investigation: todo.agent === undefined ? null : { ...todo.agent, live },
-  earlierFirings: earlierFirings(todos, todo).map((firing) => ({
+  otherFirings: otherFirings(todos, todo).map((firing) => ({
     id: firing.id,
     state: todoStateOf(firing),
     startsAt: firing.alert.startsAt,

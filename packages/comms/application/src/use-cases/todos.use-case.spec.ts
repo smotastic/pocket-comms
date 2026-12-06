@@ -183,7 +183,7 @@ describe('TodosInbound.list and read', () => {
         links: [{ label: 'Source', url: 'http://prometheus/graph' }],
         diagnosis: null,
         investigation: null,
-        earlierFirings: [],
+        otherFirings: [],
       });
       const missing = yield* Effect.flip(TodosInbound.use((inbound) => inbound.read('nope')));
       expect(missing).toMatchObject({ _tag: 'TodoNotFoundError', id: 'nope' });
@@ -191,7 +191,7 @@ describe('TodosInbound.list and read', () => {
   );
 });
 
-describe('TodosInbound.read, earlier firings', () => {
+describe('TodosInbound.read, other firings', () => {
   it.effect('lists the other firings of the same alert, newest first, with their states', () =>
     Effect.gen(function* () {
       yield* receive([firing({ startsAt: '2026-12-03T08:00:00Z' })]);
@@ -206,7 +206,7 @@ describe('TodosInbound.read, earlier firings', () => {
       yield* receive([firing()]);
 
       const todo = yield* TodosInbound.use((inbound) => inbound.read(ID));
-      expect(todo.earlierFirings).toEqual([
+      expect(todo.otherFirings).toEqual([
         { id: '2026-12-04-vm-disk-filling', state: 'open', startsAt: '2026-12-04T08:00:00Z' },
         {
           id: '2026-12-03-vm-disk-filling',

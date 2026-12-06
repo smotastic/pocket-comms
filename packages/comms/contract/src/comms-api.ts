@@ -2802,12 +2802,12 @@ export const Todo = Schema.Struct({
       description: 'The investigation, live or not.',
     }),
   ).annotate({ description: 'The investigation, when one started.', examples: [null] }),
-  earlierFirings: Schema.Array(
+  otherFirings: Schema.Array(
     Schema.Struct({
       id: TodoIdParam,
       state: TodoStateSchema,
       startsAt: IsoTime,
-    }).annotate({ identifier: 'EarlierFiring', description: 'Another firing of the same alert.' }),
+    }).annotate({ identifier: 'OtherFiring', description: 'Another firing of the same alert.' }),
   ).annotate({
     description: 'The other firings of the same alert, newest first.',
     examples: [[]],

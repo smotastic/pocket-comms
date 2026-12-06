@@ -7,8 +7,9 @@ the owner attaches to a prompt or a brainstorm message and attaches the chosen o
 needs them, it follows the background work and the subagents of Claude agents, and it keeps the
 pull requests agents attach to their conversation and reads their changes from Gitea. Its behaviour is specs 004, 005, 006, 007, 010,
 011, 013, 014, 015, 017, 018, 019, 020, 022, 023, 024, 025, 026, 027, 030, 031, 032, 034, 035,
-038, 048, 049 and 051, under `pocket-comms/` in the flight archive (ADR 0023). It keeps the
-memory core, where alerts become to-dos that the owner investigates (spec 051, ADR 0026).
+038, 048, 049, 051 and 052, under `pocket-comms/` in the flight archive (ADR 0023). It keeps the
+memory core, where alerts become to-dos that the owner investigates (spec 051, ADR 0026), and
+shows it on the memory core screen (spec 052).
 Its one database, PostgreSQL, holds only the logbook (ADR 0024), and is optional
 (`COMMS_DATABASE_URL`). Seen completions, last status changes and the background work read from
 each session file live in server memory; the brainstorm is a JSON file in the state folder, attached images are files in its `images` folder, the push devices and the
@@ -55,6 +56,7 @@ The older files still name a planet `project`, the word from before spec 034.
 | The agent skill of a mission (post, merge and report as the bot)                 | `apps/comms-server/skills/comms-mission`                    |
 | Memory core rules (entries, the file format, alerts → to-dos, the investigation) | `domain` (`src/memory-core.ts`)                             |
 | The to-dos: alerts, list, done, investigate, diagnosis                           | `application` (`src/use-cases/todos.use-case.ts`)           |
+| The memory core screen's reads: to-dos per alert, notes, changes (`/memory`)     | `application` (`src/use-cases/memory.use-case.ts`)          |
 | The memory core's clone (pull, commit, push as the mission bot)                  | `infrastructure` (`src/memory-core`)                        |
 | The agent skill that sends an investigation's diagnosis                          | `apps/comms-server/skills/comms-memory-core`                |
 | The task starts file                                                             | `infrastructure` (`src/task-starts`)                        |

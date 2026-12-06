@@ -31,7 +31,7 @@ export interface TodoDto extends Omit<TodoSummaryDto, 'investigation'> {
     readonly live: boolean;
   } | null;
   /** The other firings of the same alert, newest first (spec 052). */
-  readonly earlierFirings: ReadonlyArray<{
+  readonly otherFirings: ReadonlyArray<{
     readonly id: string;
     readonly state: TodoState;
     /** When the firing started, as an ISO time. */

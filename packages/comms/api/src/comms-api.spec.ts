@@ -2410,7 +2410,7 @@ describe('the alerts and to-dos API', () => {
     links: [],
     diagnosis: null,
     investigation: null,
-    earlierFirings: [],
+    otherFirings: [],
   };
 
   it('reads an Alertmanager webhook into alerts, ignoring its other fields', async () => {
