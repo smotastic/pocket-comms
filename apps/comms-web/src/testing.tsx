@@ -31,6 +31,9 @@ import {
   type SubagentView,
   type TaskCreatedView,
   type TodoView,
+  type MemoryTodoRowView,
+  type NoteView,
+  type MemoryChangeView,
   type InvestigationStartedView,
   type TaskStartSend,
   type TaskStartSentView,
@@ -167,6 +170,14 @@ export interface FakeState {
   /** Whether the instance has a memory core, and its to-dos by id (spec 051). */
   memoryCore: boolean;
   readonly todos: Map<string, TodoView>;
+  /**
+   * The memory core screen (spec 052): its rows per alert (by default one per to-do, with its
+   * other firings counted), its notes by id, its changes, and why its reads fail.
+   */
+  memoryRows: ReadonlyArray<MemoryTodoRowView> | undefined;
+  readonly notes: Map<string, NoteView>;
+  changes: ReadonlyArray<MemoryChangeView>;
+  memoryFailure: RequestError | undefined;
   /** What the next Investigate answers; it names the investigation in the to-do. */
   investigated: InvestigationStartedView | RequestError;
 }
@@ -249,6 +260,10 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     usage: { limits: undefined, today: { inputTokens: 0, outputTokens: 0, cost: undefined } },
     memoryCore: true,
     todos: new Map(),
+    memoryRows: undefined,
+    notes: new Map(),
+    changes: [],
+    memoryFailure: undefined,
     investigated: {
       workspace: 'w7',
       branch: 'chore/investigate-x',
@@ -520,6 +535,52 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
               : { branch: todo.investigation.branch, agent: todo.investigation.agent },
         }));
       return { configured: state.memoryCore, todos };
+    },
+    memoryTodos: async () => {
+      if (state.memoryFailure !== undefined) throw state.memoryFailure;
+      const rows =
+        state.memoryRows ??
+        [...state.todos.values()].map((todo) => ({
+          id: todo.id,
+          title: todo.title,
+          source: todo.source,
+          planet: todo.planet,
+          status: todo.status,
+          created: todo.created,
+          resolved: todo.resolved,
+          investigation:
+            todo.investigation === null
+              ? null
+              : { branch: todo.investigation.branch, agent: todo.investigation.agent },
+          state:
+            todo.status === 'open'
+              ? ('open' as const)
+              : todo.resolved !== null && todo.investigation === null
+                ? ('closed-by-itself' as const)
+                : ('done' as const),
+          firings: todo.otherFirings.length + 1,
+        }));
+      return { configured: state.memoryCore, rows: state.memoryCore ? rows : [] };
+    },
+    notes: async () => {
+      if (state.memoryFailure !== undefined) throw state.memoryFailure;
+      const notes = [...state.notes.values()].map(({ id, title, tags, created }) => ({
+        id,
+        title,
+        tags,
+        created,
+      }));
+      return { configured: state.memoryCore, notes: state.memoryCore ? notes : [] };
+    },
+    note: async (id) => {
+      if (state.memoryFailure !== undefined) throw state.memoryFailure;
+      const note = state.notes.get(id);
+      if (note === undefined) throw new RequestError(`The memory core has no note ${id}.`, 404);
+      return note;
+    },
+    memoryChanges: async () => {
+      if (state.memoryFailure !== undefined) throw state.memoryFailure;
+      return { configured: state.memoryCore, changes: state.memoryCore ? state.changes : [] };
     },
     todo: async (id) => {
       const todo = state.todos.get(id);
