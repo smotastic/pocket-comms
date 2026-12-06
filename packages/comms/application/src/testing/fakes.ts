@@ -1094,7 +1094,7 @@ const missionBot = (fake: FakeState['Service']): MissionBotOutbound['Service'] =
   };
 };
 
-// The memory core: entries in memory; a write keeps its to-dos unless it fails before the commit.
+// The memory core: entries in memory; a write keeps its change unless it fails before the commit.
 const memoryCore = (fake: FakeState['Service']): MemoryCoreOutbound['Service'] => ({
   get configured() {
     return fake.memoryCore.configured;
@@ -1103,10 +1103,12 @@ const memoryCore = (fake: FakeState['Service']): MemoryCoreOutbound['Service'] =
     Effect.suspend(() => {
       if (!fake.memoryCore.configured) return Effect.fail(new MemoryCoreNotConfiguredError());
       const entries = [...fake.memoryCore.entries.values()];
-      return Effect.succeed({
-        entries,
-        fileIds: new Set([...entries.map((entry) => entry.id), ...fake.memoryCore.unreadable]),
-      });
+      const idsOf = (kind: Entry['kind']) =>
+        new Set([
+          ...entries.filter((entry) => entry.kind === kind).map((entry) => entry.id),
+          ...fake.memoryCore.unreadable,
+        ]);
+      return Effect.succeed({ entries, fileIds: idsOf('todo'), noteFileIds: idsOf('note') });
     }),
   history: (limit) =>
     Effect.suspend(
@@ -1122,7 +1124,7 @@ const memoryCore = (fake: FakeState['Service']): MemoryCoreOutbound['Service'] =
         return Effect.succeed(core.history.slice(0, limit));
       },
     ),
-  write: (todos, message) =>
+  write: ({ entries, removed = [] }, message) =>
     Effect.suspend(
       (): Effect.Effect<
         void,
@@ -1133,8 +1135,12 @@ const memoryCore = (fake: FakeState['Service']): MemoryCoreOutbound['Service'] =
         if (core.failure !== undefined) {
           return Effect.fail(new MemoryCoreError({ reason: core.failure }));
         }
-        for (const todo of todos) core.entries.set(todo.id, todo);
-        if (todos.length > 0) core.commits.push({ message, ids: todos.map((todo) => todo.id) });
+        for (const entry of entries) core.entries.set(entry.id, entry);
+        for (const gone of removed) {
+          if (core.entries.get(gone.id)?.kind === gone.kind) core.entries.delete(gone.id);
+        }
+        const ids = [...entries, ...removed].map((entry) => entry.id);
+        if (ids.length > 0) core.commits.push({ message, ids });
         return core.pushFailure === undefined
           ? Effect.void
           : Effect.fail(new MemoryCorePushError({ reason: core.pushFailure }));

@@ -1,3 +1,4 @@
+import { MemoryInbound } from './memory.inbound.port.js';
 import { MissionsInbound } from './missions.inbound.port.js';
 import type { InvalidInputError } from '@pocket-comms/comms-domain';
 import * as Context from 'effect/Context';
@@ -68,6 +69,6 @@ export class BrainstormInbound extends Context.Service<
 >()('comms/application/BrainstormInbound') {
   // It sends issues on missions; the same missions layer the server provides, built once.
   static readonly layer = Layer.effect(BrainstormInbound, makeBrainstorm).pipe(
-    Layer.provide(MissionsInbound.layer),
+    Layer.provide(Layer.mergeAll(MissionsInbound.layer, MemoryInbound.layer)),
   );
 }

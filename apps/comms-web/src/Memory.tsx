@@ -305,7 +305,11 @@ const NotesTab = ({
                   status={{ tone: 'muted' }}
                   title={note.title}
                   trailing={since(Date.parse(note.created), now)}
-                  meta={note.tags.map((tag) => ({ text: `#${tag}` }))}
+                  meta={[
+                    ...(note.summary === '' ? [] : [{ text: note.summary }]),
+                    ...(note.planet === null ? [] : [{ text: note.planet }]),
+                    ...note.tags.map((tag) => ({ text: `#${tag}` })),
+                  ]}
                   onClick={() => onNote(note.id)}
                 />
               ))}
@@ -445,7 +449,15 @@ export const NoteScreen = ({
           data === undefined ? undefined : (
             <Stack gap="xs">
               <Heading level={1}>{data.title}</Heading>
-              <Text tone="muted">Made {new Date(data.created).toLocaleString()}</Text>
+              <Text tone="muted">
+                {[
+                  ...(data.planet === null ? [] : [data.planet]),
+                  `Made ${new Date(data.created).toLocaleString()}`,
+                  ...(data.updated === data.created
+                    ? []
+                    : [`Changed ${new Date(data.updated).toLocaleString()}`]),
+                ].join(' · ')}
+              </Text>
             </Stack>
           )
         }

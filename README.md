@@ -141,7 +141,7 @@ the server running after a log-out, add a launch agent for `pnpm start` yourself
   statuses, prompts and answers. Newest first, page by page, filtered by planet and kind. It lives
   in PostgreSQL (`COMMS_DATABASE_URL`); run `node apps/comms-server/dist/migrate.js` before the
   server starts.
-- **To-dos and alerts (spec 051, ADR 0026):** with `COMMS_MEMORY_CORE` set, `POST /api/v1/alerts`
+- **To-dos and alerts (spec 051, ADR 0026):** with `COMMS_MEMORY_CORE` set, `POST /api/v1/memory/alerts`
   takes Alertmanager and Grafana webhooks and writes one to-do per alert firing, as Markdown, into
   the memory core, and a new one notifies you. The overview shows the open to-dos; a to-do's page
   has **Investigate**, which starts a new task on the alert's planet (`chore/investigate-<id>`)
@@ -154,6 +154,13 @@ the server running after a log-out, add a launch agent for `pnpm start` yourself
   **To-dos** (one row per alert, open and done, with **closed by itself** and **fired N×**,
   filtered by state and planet) and **Notes** (search, and one note with its Markdown and wiki
   links). It only reads, through `GET /api/v1/memory/...`.
+- **Notes agents keep (spec 055):** agents read the notes for their planet before they work and
+  keep what they learn as notes in the memory core (the `comms-notes` skill and a flight rule):
+  gotchas, incident causes, your preferences, environment facts, tool learnings, research and
+  decisions. The brainstorm searches, reads, writes and deletes notes too. A note has a summary,
+  a planet (or none) and an updated time; `GET /api/v1/memory/notes` filters by `planet`, `tag`
+  and `q`, and `POST`, `PUT` and `DELETE` write them. Every memory core endpoint lives under
+  `/api/v1/memory`.
 - Nothing in the app moves the Herdr focus on the desktop. The "seen" state lives in server memory.
 
 ## The pocket buddy

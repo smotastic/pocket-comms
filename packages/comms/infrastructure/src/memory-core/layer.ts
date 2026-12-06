@@ -4,6 +4,7 @@ import {
   MemoryCoreOutbound,
   MemoryCorePushError,
   MissionBotOutbound,
+  type MemoryCoreChange,
 } from '@pocket-comms/comms-application';
 import {
   isEntryId,
@@ -11,10 +12,11 @@ import {
   NOTES_FOLDER,
   parseEntry,
   parseRemote,
+  renderNote,
   renderTodo,
   TODOS_FOLDER,
   type Entry,
-  type Todo,
+  type EntryKind,
 } from '@pocket-comms/comms-domain';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
@@ -22,7 +24,7 @@ import * as Layer from 'effect/Layer';
 import * as Semaphore from 'effect/Semaphore';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { gitEnvironment } from '../repositories/git.js';
 import { HISTORY_FORMAT, parseHistory } from './history.js';
@@ -90,44 +92,57 @@ const readEntries = (clone: string) =>
     try: async () => {
       const entries: Array<Entry> = [];
       const fileIds = new Set<string>();
+      const noteFileIds = new Set<string>();
       for (const folder of [TODOS_FOLDER, NOTES_FOLDER]) {
         const path = join(clone, folder);
         if (!existsSync(path)) continue;
         for (const name of (await readdir(path)).sort()) {
           if (!name.endsWith('.md')) continue;
           const fileId = name.slice(0, -'.md'.length);
-          if (folder === TODOS_FOLDER) fileIds.add(fileId);
+          (folder === TODOS_FOLDER ? fileIds : noteFileIds).add(fileId);
           // An entry counts only in the file its id names.
           const entry = parseEntry(await readFile(join(path, name), 'utf-8'), fileId);
           if (entry !== undefined) entries.push(entry);
         }
       }
-      return { entries, fileIds };
+      return { entries, fileIds, noteFileIds };
     },
     catch: fileError('read'),
   });
 
-/** The file of a to-do, only ever inside the clone's `todos` folder. */
-const todoPath = (clone: string, id: string): string | undefined => {
-  const folder = resolve(clone, TODOS_FOLDER);
+/** The file of an entry, only ever inside the clone's folder of its kind. */
+const entryPath = (clone: string, kind: EntryKind, id: string): string | undefined => {
+  const folder = resolve(clone, kind === 'todo' ? TODOS_FOLDER : NOTES_FOLDER);
   const path = resolve(folder, `${id}.md`);
   return isEntryId(id) && path.startsWith(`${folder}${sep}`) ? path : undefined;
 };
 
-const writeFiles = (clone: string, todos: ReadonlyArray<Todo>) =>
+const writeFiles = (clone: string, change: MemoryCoreChange) =>
   Effect.gen(function* () {
-    const paths: Array<readonly [string, Todo]> = [];
-    for (const todo of todos) {
-      const path = todoPath(clone, todo.id);
+    const written: Array<readonly [string, string]> = [];
+    const removed: Array<string> = [];
+    for (const entry of change.entries) {
+      const path = entryPath(clone, entry.kind, entry.id);
       if (path === undefined) {
-        return yield* new MemoryCoreError({ reason: `${todo.id} is not a to-do id.` });
+        return yield* new MemoryCoreError({ reason: `${entry.id} is not an entry id.` });
       }
-      paths.push([path, todo]);
+      written.push([path, entry.kind === 'todo' ? renderTodo(entry) : renderNote(entry)]);
     }
-    yield* writeAll(clone, paths);
+    for (const gone of change.removed ?? []) {
+      const path = entryPath(clone, gone.kind, gone.id);
+      if (path === undefined) {
+        return yield* new MemoryCoreError({ reason: `${gone.id} is not an entry id.` });
+      }
+      removed.push(path);
+    }
+    yield* writeAll(clone, written, removed);
   });
 
-const writeAll = (clone: string, todos: ReadonlyArray<readonly [string, Todo]>) =>
+const writeAll = (
+  clone: string,
+  written: ReadonlyArray<readonly [string, string]>,
+  removed: ReadonlyArray<string>,
+) =>
   Effect.tryPromise({
     try: async () => {
       await mkdir(join(clone, TODOS_FOLDER), { recursive: true });
@@ -136,7 +151,8 @@ const writeAll = (clone: string, todos: ReadonlyArray<readonly [string, Todo]>) 
       if (!existsSync(keep)) await writeFile(keep, '');
       const readme = join(clone, 'README.md');
       if (!existsSync(readme)) await writeFile(readme, MEMORY_CORE_README, 'utf-8');
-      for (const [path, todo] of todos) await writeFile(path, renderTodo(todo), 'utf-8');
+      for (const [path, file] of written) await writeFile(path, file, 'utf-8');
+      for (const path of removed) await rm(path, { force: true });
     },
     catch: fileError('write'),
   });
@@ -261,13 +277,13 @@ export const layer = (options: MemoryCoreOptions) =>
         yield* git(clone, ['clean', '-fdq', '--', TODOS_FOLDER, NOTES_FOLDER]);
       });
 
-      const write = (todos: ReadonlyArray<Todo>, message: string) =>
+      const write = (change: MemoryCoreChange, message: string) =>
         lock.withPermits(1)(
           Effect.gen(function* () {
             yield* ensure;
             yield* discard;
             yield* pull;
-            yield* writeFiles(clone, todos);
+            yield* writeFiles(clone, change);
             yield* run(clone, ['add', '-A', '--', TODOS_FOLDER, NOTES_FOLDER, 'README.md']);
             const staged = yield* git(clone, ['diff', '--cached', '--quiet']);
             if (staged.code === 0) {

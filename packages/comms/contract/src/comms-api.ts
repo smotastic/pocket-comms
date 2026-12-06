@@ -2749,17 +2749,6 @@ export const TodoSummary = Schema.Struct({
   }),
 }).annotate({ identifier: 'TodoSummary', description: 'A to-do as the lists show it.' });
 
-export const TodoList = Schema.Struct({
-  configured: Schema.Boolean.annotate({
-    description: 'The instance has a memory core.',
-    examples: [true],
-  }),
-  todos: Schema.Array(TodoSummary).annotate({
-    description: 'The open to-dos, newest first.',
-    examples: [[]],
-  }),
-}).annotate({ identifier: 'TodoList', description: 'The open to-dos of the memory core.' });
-
 const TodoStateSchema = Schema.Literals(['open', 'closed-by-itself', 'done']).annotate({
   description:
     'Open; closed by itself (its alert resolved before anyone investigated); or done in another way.',
@@ -2858,7 +2847,45 @@ const noteSummaryFields = {
   }),
   tags: Schema.Array(Schema.String).annotate({ description: 'The tags.', examples: [['disk']] }),
   created: IsoTime,
+  summary: Schema.String.annotate({
+    description: 'One line that says what the note holds; empty for a note from before spec 055.',
+    examples: ['docker builder prune frees the disk when the build cache fills it.'],
+  }),
+  planet: Schema.NullOr(Schema.String).annotate({
+    description: 'The planet the note is about; null for every planet or none.',
+    examples: ['pocket-cloud'],
+  }),
+  updated: IsoTime,
 };
+
+const NoteTag = Schema.String.annotate({ description: 'A tag.', examples: ['docker'] });
+
+export const NoteInput = Schema.Struct({
+  summary: Schema.String.annotate({
+    description: 'One line, 1 to 200 characters, that says what the note holds.',
+    examples: ['docker builder prune frees the disk when the build cache fills it.'],
+  }),
+  planet: Schema.NullOr(Schema.String).annotate({
+    description:
+      "The planet the note is about, one of the instance's planets; null for every planet.",
+    examples: ['pocket-cloud'],
+  }),
+  tags: Schema.Array(NoteTag).annotate({
+    description:
+      'At most 20 tags, each one word of letters, digits, -, _, / or . (up to 50 characters); duplicates are dropped.',
+    examples: [['disk', 'docker']],
+  }),
+  body: Schema.String.annotate({
+    description:
+      'The body, Markdown, 1 to 20 000 characters; its first `# ` heading is the title, and `[[id]]` links another entry.',
+    examples: ['# Disk fills from the Docker build cache\n\nRun `docker builder prune`.'],
+  }),
+}).annotate({ identifier: 'NoteInput', description: 'What a write of a note sends.' });
+
+export const NoteCreateRequest = Schema.Struct({
+  id: NoteIdParam,
+  ...NoteInput.fields,
+}).annotate({ identifier: 'NoteCreateRequest', description: 'A new note and its id.' });
 
 export const NoteSummary = Schema.Struct(noteSummaryFields).annotate({
   identifier: 'NoteSummary',
@@ -2953,7 +2980,7 @@ const todoParams = { id: TodoIdParam };
 
 const alerts = HttpApiGroup.make('alerts')
   .add(
-    HttpApiEndpoint.post('receive', '/alerts', {
+    HttpApiEndpoint.post('receive', '/memory/alerts', {
       payload: AlertWebhook,
       success: AlertsReceived,
       error: Problems.ServiceUnavailable,
@@ -2988,12 +3015,45 @@ const memory = HttpApiGroup.make('memory')
       }),
     ),
     HttpApiEndpoint.get('notes', '/memory/notes', {
+      query: {
+        planet: Schema.optionalKey(
+          Schema.String.annotate({
+            description: 'Only the notes of this planet and the notes without a planet.',
+            examples: ['pocket-cloud'],
+          }),
+        ),
+        tag: Schema.optionalKey(
+          Schema.String.annotate({
+            description: 'Only the notes with this tag.',
+            examples: ['docker'],
+          }),
+        ),
+        q: Schema.optionalKey(
+          Schema.String.annotate({
+            description:
+              'Only the notes whose title, summary, tags or body contain this text, ignoring case.',
+            examples: ['build cache'],
+          }),
+        ),
+      },
       success: NoteList,
-      error: Problems.ServiceUnavailable,
+      error: [Problems.Validation, Problems.ServiceUnavailable],
     }).annotateMerge(
       OpenApi.annotations({
         summary: 'List the notes',
-        description: 'Every note of the memory core that Pocket Comms can read, newest first.',
+        description:
+          'The notes of the memory core that Pocket Comms can read and that pass every given filter, newest first.',
+      }),
+    ),
+    HttpApiEndpoint.post('createNote', '/memory/notes', {
+      payload: NoteCreateRequest,
+      success: Note.pipe(HttpApiSchema.status(201)),
+      error: [Problems.Conflict, Problems.Validation, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Create a note',
+        description:
+          'Writes `notes/<id>.md` as one commit of the memory core (spec 055). `409` when a file with this id exists, readable or not; `422` names each field that fails a check; `503` when the memory core cannot be written, or the note was committed but not pushed yet: then it is saved, goes out with the next write, and a retry answers `409`.',
       }),
     ),
     HttpApiEndpoint.get('note', '/memory/notes/:id', {
@@ -3004,6 +3064,28 @@ const memory = HttpApiGroup.make('memory')
       OpenApi.annotations({
         summary: 'Read a note',
         description: 'One note with its Markdown body and the entries its wiki links name.',
+      }),
+    ),
+    HttpApiEndpoint.put('replaceNote', '/memory/notes/:id', {
+      params: { id: NoteIdParam },
+      payload: NoteInput,
+      success: Note,
+      error: [Problems.NotFound, Problems.Validation, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Replace a note',
+        description:
+          'Replaces the note as a whole as one commit; `created` stays and `updated` moves. `404` when no note has this id.',
+      }),
+    ),
+    HttpApiEndpoint.delete('deleteNote', '/memory/notes/:id', {
+      params: { id: NoteIdParam },
+      success: HttpApiSchema.NoContent,
+      error: [Problems.NotFound, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Delete a note',
+        description: 'Removes the note as one commit. `404` when no note has this id.',
       }),
     ),
     HttpApiEndpoint.get('changes', '/memory/changes', {
@@ -3023,22 +3105,14 @@ const memory = HttpApiGroup.make('memory')
   .annotateMerge(
     OpenApi.annotations({
       title: 'Memory core',
-      description: 'The memory core screen: to-dos per alert, notes and recent changes (spec 052).',
+      description:
+        'The memory core screen: to-dos per alert, notes and recent changes (spec 052); the notes agents and the brainstorm keep (spec 055).',
     }),
   );
 
 const todos = HttpApiGroup.make('todos')
   .add(
-    HttpApiEndpoint.get('list', '/todos', {
-      success: TodoList,
-      error: Problems.ServiceUnavailable,
-    }).annotateMerge(
-      OpenApi.annotations({
-        summary: 'List the open to-dos',
-        description: 'The open to-dos of the memory core, newest first.',
-      }),
-    ),
-    HttpApiEndpoint.get('read', '/todos/:id', {
+    HttpApiEndpoint.get('read', '/memory/todos/:id', {
       params: todoParams,
       success: Todo,
       error: [Problems.NotFound, Problems.ServiceUnavailable],
@@ -3048,14 +3122,14 @@ const todos = HttpApiGroup.make('todos')
         description: 'One to-do with its alert, links, diagnosis and investigation.',
       }),
     ),
-    HttpApiEndpoint.post('done', '/todos/:id/done', {
+    HttpApiEndpoint.post('done', '/memory/todos/:id/done', {
       params: todoParams,
       success: Todo,
       error: [Problems.NotFound, Problems.ServiceUnavailable],
     }).annotateMerge(
       OpenApi.annotations({ summary: 'Mark a to-do done', description: 'Closes the to-do.' }),
     ),
-    HttpApiEndpoint.post('investigate', '/todos/:id/investigate', {
+    HttpApiEndpoint.post('investigate', '/memory/todos/:id/investigate', {
       params: todoParams,
       payload: InvestigateRequest,
       success: InvestigationStarted.pipe(HttpApiSchema.status(201)),
@@ -3072,7 +3146,7 @@ const todos = HttpApiGroup.make('todos')
           "Starts a task as `POST /tasks` does on the to-do's planet, on `chore/investigate-<id>`, with the agent and the alert as its first prompt, and names the investigation in the to-do. `409` when the to-do has one already.",
       }),
     ),
-    HttpApiEndpoint.post('diagnose', '/todos/:id/diagnosis', {
+    HttpApiEndpoint.post('diagnose', '/memory/todos/:id/diagnosis', {
       params: todoParams,
       payload: DiagnosisRequest,
       success: Todo,

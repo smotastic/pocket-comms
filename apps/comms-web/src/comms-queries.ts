@@ -83,16 +83,25 @@ export const autopilotQuery = (client: CommsClient) =>
     refetchInterval: 30_000,
   });
 
-/** The open to-dos (spec 051), read again every 30 seconds while a screen shows them. */
-export const todosQuery = (client: CommsClient) =>
-  queryOptions({ queryKey: todosKey, queryFn: () => client.todos(), refetchInterval: 30_000 });
-
 /** Every to-do per alert (spec 052), read again every 30 seconds while the screen shows it. */
 export const memoryTodosQuery = (client: CommsClient) =>
   queryOptions({
     queryKey: memoryTodosKey,
     queryFn: () => client.memoryTodos(),
     refetchInterval: 30_000,
+  });
+
+/**
+ * The open to-dos: the rows of every to-do per alert whose state is open (spec 055), so the
+ * overview and the To-dos tab's Open filter always agree.
+ */
+export const openTodosQuery = (client: CommsClient) =>
+  queryOptions({
+    ...memoryTodosQuery(client),
+    select: (list) => ({
+      configured: list.configured,
+      todos: list.rows.filter((row) => row.state === 'open'),
+    }),
   });
 
 export const notesQuery = (client: CommsClient) =>

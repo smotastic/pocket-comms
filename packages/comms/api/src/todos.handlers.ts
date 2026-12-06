@@ -4,7 +4,7 @@ import * as Effect from 'effect/Effect';
 import { HttpApiBuilder } from 'effect/http-api';
 import { problems } from './problems.js';
 
-// The alerts and to-dos of the memory core (spec 051).
+// The alerts and to-dos of the memory core (spec 051), under `/memory` since spec 055.
 
 const readProblems = {
   MemoryCoreNotConfiguredError: problems.memoryCoreNotConfigured,
@@ -57,7 +57,6 @@ export const todosHandlers = HttpApiBuilder.group(
     const todosInbound = yield* TodosInbound;
 
     return handlers
-      .handle('list', () => todosInbound.list.pipe(Effect.catchTags(readProblems)))
       .handle('read', ({ params }) =>
         todosInbound.read(params.id).pipe(Effect.catchTags(readTodoProblems)),
       )

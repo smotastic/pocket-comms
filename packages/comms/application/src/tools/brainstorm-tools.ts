@@ -28,6 +28,7 @@ import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import type { RepositoryGitError } from '../errors.js';
 import { GiteaOutbound } from '../ports/gitea.outbound.port.js';
+import { MemoryInbound } from '../ports/memory.inbound.port.js';
 import { RepositoriesOutbound } from '../ports/repositories.outbound.port.js';
 import { makeIssuePlanet } from '../use-cases/issue-planet.js';
 import { makePlanetRegistry } from '../use-cases/planet-registry.js';
@@ -35,7 +36,8 @@ import { makePlanetRegistry } from '../use-cases/planet-registry.js';
 // The tools of the brainstorm. Six read: the planets, their issues, and a planet's committed code
 // (spec 054), where a path is checked by the domain and a planet is only ever a name the registry
 // lists. Two propose, a new issue or an edit of one, with the brainstorm images that go along, and
-// end the turn: only the owner's decision writes.
+// end the turn: only the owner's decision writes an issue. Four more keep notes in the memory core
+// (spec 055) and write at once, because the owner is in the conversation.
 
 const PlanetName = Schema.String.annotate({
   description: 'The name of a planet, as list_planets names it.',
@@ -114,18 +116,27 @@ export interface BrainstormHooks {
   ) => Effect.Effect<Result.Result<ReadonlyArray<string>, InvalidInputError>>;
 }
 
+const NoteId = Schema.String.annotate({
+  description:
+    "The note's id: a readable slug of letters, digits, ., _ or -, such as docker-build-cache.",
+});
+
+/** The tools that keep notes (spec 055); their rows show the note's id. */
+const NOTE_TOOLS = new Set(['read_note', 'write_note', 'delete_note']);
+
 /** A target shows at most this many characters; Pi chooses the planet names it passes. */
 const MAX_TARGET = 80;
 
 /** The parts of a call's input a row may show; anything else in it is ignored. */
-const decodeShown = Schema.decodeUnknownOption(
-  Schema.Struct({
-    planet: Schema.optional(Schema.String),
-    number: Schema.optional(Schema.Number),
-    path: Schema.optional(Schema.String),
-    folder: Schema.optional(Schema.String),
-  }),
-);
+const Shown = Schema.Struct({
+  planet: Schema.optional(Schema.String),
+  number: Schema.optional(Schema.Number),
+  path: Schema.optional(Schema.String),
+  folder: Schema.optional(Schema.String),
+  id: Schema.optional(Schema.String),
+});
+
+const decodeShown = Schema.decodeUnknownOption(Shown);
 
 /**
  * What a tool's row in the brainstorm shows of its call (spec 026): the planet, the issue, the file
@@ -133,21 +144,25 @@ const decodeShown = Schema.decodeUnknownOption(
  * search pattern.
  */
 export const describeBrainstormCall = (
-  _tool: string,
+  tool: string,
   input: Schema.Json,
 ): { readonly target?: string } => {
   const shown = decodeShown(input);
   if (Option.isNone(shown)) return {};
-  const { planet, number, path, folder } = shown.value;
-  if (planet === undefined || planet === '') return {};
-  const place = path ?? folder?.replace(/\/+$/u, '');
-  const target =
-    number !== undefined
-      ? `${planet} #${number}`
-      : place !== undefined && place !== ''
-        ? `${planet}/${place}`
-        : planet;
+  const target = targetOf(tool, shown.value);
+  if (target === undefined) return {};
   return { target: target.length <= MAX_TARGET ? target : `${target.slice(0, MAX_TARGET - 1)}…` };
+};
+
+const targetOf = (
+  tool: string,
+  { planet, number, path, folder, id }: typeof Shown.Type,
+): string | undefined => {
+  if (NOTE_TOOLS.has(tool) && id !== undefined && id !== '') return `note ${id}`;
+  if (planet === undefined || planet === '') return undefined;
+  if (number !== undefined) return `${planet} #${number}`;
+  const place = path ?? folder?.replace(/\/+$/u, '');
+  return place !== undefined && place !== '' ? `${planet}/${place}` : planet;
 };
 
 export const makeBrainstormTools = Effect.gen(function* () {
@@ -155,6 +170,22 @@ export const makeBrainstormTools = Effect.gen(function* () {
   const giteaOutbound = yield* GiteaOutbound;
   const issuePlanet = yield* makeIssuePlanet;
   const registry = yield* makePlanetRegistry;
+  const memory = yield* MemoryInbound;
+
+  const readRefusals = {
+    MemoryCoreNotConfiguredError: () =>
+      refuse('The instance has no memory core, so there are no notes.'),
+    MemoryCoreError: (error: { readonly reason: string }) =>
+      refuse(`The memory core cannot be read or written: ${error.reason}`),
+  };
+  const writeRefusals = {
+    ...readRefusals,
+    InvalidInputError: (error: InvalidInputError) => refusal(error),
+  };
+
+  /** A write that was committed but not pushed is saved: it goes out with the next write. */
+  const notPushed = (done: string) => () =>
+    Effect.succeed(`${done} It goes out with the next change of the memory core.`);
 
   const findPlanet = (name: string) =>
     issuePlanet(name).pipe(
@@ -481,6 +512,116 @@ export const makeBrainstormTools = Effect.gen(function* () {
               pause: true,
             };
           }),
+      }),
+      defineTool({
+        name: 'search_notes',
+        description:
+          'The notes of the memory core: what the owner and the agents keep. Each by id, title, one-line summary, planet (null for every planet), tags and when it last changed. Filter by planet (its notes and those for every planet), by tag, or by text in the title, summary, tags or body. Search before you write a note, so nothing is kept twice.',
+        parameters: Schema.Struct({
+          planet: Schema.optional(PlanetName),
+          tag: Schema.optional(
+            Schema.String.annotate({ description: 'Only notes with this tag.' }),
+          ),
+          q: Schema.optional(
+            Schema.String.annotate({ description: 'Text to find, ignoring case.' }),
+          ),
+        }),
+        run: (filter) =>
+          memory.notes(filter).pipe(
+            Effect.catchTags(readRefusals),
+            Effect.flatMap((list) =>
+              list.configured
+                ? Effect.succeed({
+                    output: list.notes.map(({ id, title, summary, planet, tags, updated }) => ({
+                      id,
+                      title,
+                      summary,
+                      planet,
+                      tags,
+                      updated,
+                    })),
+                  })
+                : readRefusals.MemoryCoreNotConfiguredError(),
+            ),
+          ),
+      }),
+      defineTool({
+        name: 'read_note',
+        description: 'One note of the memory core with its Markdown body.',
+        parameters: Schema.Struct({ id: NoteId }),
+        run: ({ id }) =>
+          memory.note(id).pipe(
+            Effect.map(({ links: _links, ...note }) => ({ output: note })),
+            Effect.catchTags({
+              ...readRefusals,
+              NoteNotFoundError: () => refuse(`There is no note ${id}.`),
+            }),
+          ),
+      }),
+      defineTool({
+        name: 'write_note',
+        description:
+          "Keeps knowledge worth keeping as a note in the memory core, at once: the owner's preferences, facts about their environment, decisions, research findings, gotchas of a planet or a tool. Search first; to change a note, read it and send the whole note again with replace: true. The body is Markdown that starts with a `# ` title; link other notes and to-dos as [[id]]. Never keep secrets.",
+        parameters: Schema.Struct({
+          id: NoteId,
+          summary: Schema.String.annotate({
+            description: 'One line, at most 200 characters, that says what the note holds.',
+          }),
+          planet: Schema.NullOr(PlanetName).annotate({
+            description:
+              'The planet the note is about, as list_planets names it; null for every planet.',
+          }),
+          tags: Schema.Array(Schema.String).annotate({
+            description: 'At most 20 tags, each one word, such as docker or deploy.',
+          }),
+          body: Schema.String.annotate({ description: 'The whole note in Markdown.' }),
+          replace: Schema.optional(
+            Schema.Boolean.annotate({
+              description:
+                'True to replace the note with this id; false or none to make a new one.',
+            }),
+          ),
+        }),
+        run: ({ id, replace = false, ...input }) =>
+          replace
+            ? memory.replaceNote(id, input).pipe(
+                Effect.as(`Replaced the note ${id}.`),
+                Effect.catchTags({
+                  ...writeRefusals,
+                  MemoryCorePushError: notPushed(`Replaced the note ${id}.`),
+                  NoteNotFoundError: () =>
+                    refuse(`There is no note ${id}. Write it without replace to make it.`),
+                }),
+                Effect.map((output) => ({ output })),
+              )
+            : memory.createNote(id, input).pipe(
+                Effect.as(`Wrote the new note ${id}.`),
+                Effect.catchTags({
+                  ...writeRefusals,
+                  MemoryCorePushError: notPushed(`Wrote the new note ${id}.`),
+                  NoteExistsError: () =>
+                    refuse(
+                      `A note ${id} exists. Read it and write it again with replace: true, keeping what still holds.`,
+                    ),
+                }),
+                Effect.map((output) => ({ output })),
+              ),
+      }),
+      defineTool({
+        name: 'delete_note',
+        description:
+          'Deletes a note of the memory core that is wrong, out of date, or merged into another one, at once.',
+        parameters: Schema.Struct({ id: NoteId }),
+        run: ({ id }) =>
+          memory.deleteNote(id).pipe(
+            Effect.as(`Deleted the note ${id}.`),
+            Effect.catchTags({
+              ...readRefusals,
+              MemoryCorePushError: notPushed(`Deleted the note ${id}.`),
+              NoteNotFoundError: () => refuse(`There is no note ${id}.`),
+            }),
+            Effect.map((output) => ({ output })),
+          ),
       }),
     ];
   };

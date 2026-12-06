@@ -19,9 +19,15 @@ export interface MemoryTodoListDto {
 export interface NoteSummaryDto {
   readonly id: string;
   readonly title: string;
+  /** One line that says what the note holds; empty for a note from before spec 055. */
+  readonly summary: string;
+  /** The planet the note is about; null for every planet. */
+  readonly planet: string | null;
   readonly tags: ReadonlyArray<string>;
   /** When the note was made, as an ISO time. */
   readonly created: string;
+  /** When the note last changed, as an ISO time. */
+  readonly updated: string;
 }
 
 /** Every note, newest first. */

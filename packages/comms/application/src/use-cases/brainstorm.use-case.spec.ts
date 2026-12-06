@@ -24,8 +24,10 @@ import {
 import { MAX_ISSUE_BODY } from '@pocket-comms/comms-domain';
 import { fakeIssue, fakeLayer, FakeState, type FakeCodeFile } from '../testing/fakes.js';
 import { collect, settle } from '../testing/streams.js';
+import { MemoryInbound } from '../ports/memory.inbound.port.js';
 import { MissionsInbound } from '../ports/missions.inbound.port.js';
 import { BRAINSTORM_INSTRUCTIONS, makeBrainstorm } from './brainstorm.use-case.js';
+import { describeBrainstormCall } from '../tools/brainstorm-tools.js';
 
 type Brainstorm = Effect.Success<typeof makeBrainstorm>;
 
@@ -121,7 +123,11 @@ const run = (
     yield* test(brainstorm, state);
   }).pipe(
     Effect.scoped,
-    Effect.provide(MissionsInbound.layer.pipe(Layer.provideMerge(fakeLayer()))),
+    Effect.provide(
+      Layer.mergeAll(MissionsInbound.layer, MemoryInbound.layer).pipe(
+        Layer.provideMerge(fakeLayer()),
+      ),
+    ),
   );
 
 const propose = (input: Record<string, string>) => ({ tool: 'propose_issue', input });
@@ -161,6 +167,10 @@ describe('the brainstorm', () => {
           'read_issue',
           'propose_issue',
           'propose_issue_edit',
+          'search_notes',
+          'read_note',
+          'write_note',
+          'delete_note',
         ]);
         expect(
           state.storedBrainstorm?.log.map((stored) => [stored.sequence, stored.entry.kind]),
@@ -1735,7 +1745,11 @@ describe('the brainstorm code tools (spec 054)', () => {
       return { state, outcomes: yield* outputsOf(state, steps), brainstorm };
     }).pipe(
       Effect.scoped,
-      Effect.provide(MissionsInbound.layer.pipe(Layer.provideMerge(fakeLayer()))),
+      Effect.provide(
+        Layer.mergeAll(MissionsInbound.layer, MemoryInbound.layer).pipe(
+          Layer.provideMerge(fakeLayer()),
+        ),
+      ),
     );
 
   it.effect(
@@ -1979,7 +1993,11 @@ describe('the brainstorm code tools (spec 054)', () => {
       ]);
     }).pipe(
       Effect.scoped,
-      Effect.provide(MissionsInbound.layer.pipe(Layer.provideMerge(fakeLayer()))),
+      Effect.provide(
+        Layer.mergeAll(MissionsInbound.layer, MemoryInbound.layer).pipe(
+          Layer.provideMerge(fakeLayer()),
+        ),
+      ),
     ),
   );
 
@@ -2010,7 +2028,11 @@ describe('the brainstorm code tools (spec 054)', () => {
       ]);
     }).pipe(
       Effect.scoped,
-      Effect.provide(MissionsInbound.layer.pipe(Layer.provideMerge(fakeLayer()))),
+      Effect.provide(
+        Layer.mergeAll(MissionsInbound.layer, MemoryInbound.layer).pipe(
+          Layer.provideMerge(fakeLayer()),
+        ),
+      ),
     ),
   );
 
@@ -2066,4 +2088,199 @@ describe('the brainstorm code tools (spec 054)', () => {
       expect(BRAINSTORM_INSTRUCTIONS).not.toContain('cannot read other files');
     }),
   );
+});
+
+describe('the brainstorm notes (spec 055)', () => {
+  const kept = {
+    id: 'docker-cache',
+    kind: 'note' as const,
+    created: '2026-12-01T08:00:00.000Z',
+    updated: '2026-12-01T08:00:00.000Z',
+    planet: 'app',
+    summary: 'The build cache fills the disk.',
+    tags: ['docker'],
+    body: '# Docker cache\n\nRun `docker builder prune`.',
+  };
+  const note = {
+    id: 'pi-note',
+    summary: 'Pi kept this.',
+    planet: null,
+    tags: ['idea'],
+    body: '# Pi note\n\nText.',
+  };
+
+  /** Runs one turn and the tool calls in its tools. */
+  const call = (
+    steps: ReadonlyArray<{ readonly tool: string; readonly input: unknown }>,
+    arrange: (state: FakeState['Service']) => void = (state) =>
+      void state.memoryCore.entries.set(kept.id, kept),
+  ) =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      arrange(state);
+      const brainstorm = yield* makeBrainstorm;
+      yield* brainstorm.send('Keep that as a note.');
+      yield* idle(brainstorm);
+      const tools = state.turns[0]?.tools ?? [];
+      const outcomes = [];
+      for (const step of steps) {
+        const found = tools.find((candidate) => candidate.name === step.tool);
+        outcomes.push(
+          yield* found === undefined ? Effect.die(`No tool ${step.tool}`) : found.run(step.input),
+        );
+      }
+      return { state, outcomes };
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(MissionsInbound.layer, MemoryInbound.layer).pipe(
+          Layer.provideMerge(fakeLayer()),
+        ),
+      ),
+    );
+
+  it.effect('search and read notes', () =>
+    Effect.gen(function* () {
+      const { outcomes } = yield* call([
+        { tool: 'search_notes', input: { planet: 'app', q: 'CACHE' } },
+        { tool: 'search_notes', input: { tag: 'nothing' } },
+        { tool: 'read_note', input: { id: 'docker-cache' } },
+      ]);
+      expect(outcomes[0]?.output).toEqual([
+        {
+          id: 'docker-cache',
+          title: 'Docker cache',
+          summary: 'The build cache fills the disk.',
+          planet: 'app',
+          tags: ['docker'],
+          updated: '2026-12-01T08:00:00.000Z',
+        },
+      ]);
+      expect(outcomes[1]?.output).toEqual([]);
+      expect(outcomes[2]?.output).toMatchObject({
+        id: 'docker-cache',
+        body: '# Docker cache\n\nRun `docker builder prune`.',
+      });
+    }),
+  );
+
+  it.effect('write a new note, replace one and delete one, each named in the output', () =>
+    Effect.gen(function* () {
+      const { state, outcomes } = yield* call([
+        { tool: 'write_note', input: note },
+        { tool: 'write_note', input: { ...note, id: 'docker-cache', replace: true } },
+        { tool: 'delete_note', input: { id: 'pi-note' } },
+      ]);
+      expect(outcomes.map((outcome) => [outcome.isError, outcome.output])).toEqual([
+        [false, 'Wrote the new note pi-note.'],
+        [false, 'Replaced the note docker-cache.'],
+        [false, 'Deleted the note pi-note.'],
+      ]);
+      expect(state.memoryCore.entries.get('docker-cache')).toMatchObject({
+        summary: 'Pi kept this.',
+        created: '2026-12-01T08:00:00.000Z',
+      });
+      expect(state.memoryCore.entries.has('pi-note')).toBe(false);
+    }),
+  );
+
+  it.effect('refuse an existing id, a missing note and a failed check with a reason', () =>
+    Effect.gen(function* () {
+      const { state, outcomes } = yield* call([
+        { tool: 'write_note', input: { ...note, id: 'docker-cache' } },
+        { tool: 'write_note', input: { ...note, id: 'nope', replace: true } },
+        { tool: 'delete_note', input: { id: 'nope' } },
+        { tool: 'read_note', input: { id: 'nope' } },
+        { tool: 'write_note', input: { ...note, planet: 'pluto' } },
+      ]);
+      expect(outcomes.map((outcome) => outcome.isError)).toEqual([true, true, true, true, true]);
+      expect(outcomes.map((outcome) => outcome.output)).toEqual([
+        'A note docker-cache exists. Read it and write it again with replace: true, keeping what still holds.',
+        'There is no note nope. Write it without replace to make it.',
+        'There is no note nope.',
+        'There is no note nope.',
+        'There is no planet pluto.',
+      ]);
+      expect(state.memoryCore.commits).toEqual([]);
+    }),
+  );
+
+  it.effect('refuse without a memory core', () =>
+    Effect.gen(function* () {
+      const { outcomes } = yield* call(
+        [
+          { tool: 'search_notes', input: {} },
+          { tool: 'write_note', input: note },
+        ],
+        (state) => {
+          state.memoryCore.configured = false;
+        },
+      );
+      expect(outcomes.map((outcome) => outcome.output)).toEqual([
+        'The instance has no memory core, so there are no notes.',
+        'The instance has no memory core, so there are no notes.',
+      ]);
+    }),
+  );
+
+  it.effect('refuse when the memory core cannot be written, and keep an unpushed note', () =>
+    Effect.gen(function* () {
+      const failing = yield* call(
+        [
+          { tool: 'write_note', input: note },
+          { tool: 'read_note', input: { id: 'docker-cache' } },
+        ],
+        (state) => {
+          state.memoryCore.entries.set(kept.id, kept);
+          state.memoryCore.failure = 'git push failed';
+        },
+      );
+      expect(failing.outcomes[0]?.output).toBe(
+        'The memory core cannot be read or written: git push failed',
+      );
+
+      const unpushed = yield* call(
+        [{ tool: 'delete_note', input: { id: 'docker-cache' } }],
+        (state) => {
+          state.memoryCore.entries.set(kept.id, kept);
+          state.memoryCore.pushFailure = 'Gitea is down';
+        },
+      );
+      expect(unpushed.outcomes[0]).toMatchObject({
+        isError: false,
+        output:
+          'Deleted the note docker-cache. It goes out with the next change of the memory core.',
+      });
+    }),
+  );
+
+  it.effect('refuse to read or delete without a memory core', () =>
+    Effect.gen(function* () {
+      const { outcomes } = yield* call(
+        [
+          { tool: 'read_note', input: { id: 'docker-cache' } },
+          { tool: 'delete_note', input: { id: 'docker-cache' } },
+        ],
+        (state) => {
+          state.memoryCore.configured = false;
+        },
+      );
+      expect(outcomes.map((outcome) => outcome.isError)).toEqual([true, true]);
+    }),
+  );
+
+  it('show the note id in the row of a note tool, never its body', () => {
+    expect(describeBrainstormCall('write_note', { id: 'pi-note', body: 'secret' })).toEqual({
+      target: 'note pi-note',
+    });
+    expect(describeBrainstormCall('search_notes', { planet: 'app', q: 'x' })).toEqual({
+      target: 'app',
+    });
+  });
+
+  it('tell Pi to keep what is worth keeping as notes, and to search first', () => {
+    expect(BRAINSTORM_INSTRUCTIONS).toContain('search_notes');
+    expect(BRAINSTORM_INSTRUCTIONS).toContain('write_note');
+    expect(BRAINSTORM_INSTRUCTIONS).toContain('delete_note');
+  });
 });

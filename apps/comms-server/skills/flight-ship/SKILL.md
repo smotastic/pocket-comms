@@ -46,6 +46,8 @@ Types: `feat` (behaviour a user or caller can observe) · `fix` · `refactor` ·
 
 3. Attach it to your conversation with the `comms-attach-pull-request` skill.
 4. In a full flight, the flight archive gets the result right before the merge (below).
+5. Before you finish, check what you learned in this work and keep it with the `comms-notes`
+   skill, or decide that nothing is worth a note.
 
 ## CI and merge
 

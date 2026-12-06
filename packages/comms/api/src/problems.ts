@@ -58,6 +58,14 @@ export const problems = {
         detail: `The memory core has no note ${error.id}.`,
       }),
     ),
+  noteExists: (error: { readonly id: string }) =>
+    Effect.fail(
+      conflictProblem({
+        slug: 'note-exists',
+        title: 'The note exists',
+        detail: `The memory core has a note ${error.id} already; replace it with PUT /api/v1/memory/notes/${error.id}.`,
+      }),
+    ),
   investigationExists: (error: { readonly id: string; readonly branch: string }) =>
     Effect.fail(
       conflictProblem({

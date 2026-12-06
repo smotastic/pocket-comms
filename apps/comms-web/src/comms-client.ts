@@ -30,7 +30,7 @@ import {
   type Subagent,
   SubagentEvent,
   type TaskCreated,
-  type TodoList,
+  type TodoSummary,
   type Todo,
   type MemoryTodoList,
   type NoteList,
@@ -83,8 +83,7 @@ export interface LogbookQuery {
 export type AutopilotSettingsView = AutopilotView['settings'];
 export type NewTask = typeof CreateTaskRequest.Type;
 export type TaskCreatedView = typeof TaskCreated.Type;
-export type TodoListView = typeof TodoList.Type;
-export type TodoSummaryView = TodoListView['todos'][number];
+export type TodoSummaryView = typeof TodoSummary.Type;
 export type TodoView = typeof Todo.Type;
 export type TodoStateView = TodoView['otherFirings'][number]['state'];
 export type MemoryTodoListView = typeof MemoryTodoList.Type;
@@ -239,7 +238,6 @@ export interface CommsClient {
   /** Forgets the task start without sending anything. */
   readonly dismissTaskStart: (ref: string) => Promise<void>;
   /** The open to-dos of the memory core (spec 051), and whether the instance has one. */
-  readonly todos: () => Promise<TodoListView>;
   readonly todo: (id: string) => Promise<TodoView>;
   readonly markTodoDone: (id: string) => Promise<TodoView>;
   /** The memory core screen (spec 052): every to-do per alert, the notes and the changes. */
@@ -564,11 +562,10 @@ export const makeCommsClient = (baseUrl: string): CommsClient => {
       ),
     dismissTaskStart: (ref) =>
       run((api) => api.taskStarts.dismiss(agent(ref))).then(() => undefined),
-    todos: () => run((api) => api.todos.list()),
     todo: (id) => run((api) => api.todos.read({ params: { id } })),
     markTodoDone: (id) => run((api) => api.todos.done({ params: { id } })),
     memoryTodos: () => run((api) => api.memory.todos()),
-    notes: () => run((api) => api.memory.notes()),
+    notes: () => run((api) => api.memory.notes({ query: {} })),
     note: (id) => run((api) => api.memory.note({ params: { id } })),
     memoryChanges: () => run((api) => api.memory.changes()),
     investigate: (id, kind, model) =>

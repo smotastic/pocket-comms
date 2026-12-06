@@ -139,37 +139,7 @@ describe('TodosInbound.receive', () => {
   );
 });
 
-describe('TodosInbound.list and read', () => {
-  it.effect('lists the open to-dos and says when there is no memory core', () =>
-    Effect.gen(function* () {
-      const state = yield* FakeState;
-      yield* receive([firing()]);
-
-      const list = yield* TodosInbound.use((inbound) => inbound.list);
-      expect(list).toEqual({
-        configured: true,
-        todos: [
-          {
-            id: ID,
-            title: 'Disk is 84 % full',
-            source: 'alert',
-            planet: 'app',
-            status: 'open',
-            created: expect.any(String),
-            resolved: null,
-            investigation: null,
-          },
-        ],
-      });
-
-      state.memoryCore.configured = false;
-      expect(yield* TodosInbound.use((inbound) => inbound.list)).toEqual({
-        configured: false,
-        todos: [],
-      });
-    }).pipe(Effect.provide(layer())),
-  );
-
+describe('TodosInbound.read', () => {
   it.effect('reads one to-do with its details, and fails for an unknown id', () =>
     Effect.gen(function* () {
       yield* receive([firing({ generatorURL: 'http://prometheus/graph' })]);
@@ -219,7 +189,7 @@ describe('TodosInbound.read, other firings', () => {
 });
 
 describe('TodosInbound.done', () => {
-  it.effect('marks the to-do done, which leaves the list', () =>
+  it.effect('marks the to-do done', () =>
     Effect.gen(function* () {
       const state = yield* FakeState;
       yield* receive([firing()]);
@@ -231,7 +201,7 @@ describe('TodosInbound.done', () => {
         message: `Mark to-do ${ID} done`,
         ids: [ID],
       });
-      expect((yield* TodosInbound.use((inbound) => inbound.list)).todos).toEqual([]);
+      expect(state.memoryCore.entries.get(ID)).toMatchObject({ status: 'done' });
     }).pipe(Effect.provide(layer())),
   );
 });

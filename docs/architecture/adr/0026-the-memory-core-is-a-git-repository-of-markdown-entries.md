@@ -6,6 +6,15 @@
   in the flight archive); issue #45
 - **Approved by:** the owner's grilling of 2026-12-05 (issue #45, flight rules, section 2)
 
+> **Amendment (2026-12-06, spec 055, issue #208).** Notes are filled. A note adds `updated`,
+> `planet` (`null` for every planet) and `summary` (one line) to the base frontmatter; an older
+> note reads with `updated` as `created`, no planet and an empty summary. Agents (the
+> `comms-notes` skill) and the brainstorm create, replace and delete notes alone through the API,
+> one commit each, with no approval by the owner, who sees every change on the memory core
+> screen. Every memory core endpoint lives under `/api/v1/memory`: `POST /memory/alerts`,
+> `/memory/todos/{id}...` and `/memory/notes...`; the old `/alerts` and `/todos` paths are gone
+> in the same release. Approved by the owner's grilling of 2026-12-06.
+
 ## TL;DR
 
 Pocket Comms gets a **memory core**: one git repository per instance of Markdown entries (to-dos

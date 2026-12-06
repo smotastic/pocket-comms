@@ -3850,6 +3850,23 @@
             },
             "type": "array"
           },
+          "planet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The planet the note is about; null for every planet or none.",
+            "examples": ["pocket-cloud"]
+          },
+          "summary": {
+            "description": "One line that says what the note holds; empty for a note from before spec 055.",
+            "examples": ["docker builder prune frees the disk when the build cache fills it."],
+            "type": "string"
+          },
           "tags": {
             "description": "The tags.",
             "examples": [["disk"]],
@@ -3862,9 +3879,110 @@
             "description": "The note's first heading, or its id.",
             "examples": ["Disk fills from the Docker build cache"],
             "type": "string"
+          },
+          "updated": {
+            "description": "An ISO time.",
+            "examples": ["2026-12-05T08:14:30.000Z"],
+            "type": "string"
           }
         },
-        "required": ["id", "title", "tags", "created", "body", "links"],
+        "required": [
+          "id",
+          "title",
+          "tags",
+          "created",
+          "summary",
+          "planet",
+          "updated",
+          "body",
+          "links"
+        ],
+        "type": "object"
+      },
+      "NoteCreateRequest": {
+        "additionalProperties": false,
+        "description": "A new note and its id.",
+        "properties": {
+          "body": {
+            "description": "The body, Markdown, 1 to 20 000 characters; its first `# ` heading is the title, and `[[id]]` links another entry.",
+            "examples": ["# Disk fills from the Docker build cache\n\nRun `docker builder prune`."],
+            "type": "string"
+          },
+          "id": {
+            "description": "The note's id.",
+            "examples": ["docker-build-cache"],
+            "pattern": "^[A-Za-z0-9._-]{1,100}$",
+            "type": "string"
+          },
+          "planet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The planet the note is about, one of the instance's planets; null for every planet.",
+            "examples": ["pocket-cloud"]
+          },
+          "summary": {
+            "description": "One line, 1 to 200 characters, that says what the note holds.",
+            "examples": ["docker builder prune frees the disk when the build cache fills it."],
+            "type": "string"
+          },
+          "tags": {
+            "description": "At most 20 tags, each one word of letters, digits, -, _, / or . (up to 50 characters); duplicates are dropped.",
+            "examples": [["disk", "docker"]],
+            "items": {
+              "description": "A tag.",
+              "examples": ["docker"],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["id", "summary", "planet", "tags", "body"],
+        "type": "object"
+      },
+      "NoteInput": {
+        "additionalProperties": false,
+        "description": "What a write of a note sends.",
+        "properties": {
+          "body": {
+            "description": "The body, Markdown, 1 to 20 000 characters; its first `# ` heading is the title, and `[[id]]` links another entry.",
+            "examples": ["# Disk fills from the Docker build cache\n\nRun `docker builder prune`."],
+            "type": "string"
+          },
+          "planet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The planet the note is about, one of the instance's planets; null for every planet.",
+            "examples": ["pocket-cloud"]
+          },
+          "summary": {
+            "description": "One line, 1 to 200 characters, that says what the note holds.",
+            "examples": ["docker builder prune frees the disk when the build cache fills it."],
+            "type": "string"
+          },
+          "tags": {
+            "description": "At most 20 tags, each one word of letters, digits, -, _, / or . (up to 50 characters); duplicates are dropped.",
+            "examples": [["disk", "docker"]],
+            "items": {
+              "description": "A tag.",
+              "examples": ["docker"],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["summary", "planet", "tags", "body"],
         "type": "object"
       },
       "NoteLink": {
@@ -3927,6 +4045,23 @@
             "pattern": "^[A-Za-z0-9._-]{1,100}$",
             "type": "string"
           },
+          "planet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The planet the note is about; null for every planet or none.",
+            "examples": ["pocket-cloud"]
+          },
+          "summary": {
+            "description": "One line that says what the note holds; empty for a note from before spec 055.",
+            "examples": ["docker builder prune frees the disk when the build cache fills it."],
+            "type": "string"
+          },
           "tags": {
             "description": "The tags.",
             "examples": [["disk"]],
@@ -3939,9 +4074,93 @@
             "description": "The note's first heading, or its id.",
             "examples": ["Disk fills from the Docker build cache"],
             "type": "string"
+          },
+          "updated": {
+            "description": "An ISO time.",
+            "examples": ["2026-12-05T08:14:30.000Z"],
+            "type": "string"
           }
         },
-        "required": ["id", "title", "tags", "created"],
+        "required": ["id", "title", "tags", "created", "summary", "planet", "updated"],
+        "type": "object"
+      },
+      "Note_1": {
+        "additionalProperties": false,
+        "description": "One note with its body.",
+        "properties": {
+          "body": {
+            "description": "The body, Markdown.",
+            "examples": [
+              "# Disk fills from the Docker build cache\n\nSee [[2026-12-04-disk-full]]."
+            ],
+            "type": "string"
+          },
+          "created": {
+            "description": "An ISO time.",
+            "examples": ["2026-12-05T08:14:30.000Z"],
+            "type": "string"
+          },
+          "id": {
+            "description": "The note's id.",
+            "examples": ["docker-build-cache"],
+            "pattern": "^[A-Za-z0-9._-]{1,100}$",
+            "type": "string"
+          },
+          "links": {
+            "description": "The entries the wiki links `[[id]]` name; a link to no entry is left out.",
+            "examples": [[]],
+            "items": {
+              "$ref": "#/components/schemas/NoteLink"
+            },
+            "type": "array"
+          },
+          "planet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The planet the note is about; null for every planet or none.",
+            "examples": ["pocket-cloud"]
+          },
+          "summary": {
+            "description": "One line that says what the note holds; empty for a note from before spec 055.",
+            "examples": ["docker builder prune frees the disk when the build cache fills it."],
+            "type": "string"
+          },
+          "tags": {
+            "description": "The tags.",
+            "examples": [["disk"]],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "description": "The note's first heading, or its id.",
+            "examples": ["Disk fills from the Docker build cache"],
+            "type": "string"
+          },
+          "updated": {
+            "description": "An ISO time.",
+            "examples": ["2026-12-05T08:14:30.000Z"],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "tags",
+          "created",
+          "summary",
+          "planet",
+          "updated",
+          "body",
+          "links"
+        ],
         "type": "object"
       },
       "OtherFiring": {
@@ -5459,101 +5678,6 @@
           }
         },
         "required": ["label", "url"],
-        "type": "object"
-      },
-      "TodoList": {
-        "additionalProperties": false,
-        "description": "The open to-dos of the memory core.",
-        "properties": {
-          "configured": {
-            "description": "The instance has a memory core.",
-            "examples": [true],
-            "type": "boolean"
-          },
-          "todos": {
-            "description": "The open to-dos, newest first.",
-            "examples": [[]],
-            "items": {
-              "$ref": "#/components/schemas/TodoSummary"
-            },
-            "type": "array"
-          }
-        },
-        "required": ["configured", "todos"],
-        "type": "object"
-      },
-      "TodoSummary": {
-        "additionalProperties": false,
-        "description": "A to-do as the lists show it.",
-        "properties": {
-          "created": {
-            "description": "An ISO time.",
-            "examples": ["2026-12-05T08:14:30.000Z"],
-            "type": "string"
-          },
-          "id": {
-            "description": "The to-do's id.",
-            "examples": ["2026-12-05-vm-disk-filling"],
-            "pattern": "^[A-Za-z0-9._-]{1,100}$",
-            "type": "string"
-          },
-          "investigation": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/InvestigationRef"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The investigation, when one started.",
-            "examples": [null]
-          },
-          "planet": {
-            "description": "The planet an investigation runs on.",
-            "examples": ["pocket-cloud"],
-            "type": "string"
-          },
-          "resolved": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When its alert resolved.",
-            "examples": [null]
-          },
-          "source": {
-            "description": "Where the to-do comes from.",
-            "enum": ["alert"],
-            "examples": ["alert"],
-            "type": "string"
-          },
-          "status": {
-            "description": "Open work, or done.",
-            "enum": ["open", "done"],
-            "examples": ["open"],
-            "type": "string"
-          },
-          "title": {
-            "description": "The title.",
-            "examples": ["Disk is 84 % full"],
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "source",
-          "planet",
-          "status",
-          "created",
-          "resolved",
-          "investigation"
-        ],
         "type": "object"
       },
       "TypeRequest": {
@@ -8014,68 +8138,6 @@
         "tags": ["Usage"]
       }
     },
-    "/api/v1/alerts": {
-      "post": {
-        "description": "Takes an Alertmanager or Grafana webhook and writes one to-do per alert firing in the memory core: a new firing adds an open to-do and notifies the owner, a repeat updates it, a resolve closes a to-do nobody investigates. `503` when the instance has no memory core, or the write failed; a to-do that was committed but not pushed is pushed by the next call.",
-        "operationId": "alerts.receive",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AlertWebhook"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AlertsReceived"
-                }
-              }
-            },
-            "description": "What the alerts did to the to-dos."
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
-                }
-              }
-            },
-            "description": "The caller may not use this service."
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblemEncoded"
-                }
-              }
-            },
-            "description": "The request is invalid. `errors` names every failed field."
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
-                }
-              }
-            },
-            "description": "A system the service depends on cannot be reached; try again later."
-          }
-        },
-        "security": [],
-        "summary": "Receive alerts",
-        "tags": ["Alerts"]
-      }
-    },
     "/api/v1/autopilot": {
       "get": {
         "description": "Its settings, whether the window is open, the planets at autopilot, and the current or latest window with its triage and the missions it sent (spec 038).",
@@ -9045,6 +9107,68 @@
         "tags": ["Logbook"]
       }
     },
+    "/api/v1/memory/alerts": {
+      "post": {
+        "description": "Takes an Alertmanager or Grafana webhook and writes one to-do per alert firing in the memory core: a new firing adds an open to-do and notifies the owner, a repeat updates it, a resolve closes a to-do nobody investigates. `503` when the instance has no memory core, or the write failed; a to-do that was committed but not pushed is pushed by the next call.",
+        "operationId": "alerts.receive",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertWebhook"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertsReceived"
+                }
+              }
+            },
+            "description": "What the alerts did to the to-dos."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Receive alerts",
+        "tags": ["Alerts"]
+      }
+    },
     "/api/v1/memory/changes": {
       "get": {
         "description": "The entries the memory core's latest 50 commits that change an entry added, changed or removed, newest first, also commits from outside Pocket Comms.",
@@ -9099,9 +9223,46 @@
     },
     "/api/v1/memory/notes": {
       "get": {
-        "description": "Every note of the memory core that Pocket Comms can read, newest first.",
+        "description": "The notes of the memory core that Pocket Comms can read and that pass every given filter, newest first.",
         "operationId": "memory.notes",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "Only the notes of this planet and the notes without a planet.",
+            "example": "pocket-cloud",
+            "in": "query",
+            "name": "planet",
+            "required": false,
+            "schema": {
+              "description": "Only the notes of this planet and the notes without a planet.",
+              "examples": ["pocket-cloud"],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the notes with this tag.",
+            "example": "docker",
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "description": "Only the notes with this tag.",
+              "examples": ["docker"],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the notes whose title, summary, tags or body contain this text, ignoring case.",
+            "example": "build cache",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "Only the notes whose title, summary, tags or body contain this text, ignoring case.",
+              "examples": ["build cache"],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -9147,9 +9308,146 @@
         "security": [],
         "summary": "List the notes",
         "tags": ["Memory core"]
+      },
+      "post": {
+        "description": "Writes `notes/<id>.md` as one commit of the memory core (spec 055). `409` when a file with this id exists, readable or not; `422` names each field that fails a check; `503` when the memory core cannot be written, or the note was committed but not pushed yet: then it is saved, goes out with the next write, and a retry answers `409`.",
+        "operationId": "memory.createNote",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Note"
+                }
+              }
+            },
+            "description": "One note with its body."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictProblemEncoded"
+                }
+              }
+            },
+            "description": "The request conflicts with the current state of the resource."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Create a note",
+        "tags": ["Memory core"]
       }
     },
     "/api/v1/memory/notes/{id}": {
+      "delete": {
+        "description": "Removes the note as one commit. `404` when no note has this id.",
+        "operationId": "memory.deleteNote",
+        "parameters": [
+          {
+            "description": "The note's id.",
+            "example": "docker-build-cache",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The note's id.",
+              "examples": ["docker-build-cache"],
+              "pattern": "^[A-Za-z0-9._-]{1,100}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
+                }
+              }
+            },
+            "description": "The resource does not exist."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Delete a note",
+        "tags": ["Memory core"]
+      },
       "get": {
         "description": "One note with its Markdown body and the entries its wiki links name.",
         "operationId": "memory.note",
@@ -9173,7 +9471,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Note"
+                  "$ref": "#/components/schemas/Note_1"
                 }
               }
             },
@@ -9222,6 +9520,90 @@
         },
         "security": [],
         "summary": "Read a note",
+        "tags": ["Memory core"]
+      },
+      "put": {
+        "description": "Replaces the note as a whole as one commit; `created` stays and `updated` moves. `404` when no note has this id.",
+        "operationId": "memory.replaceNote",
+        "parameters": [
+          {
+            "description": "The note's id.",
+            "example": "docker-build-cache",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The note's id.",
+              "examples": ["docker-build-cache"],
+              "pattern": "^[A-Za-z0-9._-]{1,100}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Note_1"
+                }
+              }
+            },
+            "description": "One note with its body."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
+                }
+              }
+            },
+            "description": "The resource does not exist."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Replace a note",
         "tags": ["Memory core"]
       }
     },
@@ -9275,6 +9657,340 @@
         "security": [],
         "summary": "List every to-do per alert",
         "tags": ["Memory core"]
+      }
+    },
+    "/api/v1/memory/todos/{id}": {
+      "get": {
+        "description": "One to-do with its alert, links, diagnosis and investigation.",
+        "operationId": "todos.read",
+        "parameters": [
+          {
+            "description": "The to-do's id.",
+            "example": "2026-12-05-vm-disk-filling",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The to-do's id.",
+              "examples": ["2026-12-05-vm-disk-filling"],
+              "pattern": "^[A-Za-z0-9._-]{1,100}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Todo"
+                }
+              }
+            },
+            "description": "One to-do with its details."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
+                }
+              }
+            },
+            "description": "The resource does not exist."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Read a to-do",
+        "tags": ["To-dos"]
+      }
+    },
+    "/api/v1/memory/todos/{id}/diagnosis": {
+      "post": {
+        "description": "The investigation's diagnosis, written as the to-do's `## Diagnosis`; it replaces an earlier one.",
+        "operationId": "todos.diagnose",
+        "parameters": [
+          {
+            "description": "The to-do's id.",
+            "example": "2026-12-05-vm-disk-filling",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The to-do's id.",
+              "examples": ["2026-12-05-vm-disk-filling"],
+              "pattern": "^[A-Za-z0-9._-]{1,100}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagnosisRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Todo"
+                }
+              }
+            },
+            "description": "One to-do with its details."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
+                }
+              }
+            },
+            "description": "The resource does not exist."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Write a to-do's diagnosis",
+        "tags": ["To-dos"]
+      }
+    },
+    "/api/v1/memory/todos/{id}/done": {
+      "post": {
+        "description": "Closes the to-do.",
+        "operationId": "todos.done",
+        "parameters": [
+          {
+            "description": "The to-do's id.",
+            "example": "2026-12-05-vm-disk-filling",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The to-do's id.",
+              "examples": ["2026-12-05-vm-disk-filling"],
+              "pattern": "^[A-Za-z0-9._-]{1,100}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Todo"
+                }
+              }
+            },
+            "description": "One to-do with its details."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
+                }
+              }
+            },
+            "description": "The resource does not exist."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Mark a to-do done",
+        "tags": ["To-dos"]
+      }
+    },
+    "/api/v1/memory/todos/{id}/investigate": {
+      "post": {
+        "description": "Starts a task as `POST /tasks` does on the to-do's planet, on `chore/investigate-<id>`, with the agent and the alert as its first prompt, and names the investigation in the to-do. `409` when the to-do has one already.",
+        "operationId": "todos.investigate",
+        "parameters": [
+          {
+            "description": "The to-do's id.",
+            "example": "2026-12-05-vm-disk-filling",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The to-do's id.",
+              "examples": ["2026-12-05-vm-disk-filling"],
+              "pattern": "^[A-Za-z0-9._-]{1,100}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestigateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationStarted"
+                }
+              }
+            },
+            "description": "The investigation's new task, and its agent."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
+                }
+              }
+            },
+            "description": "The resource does not exist."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictProblemEncoded"
+                }
+              }
+            },
+            "description": "The request conflicts with the current state of the resource."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Investigate a to-do",
+        "tags": ["To-dos"]
       }
     },
     "/api/v1/missions": {
@@ -11217,392 +11933,6 @@
         "tags": ["Tasks"]
       }
     },
-    "/api/v1/todos": {
-      "get": {
-        "description": "The open to-dos of the memory core, newest first.",
-        "operationId": "todos.list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TodoList"
-                }
-              }
-            },
-            "description": "The open to-dos of the memory core."
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
-                }
-              }
-            },
-            "description": "The caller may not use this service."
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblemEncoded"
-                }
-              }
-            },
-            "description": "The request is invalid. `errors` names every failed field."
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
-                }
-              }
-            },
-            "description": "A system the service depends on cannot be reached; try again later."
-          }
-        },
-        "security": [],
-        "summary": "List the open to-dos",
-        "tags": ["To-dos"]
-      }
-    },
-    "/api/v1/todos/{id}": {
-      "get": {
-        "description": "One to-do with its alert, links, diagnosis and investigation.",
-        "operationId": "todos.read",
-        "parameters": [
-          {
-            "description": "The to-do's id.",
-            "example": "2026-12-05-vm-disk-filling",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "description": "The to-do's id.",
-              "examples": ["2026-12-05-vm-disk-filling"],
-              "pattern": "^[A-Za-z0-9._-]{1,100}$",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Todo"
-                }
-              }
-            },
-            "description": "One to-do with its details."
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
-                }
-              }
-            },
-            "description": "The caller may not use this service."
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
-                }
-              }
-            },
-            "description": "The resource does not exist."
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblemEncoded"
-                }
-              }
-            },
-            "description": "The request is invalid. `errors` names every failed field."
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
-                }
-              }
-            },
-            "description": "A system the service depends on cannot be reached; try again later."
-          }
-        },
-        "security": [],
-        "summary": "Read a to-do",
-        "tags": ["To-dos"]
-      }
-    },
-    "/api/v1/todos/{id}/diagnosis": {
-      "post": {
-        "description": "The investigation's diagnosis, written as the to-do's `## Diagnosis`; it replaces an earlier one.",
-        "operationId": "todos.diagnose",
-        "parameters": [
-          {
-            "description": "The to-do's id.",
-            "example": "2026-12-05-vm-disk-filling",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "description": "The to-do's id.",
-              "examples": ["2026-12-05-vm-disk-filling"],
-              "pattern": "^[A-Za-z0-9._-]{1,100}$",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DiagnosisRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Todo"
-                }
-              }
-            },
-            "description": "One to-do with its details."
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
-                }
-              }
-            },
-            "description": "The caller may not use this service."
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
-                }
-              }
-            },
-            "description": "The resource does not exist."
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblemEncoded"
-                }
-              }
-            },
-            "description": "The request is invalid. `errors` names every failed field."
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
-                }
-              }
-            },
-            "description": "A system the service depends on cannot be reached; try again later."
-          }
-        },
-        "security": [],
-        "summary": "Write a to-do's diagnosis",
-        "tags": ["To-dos"]
-      }
-    },
-    "/api/v1/todos/{id}/done": {
-      "post": {
-        "description": "Closes the to-do.",
-        "operationId": "todos.done",
-        "parameters": [
-          {
-            "description": "The to-do's id.",
-            "example": "2026-12-05-vm-disk-filling",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "description": "The to-do's id.",
-              "examples": ["2026-12-05-vm-disk-filling"],
-              "pattern": "^[A-Za-z0-9._-]{1,100}$",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Todo"
-                }
-              }
-            },
-            "description": "One to-do with its details."
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
-                }
-              }
-            },
-            "description": "The caller may not use this service."
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
-                }
-              }
-            },
-            "description": "The resource does not exist."
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblemEncoded"
-                }
-              }
-            },
-            "description": "The request is invalid. `errors` names every failed field."
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
-                }
-              }
-            },
-            "description": "A system the service depends on cannot be reached; try again later."
-          }
-        },
-        "security": [],
-        "summary": "Mark a to-do done",
-        "tags": ["To-dos"]
-      }
-    },
-    "/api/v1/todos/{id}/investigate": {
-      "post": {
-        "description": "Starts a task as `POST /tasks` does on the to-do's planet, on `chore/investigate-<id>`, with the agent and the alert as its first prompt, and names the investigation in the to-do. `409` when the to-do has one already.",
-        "operationId": "todos.investigate",
-        "parameters": [
-          {
-            "description": "The to-do's id.",
-            "example": "2026-12-05-vm-disk-filling",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "description": "The to-do's id.",
-              "examples": ["2026-12-05-vm-disk-filling"],
-              "pattern": "^[A-Za-z0-9._-]{1,100}$",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InvestigateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvestigationStarted"
-                }
-              }
-            },
-            "description": "The investigation's new task, and its agent."
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
-                }
-              }
-            },
-            "description": "The caller may not use this service."
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
-                }
-              }
-            },
-            "description": "The resource does not exist."
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConflictProblemEncoded"
-                }
-              }
-            },
-            "description": "The request conflicts with the current state of the resource."
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblemEncoded"
-                }
-              }
-            },
-            "description": "The request is invalid. `errors` names every failed field."
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
-                }
-              }
-            },
-            "description": "A system the service depends on cannot be reached; try again later."
-          }
-        },
-        "security": [],
-        "summary": "Investigate a to-do",
-        "tags": ["To-dos"]
-      }
-    },
     "/api/v1/usage": {
       "get": {
         "description": "Claude's usage limits from the newest mission report, and the live agents' usage since `since`.",
@@ -11740,7 +12070,7 @@
       "name": "To-dos"
     },
     {
-      "description": "The memory core screen: to-dos per alert, notes and recent changes (spec 052).",
+      "description": "The memory core screen: to-dos per alert, notes and recent changes (spec 052); the notes agents and the brainstorm keep (spec 055).",
       "name": "Memory core"
     },
     {

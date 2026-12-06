@@ -291,7 +291,8 @@ An entry for open work, such as one an alert made; it is **open** or **done**.
 _Avoid_: task (that is a new task's), ticket, issue (that is the tracker's)
 
 **Note**:
-An entry that holds knowledge; a to-do can come from a note.
+An entry that holds knowledge that outlives one agent, with a one-line summary and a planet (or
+none); agents and the brainstorm keep and curate notes alone. A to-do can come from a note.
 _Avoid_: memo, page
 
 **Alert**:

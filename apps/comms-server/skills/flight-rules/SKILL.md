@@ -56,6 +56,9 @@ Everything else you decide yourself and say what you decided in the pull request
    an ADR or a spec note with its reason.
 5. **English** for every repository artifact, in the words of the planet's glossary when it has
    one, never its _Avoid_ words.
+6. **Read the notes first, keep what you learn.** Before work, read the memory core's notes for
+   your planet and for every planet with the `comms-notes` skill. Keep what you learn that the
+   next agent should know as a note, and fix or delete a note you find wrong.
 
 ## 5. How to ask the owner
 

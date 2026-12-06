@@ -73,3 +73,9 @@ GET /api/v1/missions added the new `released` enum value to the `log/items/state
 GET /api/v1/autopilot added the new `released` enum value to the `night/anyOf[subschema #1]/sent/items/state` response property for the response status `200`
 PUT /api/v1/autopilot/settings added the new `released` enum value to the `night/anyOf[subschema #1]/sent/items/state` response property for the response status `200`
 GET /api/v1/activity added `subschema #8` to the `events/items/` response property `anyOf` list for the response status `200`
+POST /api/v1/alerts api path removed without deprecation
+GET /api/v1/todos api path removed without deprecation
+GET /api/v1/todos/{id} api path removed without deprecation
+POST /api/v1/todos/{id}/diagnosis api path removed without deprecation
+POST /api/v1/todos/{id}/done api path removed without deprecation
+POST /api/v1/todos/{id}/investigate api path removed without deprecation

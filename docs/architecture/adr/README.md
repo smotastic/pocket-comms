@@ -51,4 +51,4 @@ spec and plan approval became the grilling (ADR 0016).
 | [0023](0023-flight-artifacts-live-in-the-instances-flight-archive.md)                     | Flight artifacts live in the instance's flight archive                      | Accepted                                 |
 | [0024](0024-the-logbook-lives-in-postgresql.md)                                           | The logbook lives in PostgreSQL                                             | Accepted                                 |
 | [0025](0025-a-standalone-install-from-a-release-tarball-and-one-configuration-file.md)    | A standalone install from a release tarball and one configuration file      | Accepted                                 |
-| [0026](0026-the-memory-core-is-a-git-repository-of-markdown-entries.md)                   | The memory core is a git repository of Markdown entries                     | Accepted                                 |
+| [0026](0026-the-memory-core-is-a-git-repository-of-markdown-entries.md)                   | The memory core is a git repository of Markdown entries                     | Accepted (amended by spec 055)           |

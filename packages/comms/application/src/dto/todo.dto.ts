@@ -39,12 +39,6 @@ export interface TodoDto extends Omit<TodoSummaryDto, 'investigation'> {
   }>;
 }
 
-/** The open to-dos, newest first; `configured` is false without a memory core. */
-export interface TodoListDto {
-  readonly configured: boolean;
-  readonly todos: ReadonlyArray<TodoSummaryDto>;
-}
-
 /** What a webhook's alerts did: the new to-dos and the changed ones, by id. */
 export interface AlertsReceivedDto {
   readonly created: ReadonlyArray<string>;

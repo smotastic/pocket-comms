@@ -4,7 +4,7 @@ import {
   MissionBotError,
   MissionBotOutbound,
 } from '@pocket-comms/comms-application';
-import { parseEntry, renderTodo, type Todo } from '@pocket-comms/comms-domain';
+import { parseEntry, renderTodo, type Note, type Todo } from '@pocket-comms/comms-domain';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { execFileSync } from 'node:child_process';
@@ -93,13 +93,25 @@ const checkout = (bare: string) => {
 
 const state = () => mkdtempSync(join(tmpdir(), 'comms-state-'));
 
+const note = (overrides: Partial<Note> = {}): Note => ({
+  id: 'worktree-no-git-identity',
+  kind: 'note',
+  created: '2026-12-06T10:00:00.000Z',
+  updated: '2026-12-06T10:00:00.000Z',
+  planet: 'pocket-comms',
+  summary: 'Worktrees have no git identity.',
+  tags: ['git'],
+  body: '# Worktrees have no git identity',
+  ...overrides,
+});
+
 // Every test runs real git against a local bare repository; on a busy machine that takes a while.
 describe('the memory core', { timeout: 30_000 }, () => {
   it.effect('writes the first to-do to an empty repository with the README and folders', () =>
     Effect.gen(function* () {
       const { root, bare } = forge();
       const core = yield* outbound(root, state());
-      yield* core.write([todo()], 'Add to-do 2026-12-05-vm-disk-filling');
+      yield* core.write({ entries: [todo()] }, 'Add to-do 2026-12-05-vm-disk-filling');
 
       const owner = checkout(bare);
       expect(existsSync(join(owner, 'README.md'))).toBe(true);
@@ -117,7 +129,7 @@ describe('the memory core', { timeout: 30_000 }, () => {
     Effect.gen(function* () {
       const { root, bare } = forge();
       const core = yield* outbound(root, state());
-      yield* core.write([todo()], 'Add');
+      yield* core.write({ entries: [todo()] }, 'Add');
       const owner = checkout(bare);
       writeFileSync(join(owner, 'todos', 'other.md'), renderTodo(todo({ id: 'other' })));
       writeFileSync(join(owner, 'todos', 'broken.md'), '# not an entry');
@@ -138,8 +150,8 @@ describe('the memory core', { timeout: 30_000 }, () => {
     Effect.gen(function* () {
       const { root, bare } = forge();
       const core = yield* outbound(root, state());
-      yield* core.write([todo()], 'Add');
-      yield* core.write([todo()], 'Again');
+      yield* core.write({ entries: [todo()] }, 'Add');
+      yield* core.write({ entries: [todo()] }, 'Again');
       expect(git(bare, 'rev-list', '--count', 'main').trim()).toBe('1');
     }),
   );
@@ -148,14 +160,14 @@ describe('the memory core', { timeout: 30_000 }, () => {
     Effect.gen(function* () {
       const { root, bare } = forge();
       const core = yield* outbound(root, state());
-      yield* core.write([todo()], 'Add');
+      yield* core.write({ entries: [todo()] }, 'Add');
       const owner = checkout(bare);
       writeFileSync(join(owner, 'notes', 'idea.md'), '# idea\n');
       git(owner, 'add', '-A');
       git(owner, 'commit', '-q', '-m', 'Note by hand');
       git(owner, 'push', '-q');
 
-      yield* core.write([todo({ status: 'done' })], 'Done');
+      yield* core.write({ entries: [todo({ status: 'done' })] }, 'Done');
       expect(git(bare, 'log', '--format=%s', 'main').trim().split('\n')).toEqual([
         'Done',
         'Note by hand',
@@ -169,19 +181,21 @@ describe('the memory core', { timeout: 30_000 }, () => {
       const { root, bare } = forge();
       const stateDir = state();
       const core = yield* outbound(root, stateDir);
-      yield* core.write([todo()], 'Add');
+      yield* core.write({ entries: [todo()] }, 'Add');
       // The bare repository refuses pushes for a while.
       const hook = join(bare, 'hooks', 'pre-receive');
       writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
 
-      const failed = yield* Effect.flip(core.write([todo({ status: 'done' })], 'Done'));
+      const failed = yield* Effect.flip(
+        core.write({ entries: [todo({ status: 'done' })] }, 'Done'),
+      );
       expect(failed._tag).toBe('MemoryCorePushError');
       expect(git(bare, 'rev-list', '--count', 'main').trim()).toBe('1');
       const clone = join(stateDir, 'memory-core');
       expect(git(clone, 'log', '-1', '--format=%s').trim()).toBe('Done');
 
       writeFileSync(hook, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-      yield* core.write([todo({ status: 'done', diagnosis: 'Cache.' })], 'Diagnosis');
+      yield* core.write({ entries: [todo({ status: 'done', diagnosis: 'Cache.' })] }, 'Diagnosis');
       expect(git(bare, 'log', '--format=%s', 'main').trim().split('\n')).toEqual([
         'Diagnosis',
         'Done',
@@ -194,7 +208,7 @@ describe('the memory core', { timeout: 30_000 }, () => {
     Effect.gen(function* () {
       const { root, bare } = forge();
       const core = yield* outbound(root, state());
-      yield* core.write([todo()], 'Add');
+      yield* core.write({ entries: [todo()] }, 'Add');
       const owner = checkout(bare);
       writeFileSync(join(owner, 'todos', 'renamed.md'), renderTodo(todo({ id: 'elsewhere' })));
       git(owner, 'add', '-A');
@@ -210,7 +224,9 @@ describe('the memory core', { timeout: 30_000 }, () => {
     Effect.gen(function* () {
       const { root, bare } = forge();
       const core = yield* outbound(root, state());
-      const failed = yield* Effect.flip(core.write([todo({ id: '../escape' })], 'Add'));
+      const failed = yield* Effect.flip(
+        core.write({ entries: [todo({ id: '../escape' })] }, 'Add'),
+      );
       expect(failed).toMatchObject({ _tag: 'MemoryCoreError' });
       expect(git(bare, 'rev-list', '--all', '--count').trim()).toBe('0');
     }),
@@ -220,10 +236,10 @@ describe('the memory core', { timeout: 30_000 }, () => {
     Effect.gen(function* () {
       const { root, bare } = forge();
       const core = yield* outbound(root, state());
-      yield* core.write([todo()], 'Add');
+      yield* core.write({ entries: [todo()] }, 'Add');
       const hook = join(bare, 'hooks', 'pre-receive');
       writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-      yield* Effect.flip(core.write([todo({ planet: 'local' })], 'Done locally'));
+      yield* Effect.flip(core.write({ entries: [todo({ planet: 'local' })] }, 'Done locally'));
       writeFileSync(hook, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
       const owner = checkout(bare);
       const file = join(owner, 'todos', '2026-12-05-vm-disk-filling.md');
@@ -231,7 +247,7 @@ describe('the memory core', { timeout: 30_000 }, () => {
       git(owner, 'commit', '-q', '-am', 'Edit by hand');
       git(owner, 'push', '-q');
 
-      yield* core.write([todo({ diagnosis: 'Cache.' })], 'Diagnosis');
+      yield* core.write({ entries: [todo({ diagnosis: 'Cache.' })] }, 'Diagnosis');
       expect(git(bare, 'log', '--format=%s', 'main').trim().split('\n')).toEqual([
         'Diagnosis',
         'Edit by hand',
@@ -245,12 +261,12 @@ describe('the memory core', { timeout: 30_000 }, () => {
       const { root, bare } = forge();
       const stateDir = state();
       const core = yield* outbound(root, stateDir);
-      yield* core.write([todo()], 'Add');
+      yield* core.write({ entries: [todo()] }, 'Add');
       const clone = join(stateDir, 'memory-core');
       writeFileSync(join(clone, 'todos', '2026-12-05-vm-disk-filling.md'), 'half written');
       writeFileSync(join(clone, 'todos', 'stray.md'), 'stray');
 
-      yield* core.write([todo({ status: 'done' })], 'Done');
+      yield* core.write({ entries: [todo({ status: 'done' })] }, 'Done');
       const owner = checkout(bare);
       expect(existsSync(join(owner, 'todos', 'stray.md'))).toBe(false);
       expect(git(bare, 'rev-list', '--count', 'main').trim()).toBe('2');
@@ -264,7 +280,7 @@ describe('the memory core', { timeout: 30_000 }, () => {
       mkdirSync(join(stateDir, 'memory-core'));
       git(join(stateDir, 'memory-core'), 'init', '-q', '-b', 'main');
       const core = yield* outbound(root, stateDir);
-      yield* core.write([todo()], 'Add');
+      yield* core.write({ entries: [todo()] }, 'Add');
       expect(git(bare, 'rev-list', '--count', 'main').trim()).toBe('1');
     }),
   );
@@ -273,7 +289,7 @@ describe('the memory core', { timeout: 30_000 }, () => {
     Effect.gen(function* () {
       const { root } = forge();
       const core = yield* outbound(root, state(), true);
-      const failed = yield* Effect.flip(core.write([todo()], 'Add'));
+      const failed = yield* Effect.flip(core.write({ entries: [todo()] }, 'Add'));
       expect(failed).toMatchObject({ _tag: 'MemoryCoreError' });
     }),
   );
@@ -282,8 +298,8 @@ describe('the memory core', { timeout: 30_000 }, () => {
     Effect.gen(function* () {
       const { root, bare } = forge();
       const core = yield* outbound(root, state());
-      yield* core.write([todo()], 'Add');
-      yield* core.write([todo({ status: 'done' })], 'Done');
+      yield* core.write({ entries: [todo()] }, 'Add');
+      yield* core.write({ entries: [todo({ status: 'done' })] }, 'Done');
       const owner = checkout(bare);
       writeFileSync(join(owner, 'notes', 'cache.md'), '---\nid: "cache"\n---\n');
       writeFileSync(join(owner, 'README.md'), 'Changed by hand.');
@@ -314,12 +330,69 @@ describe('the memory core', { timeout: 30_000 }, () => {
     }),
   );
 
+  it.effect('writes a note to its folder and removes it again (spec 055)', () =>
+    Effect.gen(function* () {
+      const { root, bare } = forge();
+      const core = yield* outbound(root, state());
+      yield* core.write({ entries: [note(), todo()] }, 'Add note worktree-no-git-identity');
+      const owner = checkout(bare);
+      const path = join(owner, 'notes', 'worktree-no-git-identity.md');
+      expect(parseEntry(readFileSync(path, 'utf-8'), 'worktree-no-git-identity')).toEqual(note());
+
+      yield* core.write(
+        { entries: [], removed: [{ kind: 'note', id: 'worktree-no-git-identity' }] },
+        'Remove note worktree-no-git-identity',
+      );
+      git(owner, 'pull', '-q');
+      expect(existsSync(path)).toBe(false);
+      expect(existsSync(join(owner, 'todos', '2026-12-05-vm-disk-filling.md'))).toBe(true);
+      expect(git(bare, 'log', '-1', '--format=%s', 'main').trim()).toBe(
+        'Remove note worktree-no-git-identity',
+      );
+    }),
+  );
+
+  it.effect('names every note file, also one it cannot read', () =>
+    Effect.gen(function* () {
+      const { root, bare } = forge();
+      const core = yield* outbound(root, state());
+      yield* core.write({ entries: [note()] }, 'Add');
+      const owner = checkout(bare);
+      writeFileSync(join(owner, 'notes', 'broken.md'), '# not an entry');
+      git(owner, 'add', '-A');
+      git(owner, 'commit', '-q', '-m', 'Broken by hand');
+      git(owner, 'push', '-q');
+
+      const read = yield* core.entries({ fresh: true });
+      expect([...read.noteFileIds].sort()).toEqual(['broken', 'worktree-no-git-identity']);
+      expect([...read.fileIds]).toEqual([]);
+    }),
+  );
+
+  it.effect('refuses to write or remove a note whose id is not a file name', () =>
+    Effect.gen(function* () {
+      const { root, bare } = forge();
+      const core = yield* outbound(root, state());
+      expect(
+        yield* Effect.flip(core.write({ entries: [note({ id: '../escape' })] }, 'Add')),
+      ).toMatchObject({ _tag: 'MemoryCoreError' });
+      expect(
+        yield* Effect.flip(
+          core.write({ entries: [], removed: [{ kind: 'todo', id: '../README' }] }, 'Remove'),
+        ),
+      ).toMatchObject({ _tag: 'MemoryCoreError' });
+      expect(git(bare, 'rev-list', '--all', '--count').trim()).toBe('0');
+    }),
+  );
+
   it.effect('says it is not configured without a setting', () =>
     Effect.gen(function* () {
       const core = yield* MemoryCoreOutbound.pipe(Effect.provide(layerNone));
       expect(core.configured).toBe(false);
       expect((yield* Effect.flip(core.entries()))._tag).toBe('MemoryCoreNotConfiguredError');
-      expect((yield* Effect.flip(core.write([], 'x')))._tag).toBe('MemoryCoreNotConfiguredError');
+      expect((yield* Effect.flip(core.write({ entries: [] }, 'x')))._tag).toBe(
+        'MemoryCoreNotConfiguredError',
+      );
       expect((yield* Effect.flip(core.history(50)))._tag).toBe('MemoryCoreNotConfiguredError');
     }),
   );

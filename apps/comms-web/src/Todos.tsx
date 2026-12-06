@@ -32,7 +32,7 @@ import type {
   TodoSummaryView,
   TodoView,
 } from './comms-client.js';
-import { memoryKey, todoKey, todoQuery, todosKey, todosQuery } from './comms-queries.js';
+import { memoryKey, todoKey, todoQuery, todosKey, openTodosQuery } from './comms-queries.js';
 import { useNow } from './live.js';
 import { ModelPicker } from './ModelPicker.js';
 import { since } from './since.js';
@@ -96,7 +96,7 @@ export const TodosSection = ({
   readonly client: CommsClient;
   readonly onTodo: (id: string) => void;
 }) => {
-  const todos = useQuery(todosQuery(client));
+  const todos = useQuery(openTodosQuery(client));
   const list = todos.data;
   if (list === undefined || !list.configured || list.todos.length === 0) return null;
   return (
