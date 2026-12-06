@@ -17,7 +17,7 @@ import { AgentItem } from './AgentItem.js';
 import { BrainstormAction } from './Brainstorm.js';
 import type { AgentView, CommsClient } from './comms-client.js';
 import { RequestError } from './comms-client.js';
-import { missionsQuery, overviewQuery, planetsQuery, usageQuery } from './comms-queries.js';
+import { overviewQuery, planetsQuery, usageQuery } from './comms-queries.js';
 import { activeFilter, agentsOf, ALL } from './everything-else.js';
 import { useMultiplexerName, useNow, useOverviewLive } from './live.js';
 import { PlanetsSheet } from './PlanetsSheet.js';
@@ -26,6 +26,7 @@ import { startedNotice } from './started.js';
 import { UsageSheet } from './UsageSheet.js';
 import { startOfToday, usageChip } from './usage-words.js';
 import { TodosSection } from './Todos.js';
+import { MenuDrawer } from './MenuDrawer.js';
 
 export interface OverviewProps {
   readonly client: CommsClient;
@@ -33,14 +34,8 @@ export interface OverviewProps {
   readonly onPlanet: (planet: string, notice?: string) => void;
   /** Opens the conversation of an agent the planets sheet started, with its note. */
   readonly onStarted: (ref: string, note: string | undefined) => void;
-  /** Opens the Settings page. */
-  readonly onSettings: () => void;
-  /** Opens Mission Control (spec 035). */
-  readonly onMissions: () => void;
   /** Opens a to-do of the memory core (spec 051). */
   readonly onTodo: (id: string) => void;
-  /** Opens the memory core screen (spec 052). */
-  readonly onMemory: () => void;
 }
 
 const Rows = ({
@@ -113,17 +108,7 @@ const Group = ({
  * Behind it lies the kit's Starfield, the one screen of comms with a sky you can touch, and on its
  * stage the Relay Station, comms' landmark.
  */
-export const Overview = ({
-  client,
-  onPlanet,
-  onStarted,
-  onSettings,
-  onMissions,
-  onTodo,
-  onMemory,
-}: OverviewProps) => {
-  const missions = useQuery(missionsQuery(client));
-  const newMissions = missions.data?.newCount ?? 0;
+export const Overview = ({ client, onPlanet, onStarted, onTodo }: OverviewProps) => {
   const { live, unavailable } = useOverviewLive(client);
   const multiplexer = useMultiplexerName();
   const overview = useQuery(overviewQuery(client));
@@ -153,24 +138,13 @@ export const Overview = ({
   return (
     <>
       <AppBar
+        start={<MenuDrawer client={client} />}
         title="pocket-comms"
         subtitle={<LiveIndicator live={live} label={live ? 'Home server · live' : 'Connecting…'} />}
         end={
           <>
             <BrainstormAction />
             <IconButton icon="cards" label="Planets" onClick={() => setPlanetsOpen(true)} />
-            <IconButton icon="book" label="Memory core" onClick={onMemory} />
-            <IconButton
-              icon="automation"
-              label={
-                newMissions === 0
-                  ? 'Mission Control'
-                  : `Mission Control, ${newMissions} new ${newMissions === 1 ? 'mission' : 'missions'}`
-              }
-              count={newMissions}
-              onClick={onMissions}
-            />
-            <IconButton icon="settings" label="Settings" onClick={onSettings} />
           </>
         }
       />

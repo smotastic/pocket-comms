@@ -33,7 +33,8 @@ describe('the Settings page', () => {
     const fake = fakeClient();
     const { router } = renderApp({ client: fake.client });
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Menu' }));
+    await userEvent.click(await screen.findByRole('link', { name: 'Settings' }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings'));
     expect(await list()).toBeDefined();

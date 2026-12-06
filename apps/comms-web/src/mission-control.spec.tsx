@@ -27,11 +27,10 @@ describe('Mission Control (spec 035)', () => {
       client: fakeClient({ missions: { queue: [], log: [], newCount: 3 } }).client,
     });
 
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Mission Control, 3 new missions' }),
-    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Menu, 3 new missions' }));
+    await userEvent.click(await screen.findByRole('link', { name: /^Mission Control/u }));
 
-    expect(router.state.location.pathname).toBe('/missions');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/missions'));
   });
 
   it('orders the page by what needs the owner: Needs you, Now, Today (issue 160)', async () => {

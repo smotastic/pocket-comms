@@ -16,10 +16,7 @@ export const Route = createFileRoute('/')({
             state: (previous) => ({ ...previous, notice }),
           })
         }
-        onSettings={() => void navigate({ to: '/settings' })}
-        onMissions={() => void navigate({ to: '/missions' })}
         onTodo={(todo) => void navigate({ to: '/todos/$todo', params: { todo } })}
-        onMemory={() => void navigate({ to: '/memory' })}
         onStarted={(agent, note) =>
           void navigate({
             to: '/agents/$agent',

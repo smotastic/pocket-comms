@@ -146,7 +146,10 @@ the server running after a log-out, add a launch agent for `pnpm start` yourself
   the memory core, and a new one notifies you. The overview shows the open to-dos; a to-do's page
   has **Investigate**, which starts a new task on the alert's planet (`chore/investigate-<id>`)
   whose agent diagnoses only and sends its diagnosis back into the to-do, and **Mark done**.
-- **The memory core screen (spec 052):** the overview's **Memory core** button opens `/memory`
+- **The overview's menu (spec 053):** the app bar keeps only Brainstorm and Planets. **Menu**
+  (with the count of new missions) opens a drawer with Mission Control, Memory core (open
+  to-dos), Logbook and Settings.
+- **The memory core screen (spec 052):** **Memory core** in the overview's menu opens `/memory`
   at any time, with three tabs: **Changes** (the entries the latest 50 commits changed),
   **To-dos** (one row per alert, open and done, with **closed by itself** and **fired N×**,
   filtered by state and planet) and **Notes** (search, and one note with its Markdown and wiki

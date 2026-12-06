@@ -37,7 +37,8 @@ describe('the memory core screen (spec 052)', () => {
     const { client } = fakeClient();
     const { router } = renderApp({ client });
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Memory core' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Menu' }));
+    await userEvent.click(await screen.findByRole('link', { name: /^Memory core/u }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/memory'));
     expect((await screen.findAllByRole('heading', { name: 'Memory core' })).length).toBeGreaterThan(
