@@ -61,6 +61,10 @@ const TOOL_VERBS: Readonly<Record<string, readonly [running: string, done: strin
   read_planet_doc: ['Reading', 'Read'],
   propose_issue: ['Proposing an issue', 'Proposed an issue'],
   propose_issue_edit: ['Proposing an edit', 'Proposed an edit'],
+  search_notes: ['Searching notes', 'Searched notes'],
+  read_note: ['Reading note', 'Read note'],
+  write_note: ['Writing note', 'Wrote note'],
+  delete_note: ['Deleting note', 'Deleted note'],
 };
 
 /** A tool's state as the kit shows it: a tool its turn left behind is a failed one, "stopped". */

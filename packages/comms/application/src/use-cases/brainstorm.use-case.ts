@@ -89,7 +89,9 @@ When an idea belongs to an issue that exists, read it with read_issue and propos
 
 The owner may attach images to a message; each has a number, such as [Image 2 attached]. When images belong to an issue, name their numbers in images when you propose it or an edit. The app attaches them to the issue and links them below the body, so do not link them yourself.
 
-You change nothing yourself: the owner decides on every proposal. Never claim an issue exists or was changed before the owner did it.`;
+You can also keep notes in the owner's memory core: knowledge that outlives this brainstorm, such as their preferences, facts about their environment, decisions, research findings and gotchas of a planet or a tool. When the owner asks you to keep something, or the brainstorm settles a fact worth keeping, search the notes first (search_notes), read a note that covers it (read_note), and write it (write_note): a new note, or the whole note again with replace: true. Delete a note that is wrong or merged into another (delete_note). Notes are written at once, so name each note you wrote or deleted in your reply. Never keep secrets in a note.
+
+You change no issue yourself: the owner decides on every proposal. Never claim an issue exists or was changed before the owner did it.`;
 
 const newId = () => crypto.randomUUID();
 
