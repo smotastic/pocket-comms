@@ -21,6 +21,9 @@ import {
   MemoryCoreNotConfiguredError,
   MemoryCorePushError,
   TodoNotFoundError,
+  NoteNotFoundError,
+  MemoryCoreError,
+  MemoryInbound,
   InvestigationExistsError,
   TodosInbound,
   IssueChangedError,
@@ -149,6 +152,7 @@ const serve = (
   models: Partial<ModelsInbound['Service']> = {},
   usage: Partial<UsageInbound['Service']> = {},
   todos: Partial<TodosInbound['Service']> = {},
+  memory: Partial<MemoryInbound['Service']> = {},
 ) => {
   const app = HttpRouter.toWebHandler(
     commsServerLayer({
@@ -180,6 +184,7 @@ const serve = (
           Layer.mock(ModelsInbound, models),
           Layer.mock(UsageInbound, usage),
           Layer.mock(TodosInbound, todos),
+          Layer.mock(MemoryInbound, memory),
         ),
       ),
       Layer.provide(HttpServer.layerServices),
@@ -2405,6 +2410,7 @@ describe('the alerts and to-dos API', () => {
     links: [],
     diagnosis: null,
     investigation: null,
+    earlierFirings: [],
   };
 
   it('reads an Alertmanager webhook into alerts, ignoring its other fields', async () => {
@@ -2562,5 +2568,106 @@ describe('the alerts and to-dos API', () => {
     );
     expect(response.status).toBe(200);
     expect(diagnose).toHaveBeenCalledWith(todo.id, 'The cache grew.');
+  });
+});
+
+describe('the memory core API', () => {
+  const memory = (inbound: Partial<MemoryInbound['Service']>) =>
+    serve(
+      {},
+      undefined,
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      inbound,
+    );
+  const row = {
+    id: 'disk-3',
+    title: 'Disk is 91 % full',
+    source: 'alert' as const,
+    planet: 'pocket-cloud',
+    status: 'done' as const,
+    created: '2026-12-03T08:00:30.000Z',
+    resolved: '2026-12-03T09:00:00.000Z',
+    investigation: null,
+    state: 'closed-by-itself' as const,
+    firings: 3,
+  };
+  const note = {
+    id: 'docker-cache',
+    title: 'Docker cache',
+    tags: ['disk'],
+    created: '2026-12-02T08:00:00.000Z',
+  };
+  const change = {
+    commit: 'bbb',
+    at: '2026-12-03T08:00:00.000Z',
+    id: 'docker-cache',
+    kind: 'note' as const,
+    change: 'added' as const,
+    title: 'Docker cache',
+    exists: true,
+  };
+
+  it('lists the to-dos per alert, the notes, one note and the changes', async () => {
+    const call = memory({
+      todos: Effect.succeed({ configured: true, rows: [row] }),
+      notes: Effect.succeed({ configured: true, notes: [note] }),
+      note: () =>
+        Effect.succeed({
+          ...note,
+          body: '# Docker cache',
+          links: [{ id: 'disk-3', kind: 'todo' as const, title: 'Disk' }],
+        }),
+      changes: Effect.succeed({ configured: true, changes: [change] }),
+    });
+
+    expect(await (await call('/api/v1/memory/todos')).json()).toEqual({
+      configured: true,
+      rows: [row],
+    });
+    expect(await (await call('/api/v1/memory/notes')).json()).toEqual({
+      configured: true,
+      notes: [note],
+    });
+    expect(await (await call('/api/v1/memory/notes/docker-cache')).json()).toMatchObject({
+      body: '# Docker cache',
+      links: [{ id: 'disk-3', kind: 'todo' }],
+    });
+    expect(await (await call('/api/v1/memory/changes')).json()).toEqual({
+      configured: true,
+      changes: [change],
+    });
+  });
+
+  it('answers 404 for an unknown note, 503 when the memory core cannot be read', async () => {
+    const call = memory({
+      note: (id) => Effect.fail(new NoteNotFoundError({ id })),
+      changes: Effect.fail(new MemoryCoreError({ reason: 'git failed' })),
+    });
+    const missing = await call('/api/v1/memory/notes/nope');
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toMatchObject({ type: 'urn:pocket-comms:problem:note-not-found' });
+    expect((await call('/api/v1/memory/changes')).status).toBe(503);
+  });
+
+  it('refuses a caller without the owner login', async () => {
+    const call = memory({ todos: Effect.succeed({ configured: false, rows: [] }) });
+    expect((await call('/api/v1/memory/todos', { login: null })).status).toBe(403);
   });
 });

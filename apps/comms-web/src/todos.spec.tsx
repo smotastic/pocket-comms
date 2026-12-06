@@ -18,6 +18,7 @@ const todo = (overrides: Partial<TodoView> = {}): TodoView => ({
   links: [{ label: 'Source', url: 'http://prometheus.test/graph' }],
   diagnosis: null,
   investigation: null,
+  earlierFirings: [],
   ...overrides,
 });
 

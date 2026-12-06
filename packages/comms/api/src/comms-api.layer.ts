@@ -25,6 +25,7 @@ import { usageHandlers } from './usage.handlers.js';
 import { speechHandlers } from './speech.handlers.js';
 import { taskStartsHandlers } from './task-starts.handlers.js';
 import { alertsHandlers, todosHandlers } from './todos.handlers.js';
+import { memoryHandlers } from './memory.handlers.js';
 import { webAppLayer } from './web-app.js';
 
 export interface CommsServerOptions<E, R> {
@@ -57,6 +58,7 @@ export const commsApiLayer = (allowedLogin: string) =>
       flightArchiveHandlers,
       alertsHandlers,
       todosHandlers,
+      memoryHandlers,
       logbookHandlers,
       modelsHandlers,
       usageHandlers,
