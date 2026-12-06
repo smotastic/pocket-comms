@@ -39,6 +39,8 @@ export interface OverviewProps {
   readonly onMissions: () => void;
   /** Opens a to-do of the memory core (spec 051). */
   readonly onTodo: (id: string) => void;
+  /** Opens the memory core screen (spec 052). */
+  readonly onMemory: () => void;
 }
 
 const Rows = ({
@@ -118,6 +120,7 @@ export const Overview = ({
   onSettings,
   onMissions,
   onTodo,
+  onMemory,
 }: OverviewProps) => {
   const missions = useQuery(missionsQuery(client));
   const newMissions = missions.data?.newCount ?? 0;
@@ -156,6 +159,7 @@ export const Overview = ({
           <>
             <BrainstormAction />
             <IconButton icon="cards" label="Planets" onClick={() => setPlanetsOpen(true)} />
+            <IconButton icon="book" label="Memory core" onClick={onMemory} />
             <IconButton
               icon="automation"
               label={

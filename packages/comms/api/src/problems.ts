@@ -50,6 +50,14 @@ export const problems = {
         detail: `The memory core has no to-do ${error.id}.`,
       }),
     ),
+  noteNotFound: (error: { readonly id: string }) =>
+    Effect.fail(
+      notFoundProblem({
+        slug: 'note-not-found',
+        title: 'Note not found',
+        detail: `The memory core has no note ${error.id}.`,
+      }),
+    ),
   investigationExists: (error: { readonly id: string; readonly branch: string }) =>
     Effect.fail(
       conflictProblem({

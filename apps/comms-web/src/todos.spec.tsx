@@ -18,6 +18,7 @@ const todo = (overrides: Partial<TodoView> = {}): TodoView => ({
   links: [{ label: 'Source', url: 'http://prometheus.test/graph' }],
   diagnosis: null,
   investigation: null,
+  otherFirings: [],
   ...overrides,
 });
 
@@ -53,15 +54,6 @@ describe('the to-dos (spec 051)', () => {
     renderApp({ client });
     await screen.findByText('No agents are running');
     await waitFor(() => expect(screen.queryByRole('region', { name: 'To-dos' })).toBeNull());
-  });
-
-  it('lists every open to-do at /todos', async () => {
-    renderApp({
-      client: withTodos(todo(), todo({ id: 'b', title: 'Second' })).client,
-      path: '/todos',
-    });
-    const list = await screen.findByRole('list', { name: 'Open to-dos' });
-    expect(within(list).getAllByRole('button')).toHaveLength(2);
   });
 
   it('shows a to-do with its alert, links and diagnosis', async () => {
@@ -133,7 +125,36 @@ describe('the to-dos (spec 051)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Mark done' }));
 
     expect(fake.calls.todosDone).toEqual(['2026-12-05-vm-disk-filling']);
-    await waitFor(() => expect(router.state.location.pathname).toBe('/todos'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/memory'));
+    expect(router.state.location.search).toMatchObject({ tab: 'todos' });
     expect(await screen.findByText('No open to-dos.')).toBeTruthy();
+  });
+
+  it('lists the other firings of the alert and opens one (spec 052)', async () => {
+    const { router } = renderApp({
+      client: withTodos(
+        todo({
+          otherFirings: [
+            { id: 'disk-2', state: 'closed-by-itself', startsAt: '2026-12-04T08:00:00Z' },
+            { id: 'disk-1', state: 'done', startsAt: '2026-12-03T08:00:00Z' },
+          ],
+        }),
+        todo({ id: 'disk-2', title: 'Earlier one' }),
+      ).client,
+      path: '/todos/2026-12-05-vm-disk-filling',
+    });
+
+    const list = await screen.findByRole('list', { name: 'Other firings' });
+    expect(within(list).getAllByRole('button')).toHaveLength(2);
+    expect(within(list).getByText('closed by itself')).toBeTruthy();
+    await userEvent.click(within(list).getAllByRole('button')[0] ?? list);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/todos/disk-2'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Earlier one' })).toBeTruthy();
+  });
+
+  it('shows no other firings for an alert that fired once', async () => {
+    renderApp({ client: withTodos(todo()).client, path: '/todos/2026-12-05-vm-disk-filling' });
+    await screen.findByRole('heading', { level: 1, name: 'Colima VM disk / is 84 % full' });
+    expect(screen.queryByRole('region', { name: 'Other firings' })).toBeNull();
   });
 });

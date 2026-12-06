@@ -1,17 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { TodosPage } from '../Todos.js';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
-/** `/todos`: the open to-dos of the memory core (spec 051). */
+/** `/todos` was the list of open to-dos; the memory core screen's To-dos tab shows them (spec 052). */
 export const Route = createFileRoute('/todos/')({
-  component: function Todos() {
-    const { client } = Route.useRouteContext();
-    const navigate = Route.useNavigate();
-    return (
-      <TodosPage
-        client={client}
-        onTodo={(id) => void navigate({ to: '/todos/$todo', params: { todo: id } })}
-        onBack={() => void navigate({ to: '/' })}
-      />
-    );
+  beforeLoad: () => {
+    throw redirect({ to: '/memory', search: { tab: 'todos' }, replace: true });
   },
 });

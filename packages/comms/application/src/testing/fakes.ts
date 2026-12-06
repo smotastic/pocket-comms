@@ -74,7 +74,7 @@ import {
   MemoryCoreNotConfiguredError,
   MemoryCorePushError,
 } from '../errors.js';
-import { MemoryCoreOutbound } from '../ports/memory-core.outbound.port.js';
+import { MemoryCoreOutbound, type MemoryCoreCommit } from '../ports/memory-core.outbound.port.js';
 import { MissionBotOutbound } from '../ports/mission-bot.outbound.port.js';
 import {
   DeployOutbound,
@@ -291,6 +291,8 @@ export class FakeState extends Context.Service<
       /** Ids of files in the memory core that cannot be read. */
       readonly unreadable: Set<string>;
       readonly commits: Array<{ readonly message: string; readonly ids: ReadonlyArray<string> }>;
+      /** The history a test sets (spec 052), newest first. */
+      history: ReadonlyArray<MemoryCoreCommit>;
       failure: string | undefined;
       pushFailure: string | undefined;
     };
@@ -1011,6 +1013,20 @@ const memoryCore = (fake: FakeState['Service']): MemoryCoreOutbound['Service'] =
         fileIds: new Set([...entries.map((entry) => entry.id), ...fake.memoryCore.unreadable]),
       });
     }),
+  history: (limit) =>
+    Effect.suspend(
+      (): Effect.Effect<
+        ReadonlyArray<MemoryCoreCommit>,
+        MemoryCoreError | MemoryCoreNotConfiguredError
+      > => {
+        const core = fake.memoryCore;
+        if (!core.configured) return Effect.fail(new MemoryCoreNotConfiguredError());
+        if (core.failure !== undefined) {
+          return Effect.fail(new MemoryCoreError({ reason: core.failure }));
+        }
+        return Effect.succeed(core.history.slice(0, limit));
+      },
+    ),
   write: (todos, message) =>
     Effect.suspend(
       (): Effect.Effect<
@@ -1163,6 +1179,7 @@ export const fakeLayer = () => {
           entries: new Map(),
           unreadable: new Set(),
           commits: [],
+          history: [],
           failure: undefined,
           pushFailure: undefined,
         },

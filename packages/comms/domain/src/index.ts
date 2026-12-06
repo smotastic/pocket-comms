@@ -380,6 +380,14 @@ export {
 } from './model.js';
 export {
   applyAlerts,
+  otherFirings,
+  entryOfPath,
+  noteTitle,
+  todoGroups,
+  todoStateOf,
+  wikiLinkIds,
+  type TodoGroup,
+  type TodoState,
   DEFAULT_ALERT_PLANET,
   investigationBranch,
   isEntryId,

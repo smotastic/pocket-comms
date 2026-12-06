@@ -32,13 +32,14 @@ import type {
   TodoSummaryView,
   TodoView,
 } from './comms-client.js';
-import { todoKey, todoQuery, todosKey, todosQuery } from './comms-queries.js';
+import { memoryKey, todoKey, todoQuery, todosKey, todosQuery } from './comms-queries.js';
 import { useNow } from './live.js';
 import { ModelPicker } from './ModelPicker.js';
 import { since } from './since.js';
 
-// The to-dos of the memory core (spec 051): a section on the overview, the list at `/todos` and
-// one to-do at `/todos/<id>`, from which the owner starts its investigation.
+// The to-dos of the memory core (spec 051): a section on the overview and one to-do at
+// `/todos/<id>`, from which the owner starts its investigation. The list of every to-do is the
+// memory core screen's To-dos tab (spec 052).
 
 type TodoState = 'firing' | 'resolved' | 'investigating';
 
@@ -104,51 +105,10 @@ export const TodosSection = ({
         <SectionHeader title="To-dos" count={list.todos.length} />
         <TodoRows label="To-dos" todos={list.todos.slice(0, 3)} onTodo={onTodo} />
         <Inline gap="sm">
-          <Link href="/todos">All to-dos</Link>
+          <Link href="/memory?tab=todos">All to-dos</Link>
         </Inline>
       </Stack>
     </section>
-  );
-};
-
-/** `/todos`: every open to-do, newest first. */
-export const TodosPage = ({
-  client,
-  onTodo,
-  onBack,
-}: {
-  readonly client: CommsClient;
-  readonly onTodo: (id: string) => void;
-  readonly onBack: () => void;
-}) => {
-  const todos = useQuery(todosQuery(client));
-  const list = todos.data;
-  return (
-    <>
-      <AppBar
-        start={<IconButton icon="back" label="Back" onClick={onBack} />}
-        title="To-dos"
-        end={<BrainstormAction />}
-      />
-      <Page>
-        <Stack gap="lg">
-          {todos.error === null ? null : <Alert>{todos.error.message}</Alert>}
-          {list === undefined ? (
-            todos.isPending ? (
-              <Text tone="muted">Loading the to-dos…</Text>
-            ) : null
-          ) : !list.configured ? (
-            <Text tone="muted">
-              This instance has no memory core. Set COMMS_MEMORY_CORE to keep to-dos.
-            </Text>
-          ) : list.todos.length === 0 ? (
-            <Text tone="muted">No open to-dos.</Text>
-          ) : (
-            <TodoRows label="Open to-dos" todos={list.todos} onTodo={onTodo} />
-          )}
-        </Stack>
-      </Page>
-    </>
   );
 };
 
@@ -212,7 +172,50 @@ const STATE_WORDS: Readonly<Record<TodoState, string>> = {
   investigating: 'Investigating',
 };
 
-const Details = ({ todo }: { readonly todo: TodoView }) => {
+const FIRING_WORDS: Readonly<Record<TodoView['otherFirings'][number]['state'], ListRowMeta>> = {
+  open: { text: 'open', tone: 'warning' },
+  'closed-by-itself': { text: 'closed by itself', tone: 'warning' },
+  done: { text: 'done', tone: 'success' },
+};
+
+/** The other firings of the to-do's alert (spec 052), newest first; a tap opens one. */
+const OtherFirings = ({
+  todo,
+  onTodo,
+}: {
+  readonly todo: TodoView;
+  readonly onTodo: (id: string) => void;
+}) => {
+  const now = useNow();
+  if (todo.otherFirings.length === 0) return null;
+  return (
+    <section aria-label="Other firings">
+      <Stack gap="xs">
+        <SectionHeader title="Other firings" count={todo.otherFirings.length} />
+        <List aria-label="Other firings">
+          {todo.otherFirings.map((firing) => (
+            <ListRow
+              key={firing.id}
+              status={{ tone: firing.state === 'open' ? 'warning' : 'muted' }}
+              title={new Date(firing.startsAt).toLocaleString()}
+              trailing={since(Date.parse(firing.startsAt), now)}
+              meta={[FIRING_WORDS[firing.state]]}
+              onClick={() => onTodo(firing.id)}
+            />
+          ))}
+        </List>
+      </Stack>
+    </section>
+  );
+};
+
+const Details = ({
+  todo,
+  onTodo,
+}: {
+  readonly todo: TodoView;
+  readonly onTodo: (id: string) => void;
+}) => {
   const labels = Object.entries(todo.labels);
   return (
     <Stack gap="lg">
@@ -256,6 +259,7 @@ const Details = ({ todo }: { readonly todo: TodoView }) => {
           )}
         </Stack>
       </section>
+      <OtherFirings todo={todo} onTodo={onTodo} />
     </Stack>
   );
 };
@@ -269,10 +273,13 @@ export const TodoPage = ({
   id,
   onBack,
   onAgent,
+  onTodo,
 }: {
   readonly client: CommsClient;
   readonly id: string;
   readonly onBack: () => void;
+  /** Opens another to-do, such as an earlier firing of the same alert. */
+  readonly onTodo: (id: string) => void;
   /** Opens an agent's conversation, with a note of what did not happen at its start. */
   readonly onAgent: (ref: string, note: string | undefined) => void;
 }) => {
@@ -284,6 +291,7 @@ export const TodoPage = ({
     onSuccess: (changed) => {
       queryClient.setQueryData(todoKey(id), changed);
       void queryClient.invalidateQueries({ queryKey: todosKey });
+      void queryClient.invalidateQueries({ queryKey: memoryKey });
       onBack();
     },
   });
@@ -292,6 +300,7 @@ export const TodoPage = ({
   const started = (result: InvestigationStartedView) => {
     setInvestigating(false);
     void queryClient.invalidateQueries({ queryKey: todosKey });
+    void queryClient.invalidateQueries({ queryKey: memoryKey });
     const notes = [result.agent?.note, result.todoNote].filter((note) => note !== undefined);
     const note = notes.length === 0 ? undefined : notes.join(' ');
     if (result.agent?.started === true) onAgent(result.agent.ref, note);
@@ -355,7 +364,7 @@ export const TodoPage = ({
                 )}
               </Inline>
               {done.error === null ? null : <Alert>{done.error.message}</Alert>}
-              <Details todo={data} />
+              <Details todo={data} onTodo={onTodo} />
               <Sheet
                 open={investigating}
                 label="Investigate"

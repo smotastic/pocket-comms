@@ -32,6 +32,10 @@ import {
   type TaskCreated,
   type TodoList,
   type Todo,
+  type MemoryTodoList,
+  type NoteList,
+  type Note,
+  type MemoryChanges,
   type InvestigationStarted,
   type TaskStartSent,
   type TaskStartView as TaskStartSchema,
@@ -82,6 +86,14 @@ export type TaskCreatedView = typeof TaskCreated.Type;
 export type TodoListView = typeof TodoList.Type;
 export type TodoSummaryView = TodoListView['todos'][number];
 export type TodoView = typeof Todo.Type;
+export type TodoStateView = TodoView['otherFirings'][number]['state'];
+export type MemoryTodoListView = typeof MemoryTodoList.Type;
+export type MemoryTodoRowView = MemoryTodoListView['rows'][number];
+export type NoteListView = typeof NoteList.Type;
+export type NoteSummaryView = NoteListView['notes'][number];
+export type NoteView = typeof Note.Type;
+export type MemoryChangesView = typeof MemoryChanges.Type;
+export type MemoryChangeView = MemoryChangesView['changes'][number];
 export type InvestigationStartedView = typeof InvestigationStarted.Type;
 export type AgentToStart = (typeof AGENTS_TO_START)[number];
 export type IssueListView = typeof IssueList.Type;
@@ -230,6 +242,11 @@ export interface CommsClient {
   readonly todos: () => Promise<TodoListView>;
   readonly todo: (id: string) => Promise<TodoView>;
   readonly markTodoDone: (id: string) => Promise<TodoView>;
+  /** The memory core screen (spec 052): every to-do per alert, the notes and the changes. */
+  readonly memoryTodos: () => Promise<MemoryTodoListView>;
+  readonly notes: () => Promise<NoteListView>;
+  readonly note: (id: string) => Promise<NoteView>;
+  readonly memoryChanges: () => Promise<MemoryChangesView>;
   /** Starts the to-do's investigation with the agent, on `model` when given. */
   readonly investigate: (
     id: string,
@@ -550,6 +567,10 @@ export const makeCommsClient = (baseUrl: string): CommsClient => {
     todos: () => run((api) => api.todos.list()),
     todo: (id) => run((api) => api.todos.read({ params: { id } })),
     markTodoDone: (id) => run((api) => api.todos.done({ params: { id } })),
+    memoryTodos: () => run((api) => api.memory.todos()),
+    notes: () => run((api) => api.memory.notes()),
+    note: (id) => run((api) => api.memory.note({ params: { id } })),
+    memoryChanges: () => run((api) => api.memory.changes()),
     investigate: (id, kind, model) =>
       run((api) =>
         api.todos.investigate({

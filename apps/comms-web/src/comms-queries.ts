@@ -28,6 +28,12 @@ export const issuesKey = (planet: string) => ['issues', planet] as const;
 export const brainstormKey = ['brainstorm'] as const;
 export const todosKey = ['todos'] as const;
 export const todoKey = (id: string) => ['todos', id] as const;
+/** Every read of the memory core screen (spec 052) lies under this key. */
+export const memoryKey = ['memory'] as const;
+export const memoryTodosKey = ['memory', 'todos'] as const;
+export const notesKey = ['memory', 'notes'] as const;
+export const noteKey = (id: string) => ['memory', 'notes', id] as const;
+export const memoryChangesKey = ['memory', 'changes'] as const;
 export const activityKey = ['activity'] as const;
 export const logbookKey = ['logbook'] as const;
 /** The multiplexer the overview stream last named; only that stream writes it. */
@@ -80,6 +86,27 @@ export const autopilotQuery = (client: CommsClient) =>
 /** The open to-dos (spec 051), read again every 30 seconds while a screen shows them. */
 export const todosQuery = (client: CommsClient) =>
   queryOptions({ queryKey: todosKey, queryFn: () => client.todos(), refetchInterval: 30_000 });
+
+/** Every to-do per alert (spec 052), read again every 30 seconds while the screen shows it. */
+export const memoryTodosQuery = (client: CommsClient) =>
+  queryOptions({
+    queryKey: memoryTodosKey,
+    queryFn: () => client.memoryTodos(),
+    refetchInterval: 30_000,
+  });
+
+export const notesQuery = (client: CommsClient) =>
+  queryOptions({ queryKey: notesKey, queryFn: () => client.notes(), refetchInterval: 30_000 });
+
+export const noteQuery = (client: CommsClient, id: string) =>
+  queryOptions({ queryKey: noteKey(id), queryFn: () => client.note(id) });
+
+export const memoryChangesQuery = (client: CommsClient) =>
+  queryOptions({
+    queryKey: memoryChangesKey,
+    queryFn: () => client.memoryChanges(),
+    refetchInterval: 30_000,
+  });
 
 /** One to-do, read again every 30 seconds, so a diagnosis shows up while it is open. */
 export const todoQuery = (client: CommsClient, id: string) =>

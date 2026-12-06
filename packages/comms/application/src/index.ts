@@ -82,6 +82,7 @@ export {
   MemoryCoreNotConfiguredError,
   MemoryCorePushError,
   TodoNotFoundError,
+  NoteNotFoundError,
   InvestigationExistsError,
   DeployError,
   MissionNotFoundError,
@@ -154,7 +155,12 @@ export { RepositoriesOutbound } from './ports/repositories.outbound.port.js';
 export { SpeechInbound } from './ports/speech.inbound.port.js';
 export { FlightArchiveInbound } from './ports/flight-archive.inbound.port.js';
 export { FlightArchiveOutbound } from './ports/flight-archive.outbound.port.js';
-export { MemoryCoreOutbound, type MemoryCoreRead } from './ports/memory-core.outbound.port.js';
+export {
+  MemoryCoreOutbound,
+  type FileChange,
+  type MemoryCoreCommit,
+  type MemoryCoreRead,
+} from './ports/memory-core.outbound.port.js';
 export { TodosInbound, type CreateTaskError } from './ports/todos.inbound.port.js';
 export type { TodosError } from './use-cases/todos.use-case.js';
 /** An alert of a webhook, as the to-dos take it (spec 051). */
@@ -167,6 +173,17 @@ export type {
   TodoListDto,
   TodoSummaryDto,
 } from './dto/todo.dto.js';
+export { MemoryInbound } from './ports/memory.inbound.port.js';
+export type {
+  MemoryChangeDto,
+  MemoryChangesDto,
+  MemoryTodoListDto,
+  MemoryTodoRowDto,
+  NoteDto,
+  NoteLinkDto,
+  NoteListDto,
+  NoteSummaryDto,
+} from './dto/memory.dto.js';
 export { TasksInbound } from './ports/tasks.inbound.port.js';
 export { TaskStartsInbound } from './ports/task-starts.inbound.port.js';
 export { TaskStartsOutbound } from './ports/task-starts.outbound.port.js';

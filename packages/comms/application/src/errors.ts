@@ -275,6 +275,11 @@ export class TodoNotFoundError extends Data.TaggedError('TodoNotFoundError')<{
   readonly id: string;
 }> {}
 
+/** The memory core has no note with this id (spec 052). */
+export class NoteNotFoundError extends Data.TaggedError('NoteNotFoundError')<{
+  readonly id: string;
+}> {}
+
 /** The to-do already has an investigation. */
 export class InvestigationExistsError extends Data.TaggedError('InvestigationExistsError')<{
   readonly id: string;

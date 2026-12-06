@@ -2760,6 +2760,12 @@ export const TodoList = Schema.Struct({
   }),
 }).annotate({ identifier: 'TodoList', description: 'The open to-dos of the memory core.' });
 
+const TodoStateSchema = Schema.Literals(['open', 'closed-by-itself', 'done']).annotate({
+  description:
+    'Open; closed by itself (its alert resolved before anyone investigated); or done in another way.',
+  examples: ['closed-by-itself'],
+});
+
 export const Todo = Schema.Struct({
   ...todoSummaryFields,
   startsAt: IsoTime,
@@ -2796,7 +2802,127 @@ export const Todo = Schema.Struct({
       description: 'The investigation, live or not.',
     }),
   ).annotate({ description: 'The investigation, when one started.', examples: [null] }),
+  otherFirings: Schema.Array(
+    Schema.Struct({
+      id: TodoIdParam,
+      state: TodoStateSchema,
+      startsAt: IsoTime,
+    }).annotate({ identifier: 'OtherFiring', description: 'Another firing of the same alert.' }),
+  ).annotate({
+    description: 'The other firings of the same alert, newest first.',
+    examples: [[]],
+  }),
 }).annotate({ identifier: 'Todo', description: 'One to-do with its details.' });
+
+// --- The memory core screen (spec 052) ---
+
+const Configured = Schema.Boolean.annotate({
+  description: 'The instance has a memory core.',
+  examples: [true],
+});
+
+const EntryKindSchema = Schema.Literals(['todo', 'note']).annotate({
+  description: 'The kind of the entry.',
+  examples: ['note'],
+});
+
+export const MemoryTodoRow = Schema.Struct({
+  ...TodoSummary.fields,
+  state: TodoStateSchema,
+  firings: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({
+    description: 'How many to-dos the alert made.',
+    examples: [3],
+  }),
+}).annotate({
+  identifier: 'MemoryTodoRow',
+  description: "One alert's row: its latest firing, its state and how often it fired.",
+});
+
+export const MemoryTodoList = Schema.Struct({
+  configured: Configured,
+  rows: Schema.Array(MemoryTodoRow).annotate({
+    description: 'One row per alert, newest first by the latest firing.',
+    examples: [[]],
+  }),
+}).annotate({ identifier: 'MemoryTodoList', description: 'Every to-do, as one row per alert.' });
+
+export const NoteIdParam = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z0-9._-]{1,100}$/u),
+).annotate({ description: "The note's id.", examples: ['docker-build-cache'] });
+
+const noteSummaryFields = {
+  id: NoteIdParam,
+  title: Schema.String.annotate({
+    description: "The note's first heading, or its id.",
+    examples: ['Disk fills from the Docker build cache'],
+  }),
+  tags: Schema.Array(Schema.String).annotate({ description: 'The tags.', examples: [['disk']] }),
+  created: IsoTime,
+};
+
+export const NoteSummary = Schema.Struct(noteSummaryFields).annotate({
+  identifier: 'NoteSummary',
+  description: 'A note as the list shows it.',
+});
+
+export const NoteList = Schema.Struct({
+  configured: Configured,
+  notes: Schema.Array(NoteSummary).annotate({
+    description: 'Every note, newest first.',
+    examples: [[]],
+  }),
+}).annotate({ identifier: 'NoteList', description: 'The notes of the memory core.' });
+
+export const Note = Schema.Struct({
+  ...noteSummaryFields,
+  body: Schema.String.annotate({
+    description: 'The body, Markdown.',
+    examples: ['# Disk fills from the Docker build cache\n\nSee [[2026-12-04-disk-full]].'],
+  }),
+  links: Schema.Array(
+    Schema.Struct({
+      id: Schema.String.annotate({
+        description: "The entry's id.",
+        examples: ['2026-12-04-disk-full'],
+      }),
+      kind: EntryKindSchema,
+      title: Schema.String.annotate({
+        description: "The entry's title.",
+        examples: ['Disk is 91 % full'],
+      }),
+    }).annotate({ identifier: 'NoteLink', description: 'An entry a wiki link names.' }),
+  ).annotate({
+    description: 'The entries the wiki links `[[id]]` name; a link to no entry is left out.',
+    examples: [[]],
+  }),
+}).annotate({ identifier: 'Note', description: 'One note with its body.' });
+
+export const MemoryChange = Schema.Struct({
+  commit: Schema.String.annotate({ description: "The commit's sha.", examples: ['3f9a2c1'] }),
+  at: IsoTime,
+  id: Schema.String.annotate({ description: "The entry's id.", examples: ['docker-build-cache'] }),
+  kind: EntryKindSchema,
+  change: Schema.Literals(['added', 'changed', 'removed']).annotate({
+    description: 'What the commit did to the entry.',
+    examples: ['added'],
+  }),
+  title: Schema.String.annotate({
+    description: "The entry's current title, or its id when it is gone or cannot be read.",
+    examples: ['Disk fills from the Docker build cache'],
+  }),
+  exists: Schema.Boolean.annotate({
+    description: 'The entry is in the memory core now.',
+    examples: [true],
+  }),
+}).annotate({ identifier: 'MemoryChange', description: 'One entry a commit changed.' });
+
+export const MemoryChanges = Schema.Struct({
+  configured: Configured,
+  changes: Schema.Array(MemoryChange).annotate({
+    description: 'The changes of the latest 50 commits that change an entry, newest first.',
+    examples: [[]],
+  }),
+}).annotate({ identifier: 'MemoryChanges', description: 'What changed in the memory core.' });
 
 export const InvestigateRequest = Schema.Struct({
   agent: AgentToStart,
@@ -2846,6 +2972,58 @@ const alerts = HttpApiGroup.make('alerts')
     OpenApi.annotations({
       title: 'Alerts',
       description: "The owner's monitoring alerts, which become to-dos (spec 051).",
+    }),
+  );
+
+const memory = HttpApiGroup.make('memory')
+  .add(
+    HttpApiEndpoint.get('todos', '/memory/todos', {
+      success: MemoryTodoList,
+      error: Problems.ServiceUnavailable,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'List every to-do per alert',
+        description:
+          'Every to-do of the memory core, open and done, as one row per alert (the to-dos with the same fingerprint): its latest firing, its state and how often it fired. `503` when the memory core cannot be read.',
+      }),
+    ),
+    HttpApiEndpoint.get('notes', '/memory/notes', {
+      success: NoteList,
+      error: Problems.ServiceUnavailable,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'List the notes',
+        description: 'Every note of the memory core that Pocket Comms can read, newest first.',
+      }),
+    ),
+    HttpApiEndpoint.get('note', '/memory/notes/:id', {
+      params: { id: NoteIdParam },
+      success: Note,
+      error: [Problems.NotFound, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Read a note',
+        description: 'One note with its Markdown body and the entries its wiki links name.',
+      }),
+    ),
+    HttpApiEndpoint.get('changes', '/memory/changes', {
+      success: MemoryChanges,
+      error: Problems.ServiceUnavailable,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'List the recent changes',
+        description:
+          "The entries the memory core's latest 50 commits that change an entry added, changed or removed, newest first, also commits from outside Pocket Comms.",
+      }),
+    ),
+  )
+  .middleware(TailscaleIdentity)
+  .middleware(ValidationMiddleware)
+  .prefix('/api/v1')
+  .annotateMerge(
+    OpenApi.annotations({
+      title: 'Memory core',
+      description: 'The memory core screen: to-dos per alert, notes and recent changes (spec 052).',
     }),
   );
 
@@ -3632,6 +3810,7 @@ export const CommsApi = HttpApi.make('comms')
   .add(flightArchive)
   .add(alerts)
   .add(todos)
+  .add(memory)
   .add(logbook)
   .add(models)
   .add(usage)
