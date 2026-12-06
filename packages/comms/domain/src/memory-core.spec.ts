@@ -9,6 +9,9 @@ import {
   wikiLinkIds,
   type Note,
   investigationBranch,
+  noteMatches,
+  parseNoteInput,
+  renderNote,
   investigationTask,
   MEMORY_CORE_README,
   openTodos,
@@ -329,7 +332,7 @@ describe('investigationTask', () => {
     expect(task).toContain('Diagnose only');
     expect(task).toContain('Ask the owner before any change');
     expect(task).toContain('comms-memory-core');
-    expect(task).toContain('/api/v1/todos/2026-12-05-vm-disk-filling/diagnosis');
+    expect(task).toContain('/api/v1/memory/todos/2026-12-05-vm-disk-filling/diagnosis');
     expect(task).toContain('- severity: warning');
     expect(task).toContain('Check `docker system df`.');
     expect(task).toContain('2026-12-05T08:14:00Z');
@@ -415,6 +418,9 @@ describe('notes and links', () => {
     id: 'docker-cache',
     kind: 'note',
     created: '2026-12-05T08:00:00Z',
+    updated: '2026-12-05T08:00:00Z',
+    planet: undefined,
+    summary: '',
     tags: ['disk'],
     body,
   });
@@ -446,5 +452,146 @@ describe('notes and links', () => {
     expect(entryOfPath('README.md')).toBeUndefined();
     expect(entryOfPath('notes/.gitkeep')).toBeUndefined();
     expect(entryOfPath('todos/sub/x.md')).toBeUndefined();
+  });
+});
+
+describe('notes kept by agents (spec 055)', () => {
+  const kept: Note = {
+    id: 'worktree-no-git-identity',
+    kind: 'note',
+    created: '2026-12-06T10:00:00.000Z',
+    updated: '2026-12-06T11:00:00.000Z',
+    planet: 'pocket-comms',
+    summary: 'Worktrees have no git identity; set it per commit.',
+    tags: ['git', 'worktree'],
+    body: '# Worktrees have no git identity\n\nSet `user.name` with `git -c`. See [[local-verify]].',
+  };
+
+  it('writes a note as a file and reads it back', () => {
+    const file = renderNote(kept);
+    expect(file).toContain('updated: "2026-12-06T11:00:00.000Z"');
+    expect(file).toContain('planet: "pocket-comms"');
+    expect(parseEntry(file, kept.id)).toStrictEqual(kept);
+    expect(parseEntry(renderNote({ ...kept, planet: undefined }))).toStrictEqual({
+      ...kept,
+      planet: undefined,
+    });
+  });
+
+  it('reads a note from before spec 055 with the fallbacks', () => {
+    const old = '---\nid: "colima"\nkind: "note"\ncreated: "2026-12-05"\ntags: []\n---\n# Colima\n';
+    expect(parseEntry(old)).toStrictEqual({
+      id: 'colima',
+      kind: 'note',
+      created: '2026-12-05',
+      updated: '2026-12-05',
+      planet: undefined,
+      summary: '',
+      tags: [],
+      body: '# Colima',
+    });
+  });
+
+  it('reads a note whose new fields are no text with the fallbacks', () => {
+    const odd =
+      '---\nid: "x"\nkind: "note"\ncreated: "2026-12-05"\nupdated: 3\nplanet: ""\nsummary: []\ntags: []\n---\n# X\n';
+    expect(parseEntry(odd)).toMatchObject({
+      updated: '2026-12-05',
+      planet: undefined,
+      summary: '',
+    });
+  });
+
+  const input = {
+    summary: 'Worktrees have no git identity.',
+    planet: 'pocket-comms' as string | null,
+    tags: ['git', 'worktree', 'git'],
+    body: '# Worktrees have no git identity\n\nText.',
+  };
+  const planets = new Set(['pocket-comms', 'pocket-cloud']);
+  const fieldsOf = (result: ReturnType<typeof parseNoteInput>) =>
+    Result.isFailure(result) ? result.failure.issues.map((issue) => issue.field) : [];
+
+  it('accepts a good write and drops duplicate tags', () => {
+    expect(parseNoteInput(input, planets)).toStrictEqual(
+      Result.succeed({
+        summary: 'Worktrees have no git identity.',
+        planet: 'pocket-comms',
+        tags: ['git', 'worktree'],
+        body: '# Worktrees have no git identity\n\nText.',
+      }),
+    );
+    expect(parseNoteInput({ ...input, planet: null }, planets)).toMatchObject(
+      Result.succeed({ planet: undefined }),
+    );
+  });
+
+  it('names the field of each failed check', () => {
+    expect(fieldsOf(parseNoteInput({ ...input, body: '  ' }, planets))).toStrictEqual(['body']);
+    expect(fieldsOf(parseNoteInput({ ...input, body: 'b'.repeat(20_001) }, planets))).toStrictEqual(
+      ['body'],
+    );
+    expect(fieldsOf(parseNoteInput({ ...input, summary: 'a\nb' }, planets))).toStrictEqual([
+      'summary',
+    ]);
+    expect(fieldsOf(parseNoteInput({ ...input, summary: ' ' }, planets))).toStrictEqual([
+      'summary',
+    ]);
+    expect(fieldsOf(parseNoteInput({ ...input, summary: 's'.repeat(201) }, planets))).toStrictEqual(
+      ['summary'],
+    );
+    expect(
+      fieldsOf(
+        parseNoteInput({ ...input, tags: Array.from({ length: 21 }, (_, i) => `t${i}`) }, planets),
+      ),
+    ).toStrictEqual(['tags']);
+    expect(fieldsOf(parseNoteInput({ ...input, tags: ['two words'] }, planets))).toStrictEqual([
+      'tags',
+    ]);
+    expect(fieldsOf(parseNoteInput({ ...input, tags: ['t'.repeat(51)] }, planets))).toStrictEqual([
+      'tags',
+    ]);
+    expect(fieldsOf(parseNoteInput({ ...input, planet: 'pluto' }, planets))).toStrictEqual([
+      'planet',
+    ]);
+    expect(parseNoteInput({ ...input, planet: '' }, planets)).toMatchObject(
+      Result.fail({
+        issues: [{ field: 'planet', message: 'Give a planet, or null for every planet.' }],
+      }),
+    );
+  });
+
+  it('filters notes by planet, tag and text, combined', () => {
+    const global = {
+      ...kept,
+      id: 'effect',
+      planet: undefined,
+      summary: 'Errors.',
+      tags: ['effect'],
+      body: '# Effect',
+    };
+    const cloud = { ...kept, id: 'cloud', planet: 'pocket-cloud', tags: ['docker'] };
+    const ids = (filter: Parameters<typeof noteMatches>[1]) =>
+      [kept, global, cloud].filter((note) => noteMatches(note, filter)).map((note) => note.id);
+    expect(ids({})).toStrictEqual(['worktree-no-git-identity', 'effect', 'cloud']);
+    expect(ids({ planet: 'pocket-comms' })).toStrictEqual(['worktree-no-git-identity', 'effect']);
+    expect(ids({ tag: 'docker' })).toStrictEqual(['cloud']);
+    expect(ids({ q: 'USER.NAME' })).toStrictEqual(['worktree-no-git-identity', 'cloud']);
+    expect(ids({ q: 'git identity', planet: 'pocket-comms' })).toStrictEqual([
+      'worktree-no-git-identity',
+    ]);
+    expect(ids({ q: 'effect' })).toStrictEqual(['effect']);
+    expect(ids({ q: 'worktree' })).toStrictEqual(['worktree-no-git-identity', 'cloud']);
+  });
+
+  it('describes the note fields in the README', () => {
+    expect(MEMORY_CORE_README).toContain('`updated`');
+    expect(MEMORY_CORE_README).toContain('`summary`');
+  });
+
+  it('sends the diagnosis to the memory core path', () => {
+    expect(investigationTask(todo())).toContain(
+      'POST /api/v1/memory/todos/2026-12-05-vm-disk-filling/diagnosis',
+    );
   });
 });
