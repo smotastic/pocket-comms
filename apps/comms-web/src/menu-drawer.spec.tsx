@@ -57,6 +57,17 @@ describe("the overview's menu drawer (spec 053)", () => {
     ]);
   });
 
+  it('highlights the new missions on their row with a badge', async () => {
+    const { client } = fakeClient({ missions: { queue: [], log: [], newCount: 2 } });
+    renderApp({ client });
+
+    const places = await openMenu('Menu, 2 new missions');
+
+    // The kit's Badge, in the accent tone of the Menu button's count.
+    expect(within(places).getByText('2 new').className).toMatch(/badge.*accent/u);
+    expect(within(places).getByRole('link', { name: 'Mission Control 2 new' })).toBeTruthy();
+  });
+
   it('says when there is nothing new, in the plural for many', async () => {
     const { client } = fakeClient({
       todos: new Map([
