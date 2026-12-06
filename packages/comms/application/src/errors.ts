@@ -280,6 +280,11 @@ export class NoteNotFoundError extends Data.TaggedError('NoteNotFoundError')<{
   readonly id: string;
 }> {}
 
+/** The memory core has a note file with this id already (spec 055). */
+export class NoteExistsError extends Data.TaggedError('NoteExistsError')<{
+  readonly id: string;
+}> {}
+
 /** The to-do already has an investigation. */
 export class InvestigationExistsError extends Data.TaggedError('InvestigationExistsError')<{
   readonly id: string;

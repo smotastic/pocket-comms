@@ -144,13 +144,13 @@ export const makeTodos = Effect.gen(function* () {
         const received: AlertsReceivedDto = { created, changed };
         // Nothing to change still pushes a commit an earlier push left behind.
         if (change.writes.length === 0) {
-          yield* memoryCore.write([], 'Push the memory core');
+          yield* memoryCore.write({ entries: [] }, 'Push the memory core');
           return received;
         }
         // A to-do whose commit exists notifies once, even when the push failed: the next call
         // finds it and pushes, and notifies no one again.
         yield* memoryCore
-          .write(change.writes, alertsMessage(created, changed))
+          .write({ entries: change.writes }, alertsMessage(created, changed))
           .pipe(
             Effect.tapError((error) =>
               error._tag === 'MemoryCorePushError' ? notify(change.created) : Effect.void,
@@ -179,7 +179,7 @@ export const makeTodos = Effect.gen(function* () {
       Effect.gen(function* () {
         const { todo, todos } = yield* find(id, true);
         const changed = next(todo);
-        yield* memoryCore.write([changed], message);
+        yield* memoryCore.write({ entries: [changed] }, message);
         return detailOf(changed, yield* isLive(changed), todos);
       }),
     );

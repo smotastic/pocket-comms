@@ -82,6 +82,7 @@ export {
   MemoryCoreNotConfiguredError,
   MemoryCorePushError,
   TodoNotFoundError,
+  NoteExistsError,
   NoteNotFoundError,
   InvestigationExistsError,
   DeployError,
@@ -157,7 +158,9 @@ export { FlightArchiveInbound } from './ports/flight-archive.inbound.port.js';
 export { FlightArchiveOutbound } from './ports/flight-archive.outbound.port.js';
 export {
   MemoryCoreOutbound,
+  type EntryRef,
   type FileChange,
+  type MemoryCoreChange,
   type MemoryCoreCommit,
   type MemoryCoreRead,
 } from './ports/memory-core.outbound.port.js';
