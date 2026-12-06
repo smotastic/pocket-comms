@@ -278,12 +278,49 @@ describe('the memory core', { timeout: 30_000 }, () => {
     }),
   );
 
+  it.effect('lists the commits that change entries, with an outside note, newest first', () =>
+    Effect.gen(function* () {
+      const { root, bare } = forge();
+      const core = yield* outbound(root, state());
+      yield* core.write([todo()], 'Add');
+      yield* core.write([todo({ status: 'done' })], 'Done');
+      const owner = checkout(bare);
+      writeFileSync(join(owner, 'notes', 'cache.md'), '---\nid: "cache"\n---\n');
+      writeFileSync(join(owner, 'README.md'), 'Changed by hand.');
+      git(owner, 'add', '-A');
+      git(owner, 'commit', '-q', '-m', 'Note by hand');
+      git(owner, 'commit', '-q', '--allow-empty', '-m', 'Nothing');
+      git(owner, 'push', '-q');
+      yield* core.entries({ fresh: true });
+
+      const history = yield* core.history(50);
+      expect(history.map((commit) => commit.files)).toEqual([
+        [{ path: 'notes/cache.md', change: 'added' }],
+        [{ path: 'todos/2026-12-05-vm-disk-filling.md', change: 'changed' }],
+        [
+          { path: 'notes/.gitkeep', change: 'added' },
+          { path: 'todos/2026-12-05-vm-disk-filling.md', change: 'added' },
+        ],
+      ]);
+      expect((yield* core.history(1)).length).toBe(1);
+    }),
+  );
+
+  it.effect('has no history while the memory core is empty', () =>
+    Effect.gen(function* () {
+      const { root } = forge();
+      const core = yield* outbound(root, state());
+      expect(yield* core.history(50)).toEqual([]);
+    }),
+  );
+
   it.effect('says it is not configured without a setting', () =>
     Effect.gen(function* () {
       const core = yield* MemoryCoreOutbound.pipe(Effect.provide(layerNone));
       expect(core.configured).toBe(false);
       expect((yield* Effect.flip(core.entries()))._tag).toBe('MemoryCoreNotConfiguredError');
       expect((yield* Effect.flip(core.write([], 'x')))._tag).toBe('MemoryCoreNotConfiguredError');
+      expect((yield* Effect.flip(core.history(50)))._tag).toBe('MemoryCoreNotConfiguredError');
     }),
   );
 });

@@ -25,6 +25,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { gitEnvironment } from '../repositories/git.js';
+import { HISTORY_FORMAT, parseHistory } from './history.js';
 
 // The memory core (spec 051, ADR 0026): a clone of the instance's memory core in the state folder,
 // in which only this server writes. The mission bot gives the clone its identity and its push
@@ -212,22 +213,44 @@ export const layer = (options: MemoryCoreOptions) =>
         pulledAt = yield* Clock.currentTimeMillis;
       });
 
+      /** Prepares the clone and pulls when asked or when the last pull is no longer fresh. */
+      const refresh = (fresh: boolean) =>
+        Effect.gen(function* () {
+          yield* ensure;
+          const now = yield* Clock.currentTimeMillis;
+          if (fresh || now - pulledAt > FRESH_MS) {
+            // A read shows the clone's state when Gitea cannot be reached.
+            yield* pull.pipe(
+              Effect.catch((error) =>
+                Effect.logWarning('The memory core was not pulled').pipe(
+                  Effect.annotateLogs({ reason: error.reason }),
+                ),
+              ),
+            );
+          }
+        });
+
       const entries = (read?: { readonly fresh?: boolean }) =>
+        lock.withPermits(1)(Effect.andThen(refresh(read?.fresh === true), readEntries(clone)));
+
+      const history = (limit: number) =>
         lock.withPermits(1)(
           Effect.gen(function* () {
-            yield* ensure;
-            const now = yield* Clock.currentTimeMillis;
-            if (read?.fresh === true || now - pulledAt > FRESH_MS) {
-              // A read shows the clone's entries when Gitea cannot be reached.
-              yield* pull.pipe(
-                Effect.catch((error) =>
-                  Effect.logWarning('The memory core was not pulled').pipe(
-                    Effect.annotateLogs({ reason: error.reason }),
-                  ),
-                ),
-              );
-            }
-            return yield* readEntries(clone);
+            yield* refresh(false);
+            const head = yield* git(clone, ['rev-parse', '-q', '--verify', 'HEAD']);
+            if (head.code !== 0) return [];
+            const output = yield* run(clone, [
+              'log',
+              '-n',
+              String(limit),
+              '--no-renames',
+              `--format=${HISTORY_FORMAT}`,
+              '--name-status',
+              '--',
+              TODOS_FOLDER,
+              NOTES_FOLDER,
+            ]);
+            return parseHistory(output);
           }),
         );
 
@@ -266,7 +289,7 @@ export const layer = (options: MemoryCoreOptions) =>
           ),
         );
 
-      return MemoryCoreOutbound.of({ configured: true, entries, write });
+      return MemoryCoreOutbound.of({ configured: true, entries, history, write });
     }),
   );
 
@@ -276,6 +299,7 @@ export const layerNone = Layer.succeed(
   MemoryCoreOutbound.of({
     configured: false,
     entries: () => Effect.fail(new MemoryCoreNotConfiguredError()),
+    history: () => Effect.fail(new MemoryCoreNotConfiguredError()),
     write: () => Effect.fail(new MemoryCoreNotConfiguredError()),
   }),
 );

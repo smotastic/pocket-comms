@@ -16,6 +16,17 @@ export interface MemoryCoreRead {
   readonly fileIds: ReadonlySet<string>;
 }
 
+/** How a commit changed a file of the memory core. */
+export type FileChange = 'added' | 'changed' | 'removed';
+
+/** One commit of the memory core's history (spec 052): when it was made and the files it changed. */
+export interface MemoryCoreCommit {
+  readonly sha: string;
+  /** When the commit was made, as an ISO time. */
+  readonly at: string;
+  readonly files: ReadonlyArray<{ readonly path: string; readonly change: FileChange }>;
+}
+
 export class MemoryCoreOutbound extends Context.Service<
   MemoryCoreOutbound,
   {
@@ -28,6 +39,16 @@ export class MemoryCoreOutbound extends Context.Service<
     readonly entries: (options?: {
       readonly fresh?: boolean;
     }) => Effect.Effect<MemoryCoreRead, MemoryCoreError | MemoryCoreNotConfiguredError>;
+    /**
+     * The latest `limit` commits that change an entry, newest first, read as `entries` reads: a
+     * pull older than a short while is repeated. An empty memory core has none.
+     */
+    readonly history: (
+      limit: number,
+    ) => Effect.Effect<
+      ReadonlyArray<MemoryCoreCommit>,
+      MemoryCoreError | MemoryCoreNotConfiguredError
+    >;
     /**
      * Writes the to-dos, with the README and folders when missing, as one commit with `message`,
      * and pushes it, with any commit an earlier push left. Nothing changed makes no commit.
