@@ -1,9 +1,12 @@
 import { ForbiddenProblem } from '@pocket-comms/contracts-problem-details';
 import * as HttpClientError from 'effect/http/HttpClientError';
 
-/** A line the column shows when a call fails (spec 057, requirements 17 to 19). */
+/**
+ * A line the column shows when a call fails (spec 057, requirements 17 to 19). `timeout`: no
+ * answer in time, so the request may still have arrived.
+ */
 export interface Notice {
-  readonly kind: 'unreachable' | 'forbidden' | 'refused';
+  readonly kind: 'unreachable' | 'timeout' | 'forbidden' | 'refused';
   readonly text: string;
 }
 

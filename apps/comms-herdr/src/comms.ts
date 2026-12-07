@@ -27,7 +27,15 @@ export type Decision = typeof ProposalDecisionRequest.Type;
  * Pocket Comms for the Herdr mod: the contract's typed client over Herdr's `fetch` (ADR 0027).
  * Every call answers with its value or the notice the column shows.
  */
-export const makeComms = (baseUrl: string, herdrFetch: HerdrFetch) => {
+/** How long a call may take before the column says comms did not answer. */
+export const CALL_TIMEOUT_MS = 20_000;
+
+export const makeComms = (
+  baseUrl: string,
+  herdrFetch: HerdrFetch,
+  options: { readonly timeoutMs?: number } = {},
+) => {
+  const timeoutMs = options.timeoutMs ?? CALL_TIMEOUT_MS;
   const runtime = ManagedRuntime.make(
     FetchHttpClient.layer.pipe(
       Layer.provide(Layer.succeed(FetchHttpClient.Fetch, toFetch(herdrFetch))),
@@ -42,6 +50,17 @@ export const makeComms = (baseUrl: string, herdrFetch: HerdrFetch) => {
       client.pipe(
         Effect.flatMap(request),
         Effect.map((value): Outcome<A> => ({ ok: true, value })),
+        Effect.timeoutOrElse({
+          duration: timeoutMs,
+          orElse: () =>
+            Effect.succeed<Outcome<A>>({
+              ok: false,
+              notice: {
+                kind: 'unreachable',
+                text: `Pocket Comms did not answer in time at ${baseUrl}.`,
+              },
+            }),
+        }),
         Effect.catch((error) =>
           Effect.succeed<Outcome<A>>({ ok: false, notice: noticeOf(baseUrl, error) }),
         ),
