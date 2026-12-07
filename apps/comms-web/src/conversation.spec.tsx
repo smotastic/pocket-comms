@@ -1235,6 +1235,57 @@ describe("answering an agent's question in the conversation", () => {
     expect(await screen.findByRole('region', { name: 'Claude needs your answer' })).toBeDefined();
   });
 
+  // The live stream can miss an update; the screen, read every second, shows the next question.
+  it('reads the conversation again when the screen changes after a send, so a missed next question gets its options', async () => {
+    const fake = openAsking();
+    await choose();
+    await userEvent.click(screen.getByRole('button', { name: 'Send answers' }));
+    await screen.findByText('Sent');
+
+    fake.state.conversations.set('kirk', {
+      entries: [
+        { ...asks, outcome: 'ok' },
+        {
+          type: 'tool',
+          id: 'q2',
+          at: 6,
+          verb: 'Used',
+          target: 'AskUserQuestion',
+          questions: [
+            {
+              header: 'Fish',
+              text: 'Which fish?',
+              options: [{ label: 'Trout' }, { label: 'Carp' }],
+              multiple: false,
+            },
+          ],
+          outcome: 'pending',
+        },
+      ],
+      currentStep: 'Waiting for your answer…',
+    });
+    fake.state.screens.set('kirk', 'Which fish?');
+
+    expect(await screen.findByRole('radio', { name: 'Trout' }, { timeout: 3000 })).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'Claude needs your answer' })).toBeNull();
+  });
+
+  // Only Claude asks questions with options, so another agent's changing screen reads nothing more.
+  it("reads a Pi agent's conversation once while its dialog waits, whatever its screen does", async () => {
+    const agent = fakeAgent({ format: 'pi', status: 'blocked', needsYou: true });
+    const fake = fakeClient({
+      agents: new Map([[agent.ref, agent]]),
+      screens: new Map([[agent.ref, 'Allow this command?']]),
+    });
+    renderApp({ client: fake.client, path: `/agents/${agent.ref}` });
+    await screen.findByRole('region', { name: /needs your answer$/u });
+
+    fake.state.screens.set(agent.ref, 'Allow this command? ⠋');
+    await screen.findByText(/⠋/u, undefined, { timeout: 3000 });
+
+    expect(fake.calls.conversationReads).toEqual([agent.ref]);
+  });
+
   it('offers an own answer for each question, which replaces the option of a single choice', async () => {
     openAsking();
 
