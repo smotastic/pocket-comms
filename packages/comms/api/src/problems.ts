@@ -23,7 +23,7 @@ export const problems = {
       serviceUnavailableProblem({
         slug: 'memory-core-not-configured',
         title: 'The instance has no memory core',
-        detail: "Set COMMS_MEMORY_CORE to the git URL of the memory core on the app's Gitea.",
+        detail: 'Set the memory core in Settings: its git host, its repository and a token.',
       }),
     ),
   memoryCoreUnavailable: (error: { readonly reason: string }) =>
@@ -485,4 +485,28 @@ export const problems = {
     ),
   invalidInput: (error: { readonly issues: ReadonlyArray<FieldIssue> }) =>
     Effect.fail(validationProblem(error.issues)),
+  memoryCoreRefused: (error: { readonly reason: string }) =>
+    Effect.fail(
+      validationProblem([{ field: 'url', message: error.reason }], {
+        slug: 'memory-core-setting-refused',
+        title: 'The memory core setting was refused',
+        detail: error.reason,
+      }),
+    ),
+  memoryCoreMoveRefused: (error: { readonly reason: string }) =>
+    Effect.fail(
+      conflictProblem({
+        slug: 'memory-core-move-refused',
+        title: 'The memory core cannot move now',
+        detail: error.reason,
+      }),
+    ),
+  memoryCoreSettingsUnavailable: (error: { readonly reason: string }) =>
+    Effect.fail(
+      serviceUnavailableProblem({
+        slug: 'memory-core-settings-unavailable',
+        title: 'The memory core setting cannot be kept',
+        detail: error.reason,
+      }),
+    ),
 };

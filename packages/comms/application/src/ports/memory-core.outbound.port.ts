@@ -1,14 +1,45 @@
-import type { Entry, EntryKind } from '@pocket-comms/comms-domain';
+import type {
+  CommitAuthor,
+  Entry,
+  EntryKind,
+  GitHost,
+  GitHostUser,
+  MemoryCoreStatus,
+  RepositoryAddress,
+} from '@pocket-comms/comms-domain';
 import * as Context from 'effect/Context';
 import type * as Effect from 'effect/Effect';
+import type * as Redacted from 'effect/Redacted';
 import type {
+  GitHostRefusedError,
   MemoryCoreError,
+  MemoryCoreMoveRefusedError,
   MemoryCoreNotConfiguredError,
   MemoryCorePushError,
 } from '../errors.js';
 
 // The outbound port of the memory core (spec 051, ADR 0026): the instance's git repository of
-// Markdown entries. Pocket Comms is its only writer; it commits and pushes as the mission bot.
+// Markdown entries. Pocket Comms is its only writer. Since spec 056 the repository can live on any
+// git host; it commits and pushes as the user of the token it is given.
+
+/** The repository the memory core uses, and the token that reaches it. */
+export interface MemoryCoreRemote {
+  readonly host: GitHost;
+  readonly address: RepositoryAddress;
+  readonly token: Redacted.Redacted<string>;
+}
+
+/** The memory core's status, and the author of its commits once known. */
+export interface MemoryCoreConnection {
+  readonly status: MemoryCoreStatus;
+  readonly author?: CommitAuthor | undefined;
+}
+
+/** What a successful connect found: the token's user and the commits' author. */
+export interface MemoryCoreConnected {
+  readonly user: GitHostUser;
+  readonly author: CommitAuthor;
+}
 
 /** What a read finds: the entries it can read, and the ids of every file, readable or not. */
 export interface MemoryCoreRead {
@@ -45,8 +76,28 @@ export interface MemoryCoreCommit {
 export class MemoryCoreOutbound extends Context.Service<
   MemoryCoreOutbound,
   {
-    /** Whether the instance names a memory core. */
+    /** Whether the instance has a memory core now; it changes with `use` and `connect`. */
     readonly configured: boolean;
+    /** The status of spec 056 (requirement 18) and the commits' author. */
+    readonly connection: Effect.Effect<MemoryCoreConnection>;
+    /**
+     * Makes `remote` the memory core from the next request on, without reaching it (the start);
+     * `undefined` leaves the instance without one. The status is `unchecked` (or `none`).
+     */
+    readonly use: (remote: MemoryCoreRemote | undefined) => Effect.Effect<void>;
+    /**
+     * The owner's save (spec 056, requirements 12 to 17): reads the token's user, reaches the
+     * repository with git, and for another repository refuses while commits are unpushed, then
+     * stages the new clone (an empty repository first gets the current history). Only then it
+     * runs `persist` and switches to `remote`. Any failure keeps the old remote and its clone.
+     */
+    readonly connect: <E>(
+      remote: MemoryCoreRemote,
+      persist: Effect.Effect<void, E>,
+    ) => Effect.Effect<
+      MemoryCoreConnected,
+      GitHostRefusedError | MemoryCoreError | MemoryCoreMoveRefusedError | E
+    >;
     /**
      * Every entry Pocket Comms can read. `fresh` pulls first; otherwise a pull older than a short
      * while is repeated. When the pull fails, the clone's entries are read.

@@ -194,10 +194,38 @@ describe('the memory core screen (spec 052)', () => {
     expect(await screen.findByText('No to-dos.')).toBeTruthy();
   });
 
-  it('says when the instance has no memory core', async () => {
+  it('says when the instance has no memory core, and links to Settings', async () => {
     const { client } = fakeClient({ memoryCore: false });
-    renderApp({ client, path: '/memory' });
+    const { router } = renderApp({ client, path: '/memory' });
     expect(await screen.findByText(/This instance has no memory core/u)).toBeTruthy();
+    expect(screen.queryByText(/COMMS_MEMORY_CORE/u)).toBeNull();
+
+    await userEvent.click(screen.getByRole('link', { name: 'Set it in Settings' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings'));
+  });
+
+  it('shows why the memory core is not reachable, and still lists its entries', async () => {
+    const { client, state } = fakeClient();
+    state.memoryRows = [row()];
+    state.memoryCoreSettings = {
+      ...state.memoryCoreSettings,
+      setting: {
+        host: 'github',
+        url: 'https://github.com/smotastic/memory-core.git',
+        access: 'token',
+        tokenSet: true,
+      },
+      status: { state: 'failing', reason: 'GitHub refused the token.', at: '2026-12-07T10:00:00Z' },
+    };
+    renderApp({ client, path: '/memory?tab=todos' });
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(
+      'The memory core cannot be reached: GitHub refused the token.',
+    );
+    expect(within(alert).getByRole('link', { name: 'Open Settings' })).toBeTruthy();
+    expect(await screen.findByText('Disk is 91 % full')).toBeTruthy();
   });
 
   it('shows the error when the memory core cannot be read', async () => {

@@ -38,6 +38,14 @@ import {
   type LimitReport,
   type ModelDefaults,
   type ModelOption,
+  commitAuthor,
+  gitHostName,
+  isSameRepository,
+  type CommitAuthor,
+  type GitHost,
+  type GitHostUser,
+  type MemoryCoreStatus,
+  type RepositoryAddress,
   type CodeFileRead,
   type CodeMatch,
   type CodeRevision,
@@ -55,6 +63,7 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as PubSub from 'effect/PubSub';
+import * as Redacted from 'effect/Redacted';
 import * as Stream from 'effect/Stream';
 import {
   GiteaNotConfiguredError,
@@ -74,11 +83,24 @@ import {
   DeployError,
   MissionsStoreError,
   LogbookStoreError,
+  GitHostRefusedError,
   MemoryCoreError,
+  MemoryCoreMoveRefusedError,
+  MemoryCoreSettingsStoreError,
   MemoryCoreNotConfiguredError,
   MemoryCorePushError,
 } from '../errors.js';
-import { MemoryCoreOutbound, type MemoryCoreCommit } from '../ports/memory-core.outbound.port.js';
+import {
+  MemoryCoreOutbound,
+  type MemoryCoreCommit,
+  type MemoryCoreRemote,
+} from '../ports/memory-core.outbound.port.js';
+import { GitHostOutbound } from '../ports/git-host.outbound.port.js';
+import {
+  MemoryCoreSettingsOutbound,
+  type MemoryCoreInstanceFacts,
+  type StoredMemoryCoreSetting,
+} from '../ports/memory-core-settings.outbound.port.js';
 import { MissionBotOutbound } from '../ports/mission-bot.outbound.port.js';
 import {
   DeployOutbound,
@@ -318,7 +340,22 @@ export class FakeState extends Context.Service<
       history: ReadonlyArray<MemoryCoreCommit>;
       failure: string | undefined;
       pushFailure: string | undefined;
+      /** The repository the memory core uses (spec 056), set by `use` and `connect`. */
+      remote: MemoryCoreRemote | undefined;
+      status: MemoryCoreStatus;
+      author: CommitAuthor | undefined;
+      /** Why git cannot reach a repository a connect tries, when it cannot. */
+      unreachable: string | undefined;
+      /** Why a move to another repository is refused (unpushed commits), when it is. */
+      moveRefused: string | undefined;
     };
+    /** The memory core's saved setting (spec 056) and why its store fails, when it does. */
+    memoryCoreSetting: StoredMemoryCoreSetting | undefined;
+    memoryCoreSettingFailure: string | undefined;
+    /** What the instance offers the memory core's setting. */
+    memoryCoreFacts: MemoryCoreInstanceFacts;
+    /** The git hosts' users by token value (spec 056); any other token is refused. */
+    readonly gitHostUsers: Map<string, GitHostUser>;
     /** The owner's saved quick replies, none until saved. */
     quickReplies: ReadonlyArray<string> | undefined;
     /** Why the quick replies store fails, when it does. */
@@ -1095,10 +1132,56 @@ const missionBot = (fake: FakeState['Service']): MissionBotOutbound['Service'] =
 };
 
 // The memory core: entries in memory; a write keeps its change unless it fails before the commit.
+const identify = (
+  fake: FakeState['Service'],
+  host: GitHost,
+  address: RepositoryAddress,
+  token: Redacted.Redacted<string>,
+) =>
+  Effect.suspend(() => {
+    const user = fake.gitHostUsers.get(Redacted.value(token));
+    return user === undefined
+      ? Effect.fail(new GitHostRefusedError({ reason: `${gitHostName(host)} refused the token.` }))
+      : Effect.succeed(user);
+  }).pipe(Effect.annotateLogs({ repository: address.path }));
+
 const memoryCore = (fake: FakeState['Service']): MemoryCoreOutbound['Service'] => ({
   get configured() {
     return fake.memoryCore.configured;
   },
+  connection: Effect.sync(() => ({
+    status: fake.memoryCore.status,
+    author: fake.memoryCore.author,
+  })),
+  use: (remote) =>
+    Effect.sync(() => {
+      fake.memoryCore.remote = remote;
+      fake.memoryCore.configured = remote !== undefined;
+      fake.memoryCore.status = remote === undefined ? { state: 'none' } : { state: 'unchecked' };
+      fake.memoryCore.author = undefined;
+    }),
+  connect: (remote, persist) =>
+    Effect.gen(function* () {
+      const core = fake.memoryCore;
+      const user = yield* identify(fake, remote.host, remote.address, remote.token);
+      if (core.unreachable !== undefined) {
+        return yield* new MemoryCoreError({ reason: core.unreachable });
+      }
+      const moves =
+        core.remote !== undefined &&
+        !isSameRepository(core.remote.address.cloneUrl, remote.address.cloneUrl);
+      if (moves && core.moveRefused !== undefined) {
+        return yield* new MemoryCoreMoveRefusedError({ reason: core.moveRefused });
+      }
+      yield* persist;
+      const author = commitAuthor(remote.host, remote.address.serverHost, user);
+      const at = new Date(yield* Clock.currentTimeMillis).toISOString();
+      core.remote = remote;
+      core.configured = true;
+      core.status = { state: 'connected', user: user.login, at };
+      core.author = author;
+      return { user, author };
+    }),
   entries: () =>
     Effect.suspend(() => {
       if (!fake.memoryCore.configured) return Effect.fail(new MemoryCoreNotConfiguredError());
@@ -1285,7 +1368,19 @@ export const fakeLayer = () => {
           history: [],
           failure: undefined,
           pushFailure: undefined,
+          remote: undefined,
+          status: { state: 'unchecked' },
+          author: undefined,
+          unreachable: undefined,
+          moveRefused: undefined,
         },
+        memoryCoreSetting: undefined,
+        memoryCoreSettingFailure: undefined,
+        memoryCoreFacts: {
+          appGiteaUrl: 'http://localhost:3000',
+          missionBotToken: Redacted.make('bot-token'),
+        },
+        gitHostUsers: new Map(),
         quickReplies: undefined,
         quickRepliesFailure: undefined,
         speech: { available: true, text: '', failure: undefined, clips: [] },
@@ -1482,6 +1577,29 @@ export const fakeLayer = () => {
         )
         .pipe(
           // A pipe takes at most 20 steps; the ports of spec 038 go on here.
+          Context.add(GitHostOutbound, {
+            identify: (host, address, token) => identify(fake, host, address, token),
+          }),
+          Context.add(MemoryCoreSettingsOutbound, {
+            get facts() {
+              return fake.memoryCoreFacts;
+            },
+            load: Effect.suspend(() =>
+              fake.memoryCoreSettingFailure === undefined
+                ? Effect.succeed(Option.fromNullishOr(fake.memoryCoreSetting))
+                : Effect.fail(
+                    new MemoryCoreSettingsStoreError({ reason: fake.memoryCoreSettingFailure }),
+                  ),
+            ),
+            save: (setting) =>
+              Effect.suspend(() =>
+                fake.memoryCoreSettingFailure === undefined
+                  ? Effect.sync(() => void (fake.memoryCoreSetting = setting))
+                  : Effect.fail(
+                      new MemoryCoreSettingsStoreError({ reason: fake.memoryCoreSettingFailure }),
+                    ),
+              ),
+          }),
           Context.add(AutopilotOutbound, {
             load: Effect.sync(() => fake.autopilot),
             save: (file) => Effect.sync(() => void (fake.autopilot = file)),

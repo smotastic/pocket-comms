@@ -282,6 +282,11 @@ The one git repository of an instance that holds the owner's entries as Markdown
 and, later, notes. Only Pocket Comms writes it; it is never a planet.
 _Avoid_: brain, second brain, knowledge base, vault
 
+**Git host**:
+The server software that holds the memory core's repository: Gitea, GitHub or GitLab, also
+self-hosted. The owner chooses it in Settings, with the repository and a token (spec 056).
+_Avoid_: forge (that is the instance's Gitea), provider, remote
+
 **Entry**:
 One Markdown file in the memory core; its kind is **to-do** or **note**.
 _Avoid_: record, document, item

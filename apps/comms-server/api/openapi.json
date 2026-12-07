@@ -2838,6 +2838,184 @@
         "required": ["configured", "changes"],
         "type": "object"
       },
+      "MemoryCoreSettingRequest": {
+        "additionalProperties": false,
+        "description": "The memory core setting to check and save, in place of the saved one.",
+        "properties": {
+          "access": {
+            "description": "`token` or `mission-bot`.",
+            "examples": ["token"],
+            "maxLength": 20,
+            "type": "string"
+          },
+          "host": {
+            "description": "The git host: `gitea`, `github` or `gitlab`.",
+            "examples": ["github"],
+            "maxLength": 20,
+            "type": "string"
+          },
+          "token": {
+            "description": "The token, for the access `token`. Leave it out to keep the saved token for the same host and server.",
+            "examples": ["github_pat_…"],
+            "maxLength": 500,
+            "type": "string"
+          },
+          "url": {
+            "description": "The repository's HTTP or HTTPS clone URL.",
+            "examples": ["https://github.com/smotastic/memory-core.git"],
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": ["host", "url", "access"],
+        "type": "object"
+      },
+      "MemoryCoreSettings": {
+        "additionalProperties": false,
+        "description": "The memory core's setting, the commits' author and the status; never the token.",
+        "properties": {
+          "author": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "email": {
+                    "description": "The author's email, or the git host's no-reply address.",
+                    "examples": ["1234+smotastic@users.noreply.github.com"],
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "The author's name.",
+                    "examples": ["smotastic"],
+                    "type": "string"
+                  }
+                },
+                "required": ["name", "email"],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who the memory core's commits are by, once the token's user is known.",
+            "examples": [
+              {
+                "email": "1234+smotastic@users.noreply.github.com",
+                "name": "smotastic"
+              }
+            ]
+          },
+          "missionBotAvailable": {
+            "description": "The instance has a mission bot and its own Gitea, so the mission bot can be chosen.",
+            "examples": [true],
+            "type": "boolean"
+          },
+          "setting": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "access": {
+                    "description": "How Pocket Comms reaches the repository: a token, or the mission bot (only on the app's Gitea).",
+                    "enum": ["token", "mission-bot"],
+                    "examples": ["token"],
+                    "type": "string"
+                  },
+                  "host": {
+                    "description": "The git host of the repository: Gitea, GitHub or GitLab.",
+                    "enum": ["gitea", "github", "gitlab"],
+                    "examples": ["github"],
+                    "type": "string"
+                  },
+                  "tokenSet": {
+                    "description": "A token is kept for the setting. The token itself is never answered.",
+                    "examples": [true],
+                    "type": "boolean"
+                  },
+                  "url": {
+                    "description": "The repository's clone URL.",
+                    "examples": ["https://github.com/smotastic/memory-core.git"],
+                    "type": "string"
+                  }
+                },
+                "required": ["host", "url", "access", "tokenSet"],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The saved setting; none when no memory core is set.",
+            "examples": [
+              {
+                "access": "token",
+                "host": "github",
+                "tokenSet": true,
+                "url": "https://github.com/smotastic/memory-core.git"
+              }
+            ]
+          },
+          "status": {
+            "additionalProperties": false,
+            "description": "The memory core's status.",
+            "examples": [
+              {
+                "at": "2026-12-07T10:00:00.000Z",
+                "state": "connected",
+                "user": "smotastic"
+              }
+            ],
+            "properties": {
+              "at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When the status was found, as an ISO time.",
+                "examples": ["2026-12-07T10:00:00.000Z"]
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why the memory core fails, or why there is none.",
+                "examples": ["GitHub refused the token."]
+              },
+              "state": {
+                "description": "`none`: no memory core; `unchecked`: not reached since the start; `connected`: the last check, pull or push worked; `failing`: the last pull or push failed.",
+                "enum": ["none", "unchecked", "connected", "failing"],
+                "examples": ["connected"],
+                "type": "string"
+              },
+              "user": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The user the memory core is connected as.",
+                "examples": ["smotastic"]
+              }
+            },
+            "required": ["state"],
+            "type": "object"
+          }
+        },
+        "required": ["missionBotAvailable", "status"],
+        "type": "object"
+      },
       "MemoryTodoList": {
         "additionalProperties": false,
         "description": "Every to-do, as one row per alert.",
@@ -9701,6 +9879,128 @@
         },
         "security": [],
         "summary": "Replace a note",
+        "tags": ["Memory core"]
+      }
+    },
+    "/api/v1/memory/settings": {
+      "get": {
+        "description": "The memory core's git host, repository and access, the commits' author and the status (spec 056). The token is never answered.",
+        "operationId": "memory.settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryCoreSettings"
+                }
+              }
+            },
+            "description": "The memory core's setting, the commits' author and the status; never the token."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Read the memory core's setting",
+        "tags": ["Memory core"]
+      },
+      "put": {
+        "description": "Reads the token's user, finds the repository and checks the right to push on the git host, and reaches it with git; only then keeps the setting (spec 056). Another repository gets the current history when it is empty, else its own entries are used. `422` when a field or a check fails, with the reason; `409` while the memory core has commits that are not pushed yet; `503` when git or the setting file fails.",
+        "operationId": "memory.saveSettings",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemoryCoreSettingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryCoreSettings"
+                }
+              }
+            },
+            "description": "The memory core's setting, the commits' author and the status; never the token."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictProblemEncoded"
+                }
+              }
+            },
+            "description": "The request conflicts with the current state of the resource."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Check and save the memory core's setting",
         "tags": ["Memory core"]
       }
     },

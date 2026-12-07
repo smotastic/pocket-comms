@@ -40,6 +40,8 @@ import {
   type TaskStartSent,
   type TaskStartView as TaskStartSchema,
   type Conversation,
+  type MemoryCoreSettingRequest,
+  type MemoryCoreSettings,
   type ModelSettings,
   type ModelDefaultsRequest,
   type AgentUsage,
@@ -110,6 +112,9 @@ export type ChangedFileView = PullRequestChangesView['files'][number];
 export type TaskStartView = typeof TaskStartSchema.Type;
 export type TaskStartSentView = typeof TaskStartSent.Type;
 export type ModelSettingsView = typeof ModelSettings.Type;
+/** The memory core's setting, author and status (spec 056); never the token. */
+export type MemoryCoreSettingsView = typeof MemoryCoreSettings.Type;
+export type MemoryCoreSettingRequestView = typeof MemoryCoreSettingRequest.Type;
 export type ModelChoiceView = ModelSettingsView['claude'];
 export type ModelDefaultsView = typeof ModelDefaultsRequest.Type;
 export type AgentUsageView = typeof AgentUsage.Type;
@@ -263,6 +268,12 @@ export interface CommsClient {
   readonly modelSettings: () => Promise<ModelSettingsView>;
   /** Saves the defaults in place of the old ones and answers them as saved. */
   readonly saveModelDefaults: (defaults: ModelDefaultsView) => Promise<ModelSettingsView>;
+  /** The memory core's setting and status (spec 056). */
+  readonly memoryCoreSettings: () => Promise<MemoryCoreSettingsView>;
+  /** Checks a memory core setting with its git host and keeps it; a problem says why not. */
+  readonly saveMemoryCoreSettings: (
+    setting: MemoryCoreSettingRequestView,
+  ) => Promise<MemoryCoreSettingsView>;
   /** Sends `/model <model>` to an idle or done agent; an `agent-busy` problem says why not. */
   readonly changeModel: (ref: string, model: string) => Promise<void>;
   /** The agent's model and usage over its conversation. */
@@ -584,6 +595,9 @@ export const makeCommsClient = (baseUrl: string): CommsClient => {
       ),
     modelSettings: () => run((api) => api.models.settings()),
     saveModelDefaults: (defaults) => run((api) => api.models.saveDefaults({ payload: defaults })),
+    memoryCoreSettings: () => run((api) => api.memory.settings()),
+    saveMemoryCoreSettings: (setting) =>
+      run((api) => api.memory.saveSettings({ payload: setting })),
     changeModel: (ref, model) =>
       run((api) => api.models.change({ ...agent(ref), payload: { model } })).then(() => undefined),
     agentUsage: (ref) => run((api) => api.usage.agent(agent(ref))),

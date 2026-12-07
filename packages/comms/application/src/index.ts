@@ -69,6 +69,9 @@ export {
   QuestionNotWaitingError,
   QuickRepliesStoreError,
   ModelSettingsStoreError,
+  GitHostRefusedError,
+  MemoryCoreMoveRefusedError,
+  MemoryCoreSettingsStoreError,
   AgentBusyError,
   RepositoryNotFoundError,
   MultiplexerRejectedError,
@@ -163,8 +166,17 @@ export {
   type FileChange,
   type MemoryCoreChange,
   type MemoryCoreCommit,
+  type MemoryCoreConnected,
+  type MemoryCoreConnection,
   type MemoryCoreRead,
+  type MemoryCoreRemote,
 } from './ports/memory-core.outbound.port.js';
+export { GitHostOutbound } from './ports/git-host.outbound.port.js';
+export {
+  MemoryCoreSettingsOutbound,
+  type MemoryCoreInstanceFacts,
+  type StoredMemoryCoreSetting,
+} from './ports/memory-core-settings.outbound.port.js';
 export { TodosInbound, type CreateTaskError } from './ports/todos.inbound.port.js';
 export type { TodosError } from './use-cases/todos.use-case.js';
 /** An alert of a webhook, as the to-dos take it (spec 051). */
@@ -177,6 +189,11 @@ export type {
   TodoSummaryDto,
 } from './dto/todo.dto.js';
 export { MemoryInbound } from './ports/memory.inbound.port.js';
+export { MemoryCoreSettingsInbound } from './ports/memory-core-settings.inbound.port.js';
+export type {
+  MemoryCoreSettingInputDto,
+  MemoryCoreSettingsDto,
+} from './dto/memory-core-settings.dto.js';
 export type {
   MemoryChangeDto,
   MemoryChangesDto,

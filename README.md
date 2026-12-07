@@ -52,7 +52,7 @@ the environment wins. To run Pocket Comms on another machine, see
 | `COMMS_GITEA_HOSTS`             | `gitea`                                          | Further host names (such as SSH aliases) of that Gitea in git remotes, comma-separated                                                                            |
 | `COMMS_SEED_EXCLUDE`            | none                                             | Repositories the one-time seed of the planets leaves out, comma-separated, such as `pocket-cloud,pocket-mission`                                                  |
 | `COMMS_STATE_DIR`               | `~/.pocket-comms`                                | `brainstorm.json`, images (`images/`, 30 days), push devices (`push/`) and the other owner settings                                                               |
-| `COMMS_MEMORY_CORE`             | none                                             | The git URL of the memory core on the app's Gitea (ADR 0026), which the mission bot pushes; without it alerts are refused and the overview shows no to-dos        |
+| `COMMS_MEMORY_CORE`             | none                                             | Read once: copied into `memory-core.json` as the app's Gitea with the mission bot when no memory core is set (spec 056); set the memory core in Settings instead  |
 | `COMMS_DATABASE_URL`            | none                                             | The logbook's PostgreSQL database, a secret, such as `postgres://comms:…@127.0.0.1:5432/comms`; without it the logbook is not set up and Activity is empty        |
 | `COMMS_BRAINSTORM_PROVIDER`     | none                                             | The brainstorm's model provider, such as `openai`; without it the brainstorm says it is not set up                                                                |
 | `COMMS_BRAINSTORM_MODEL`        | none                                             | The brainstorm's model, such as `gpt-6-luna`                                                                                                                      |
@@ -142,11 +142,18 @@ the server running after a log-out, add a launch agent for `pnpm start` yourself
   statuses, prompts and answers. Newest first, page by page, filtered by planet and kind. It lives
   in PostgreSQL (`COMMS_DATABASE_URL`); run `node apps/comms-server/dist/migrate.js` before the
   server starts.
-- **To-dos and alerts (spec 051, ADR 0026):** with `COMMS_MEMORY_CORE` set, `POST /api/v1/memory/alerts`
+- **To-dos and alerts (spec 051, ADR 0026):** with a memory core set, `POST /api/v1/memory/alerts`
   takes Alertmanager and Grafana webhooks and writes one to-do per alert firing, as Markdown, into
   the memory core, and a new one notifies you. The overview shows the open to-dos; a to-do's page
   has **Investigate**, which starts a new task on the alert's planet (`chore/investigate-<id>`)
   whose agent diagnoses only and sends its diagnosis back into the to-do, and **Mark done**.
+- **The memory core's git host (spec 056):** Settings has a **Memory core** section. Choose the
+  git host (Gitea, GitHub or GitLab, also self-hosted), the repository's clone URL and a token, or
+  the mission bot on the app's Gitea. Pocket Comms checks the token's user, the repository and the
+  right to push before it keeps the setting in `memory-core.json` in the state folder (mode 600).
+  The commits are by the token's user. An empty new repository gets the current history; one with
+  commits keeps its own entries. The token never leaves the server: git gets it per command, and
+  no answer or log line holds it.
 - **The overview's menu (spec 053):** the app bar keeps only Brainstorm and Planets. **Menu**
   (with the count of new missions) opens a drawer with Mission Control, Memory core (open
   to-dos), Logbook and Settings.
