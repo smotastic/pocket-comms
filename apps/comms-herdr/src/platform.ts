@@ -1,5 +1,6 @@
 // The web APIs the Herdr JS engine lacks and Effect's HTTP client uses (ADR 0027): UTF-8 text
-// encoding and an abort controller. Herdr's own `fetch` takes no signal, so an abort only marks
+// encoding, an abort controller, and a `FormData` that the typed client only tests requests
+// against. Herdr's own `fetch` takes no signal, so an abort only marks
 // the request as dropped. `main.ts` imports this module first, because `effect/http` makes a
 // `TextEncoder` when its module loads.
 
@@ -119,11 +120,18 @@ export class SimpleAbortController {
   }
 }
 
+/**
+ * A stand-in for `FormData`: Effect's typed client asks `payload instanceof FormData` of every
+ * request with a body. Herdr cannot send form data, so nothing the mod sends is one.
+ */
+export class UnsentFormData {}
+
 /** Puts each missing API on `scope`, by default the engine's global object. */
 export const install = (scope: Record<string, unknown> = globalThis as Record<string, unknown>) => {
   scope['TextEncoder'] ??= Utf8Encoder;
   scope['TextDecoder'] ??= Utf8Decoder;
   scope['AbortController'] ??= SimpleAbortController;
+  scope['FormData'] ??= UnsentFormData;
 };
 
 install();

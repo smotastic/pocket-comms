@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { install, Utf8Decoder, Utf8Encoder, SimpleAbortController } from './platform.js';
+import {
+  install,
+  SimpleAbortController,
+  UnsentFormData,
+  Utf8Decoder,
+  Utf8Encoder,
+} from './platform.js';
 
 const TEXTS = ['', 'plain', 'Grüße, Straße', '日本語', 'rocket 🚀 and 👩‍🚀', 'a\u0000b'];
 
@@ -52,5 +58,6 @@ describe('the platform of the Herdr engine', () => {
     expect(scope['TextEncoder']).toBe('own');
     expect(scope['TextDecoder']).toBe(Utf8Decoder);
     expect(scope['AbortController']).toBe(SimpleAbortController);
+    expect(scope['FormData']).toBe(UnsentFormData);
   });
 });
