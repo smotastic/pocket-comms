@@ -27,6 +27,8 @@ export type Decision = typeof ProposalDecisionRequest.Type;
  * Pocket Comms for the Herdr mod: the contract's typed client over Herdr's `fetch` (ADR 0027).
  * Every call answers with its value or the notice the column shows.
  */
+// No Effect timer here (`Effect.timeout`, `Effect.sleep`): they call `setTimeout`, which throws
+// in the Herdr engine. The view limits a call's time with Herdr's own `cx.timer`.
 export const makeComms = (baseUrl: string, herdrFetch: HerdrFetch, token?: string) => {
   const runtime = ManagedRuntime.make(
     FetchHttpClient.layer.pipe(

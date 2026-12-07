@@ -1,1 +1,11 @@
-{ "place": "none" }
+{
+  "place": "none",
+  "palette": [
+    {
+      "title": "Show or hide Pocket Comms",
+      "command": "layout.toggle",
+      "args": { "id": "comms" },
+      "words": "comms brainstorm missions panel column"
+    }
+  ]
+}

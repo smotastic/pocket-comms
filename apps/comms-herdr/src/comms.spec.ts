@@ -108,6 +108,26 @@ describe('comms through the typed client over Herdr', () => {
     });
   });
 
+  it('works where setTimeout throws, as in the Herdr engine', async () => {
+    const { fetch } = herdr({
+      '/api/v1/missions': { status: 200, body: { queue: [MISSION], log: [], newCount: 0 } },
+      '/api/v1/brainstorm/messages': { status: 204 },
+    });
+    const real: unknown = Reflect.get(globalThis, 'setTimeout');
+    Reflect.set(globalThis, 'setTimeout', () => {
+      throw new TypeError(
+        '`setTimeout` is not available in the shell: use cx.timer.after(ms, callback)',
+      );
+    });
+    try {
+      const comms = makeComms(BASE, fetch);
+      expect(await comms.missions()).toMatchObject({ ok: true });
+      expect(await comms.send('hi')).toEqual({ ok: true, value: undefined });
+    } finally {
+      Reflect.set(globalThis, 'setTimeout', real);
+    }
+  });
+
   it('asks for the tailnet login on a 403', async () => {
     const { fetch } = herdr({
       '/api/v1/missions': { status: 403, body: problem(403, 'forbidden', 'Forbidden') },
@@ -152,7 +172,9 @@ describe('comms through the typed client over Herdr', () => {
       ok: false,
       notice: {
         kind: 'refused',
-        text: 'Pocket Comms answered something this mod does not understand.',
+        text: expect.stringMatching(
+          /^Pocket Comms answered something this mod does not understand \(.+\)\.$/u,
+        ),
       },
     });
   });

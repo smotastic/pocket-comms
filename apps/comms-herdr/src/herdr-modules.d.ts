@@ -49,6 +49,7 @@ declare module 'gpui-kit' {
     px(value: number): this;
     py(value: number): this;
     pt(value: number): this;
+    pl(value: number): this;
     pb(value: number): this;
     items_center(): this;
     items_start(): this;
@@ -120,4 +121,6 @@ declare module 'herdr' {
   /** Every color of the layout's theme, by name. */
   export function theme(): Record<string, string>;
   export function props(): unknown;
+  /** Runs an app command, such as `layout.hide`. */
+  export function run(name: string, args?: Record<string, unknown>): null;
 }
