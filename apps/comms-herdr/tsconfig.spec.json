@@ -1,0 +1,22 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "outDir": "./out-tsc/spec",
+    "tsBuildInfoFile": "./out-tsc/spec/tsconfig.spec.tsbuildinfo",
+    "lib": ["ES2022"],
+    "types": ["vitest/globals"]
+  },
+  // The app sources are checked here too, with the engine's globals: the build bundles with Vite
+  // and emits no declarations that a project reference could use.
+  "include": ["src/**/*.ts"],
+  "references": [
+    {
+      "path": "../../packages/comms/contract/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/contracts/problem-details/tsconfig.lib.json"
+    }
+  ]
+}

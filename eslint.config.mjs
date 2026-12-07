@@ -91,8 +91,8 @@ export default [
             // A web app reaches its service through the contract and the typed client (ADR 0008),
             // and takes its look from the design package (ADR 0009).
             { sourceTag: 'type:web', onlyDependOnLibsWithTags: ['scope:contracts'] },
-            // A device app, such as the pocket buddy, is a client like a web app: it reaches its
-            // service through the contract and the typed client only.
+            // A device app, such as the pocket buddy or the Herdr mod (ADR 0027), is a client like a
+            // web app: it reaches its service through the contract and the typed client only.
             { sourceTag: 'type:device', onlyDependOnLibsWithTags: ['scope:contracts'] },
           ],
         },

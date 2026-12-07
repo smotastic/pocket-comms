@@ -1,0 +1,15 @@
+{
+  "name": "@pocket-comms/comms-herdr",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@pocket-comms/comms-contract": "workspace:*",
+    "@pocket-comms/contracts-problem-details": "workspace:*",
+    "@smotastic/pocket-agent": "catalog:",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:"
+  }
+}

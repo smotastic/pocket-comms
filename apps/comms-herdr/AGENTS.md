@@ -1,0 +1,21 @@
+# AGENTS.md — comms-herdr
+
+The Herdr mod that shows Pocket Comms in the Herdr desktop app (spec 057, ADR 0027). How to
+install it is in [docs/herdr.md](../../docs/herdr.md).
+
+- **A client like the web app.** It reaches comms only through the contract's typed client
+  (`type:device`, dependency-cruiser's `no-server-code-in-device`). A new call goes through
+  `src/comms.ts`; a new endpoint goes into the contract first.
+- **The Herdr engine is not a browser.** No DOM, no Node, no `setTimeout`, no streams.
+  `src/platform.ts` adds UTF-8 text encoding and an `AbortController`; `main.ts` imports it first.
+  Herdr's `fetch` answers without headers: each endpoint the mod calls must answer one content
+  type per status. It cannot follow server-sent events: read endpoints answer once.
+- **Herdr's modules** (`gpui-kit`, `gpui-base`, `herdr`) stay external in the bundle.
+  `src/herdr-modules.d.ts` types only the members the mod uses; add a member there, as
+  Herdr's generated `~/.config/herdr-app/gpui-kit.d.ts` declares it, before you use it.
+- **Never keep a `cx`.** Every callback gets its own; pass it on, as the tabs do.
+- **Logic is tested in Node** (`*-model.ts`, `poll.ts`, `comms.ts` over a fake Herdr fetch). The view
+  is checked with `herdr-app check` on the built mod, which CI cannot run.
+- **Look:** Vesper Neon, dusk (`src/theme.ts`, `herdr-app/themes/pocket-neon.json`). The layout in
+  `herdr-app/layouts/` is Herdr's `main` layout with the comms column; its `server` prop is filled
+  by `pnpm herdr:pack`.

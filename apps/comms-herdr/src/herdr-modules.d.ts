@@ -1,0 +1,123 @@
+// The members of Herdr's modules that the mod uses, as Herdr declares them in the
+// `gpui-kit.d.ts` and `herdr.d.ts` it writes to `~/.config/herdr-app` (ADR 0027). Herdr provides
+// the modules at run time; the bundle keeps them external.
+
+declare module 'gpui-kit' {
+  export interface ClickEvent {
+    readonly click_count: number;
+  }
+
+  export interface Task {
+    cancel(): void;
+  }
+
+  export interface Timer {
+    after(ms: number, handler: (cx: AsyncContext) => void): Task;
+  }
+
+  export interface Context {
+    notify(): void;
+    stop_propagation(): void;
+    open_url(url: string): void;
+    spawn(body: (cx: AsyncContext) => unknown): Task;
+    readonly timer: Timer;
+  }
+
+  export type AsyncContext = Context;
+
+  export type Child = Element | string | number | boolean;
+
+  export interface Element {
+    id(id: string): this;
+    child(child: Child): this;
+    children(children: Iterable<Child>): this;
+    when(condition: unknown, branch: (el: this) => this): this;
+    on_click(handler: (event: ClickEvent, cx: Context) => void): this;
+    hover(style: (el: this) => this): this;
+    frames(list: Array<string>, ms: number): this;
+    size_full(): this;
+    w_full(): this;
+    w(value: number): this;
+    h(value: number): this;
+    min_h(value: number): this;
+    min_w(value: number): this;
+    flex_1(): this;
+    flex_none(): this;
+    flex_wrap(): this;
+    gap(value: number): this;
+    p(value: number): this;
+    px(value: number): this;
+    py(value: number): this;
+    pt(value: number): this;
+    pb(value: number): this;
+    items_center(): this;
+    items_start(): this;
+    justify_between(): this;
+    justify_end(): this;
+    overflow_y_scrollbar(): this;
+    text_size(value: number): this;
+    text_color(color: string): this;
+    font_semibold(): this;
+    font_medium(): this;
+    font_bold(): this;
+    font_family(family: string): this;
+    italic(): this;
+    truncate(): this;
+    whitespace_normal(): this;
+    bg(color: string): this;
+    border_1(): this;
+    border_b_1(): this;
+    border_t_1(): this;
+    border_color(color: string): this;
+    rounded(value: number): this;
+    cursor_pointer(): this;
+    opacity(value: number): this;
+  }
+
+  export abstract class View {
+    init?(props: unknown, cx: AsyncContext): void;
+    close?(cx: AsyncContext): void | Promise<void>;
+    abstract render(cx: Context): Element | string;
+  }
+
+  export function div(): Element;
+}
+
+declare module 'gpui-base' {
+  import type { Context, Element } from 'gpui-kit';
+
+  export function h_flex(): Element;
+  export function v_flex(): Element;
+
+  export interface InputState {
+    value(): string;
+    set_value(next: string): void;
+    on(
+      event: 'change' | 'submit' | 'focus' | 'blur',
+      handler: (event: unknown, cx: Context) => void,
+    ): boolean;
+    focus(): void;
+    blur(): void;
+    release(): boolean;
+  }
+
+  export const InputState: {
+    new: (options?: { placeholder?: string; value?: string }) => InputState;
+  };
+
+  export const Input: { new: (state: InputState) => Element };
+
+  export const TextView: {
+    markdown(id: string, markdown: string): Element;
+  };
+}
+
+declare module 'herdr' {
+  /** True throughout `herdr-app check`, false in a live window. */
+  export function checking(): boolean;
+  /** The window, or null when there is none (during `herdr-app check`). */
+  export function window(): { readonly visible: boolean } | null;
+  /** Every color of the layout's theme, by name. */
+  export function theme(): Record<string, string>;
+  export function props(): unknown;
+}

@@ -1,0 +1,23 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    // The Herdr JS engine: no DOM and no Node; src/herdr-*.d.ts declare what it has.
+    "lib": ["ES2022"],
+    "types": [],
+    "rootDir": "src",
+    "outDir": "out-tsc/app",
+    "tsBuildInfoFile": "out-tsc/app/tsconfig.app.tsbuildinfo"
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.spec.ts"],
+  "references": [
+    {
+      "path": "../../packages/comms/contract/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/contracts/problem-details/tsconfig.lib.json"
+    }
+  ]
+}
