@@ -1,0 +1,57 @@
+{
+  "description": "pocket-comms install writes its install folder in place of __INSTALL_DIR__.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"__INSTALL_DIR__/current/dist/claude-hook.js\"; [ ! -f \"$f\" ] || node \"$f\""
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"__INSTALL_DIR__/current/dist/claude-hook.js\"; [ ! -f \"$f\" ] || node \"$f\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"__INSTALL_DIR__/current/dist/claude-hook.js\"; [ ! -f \"$f\" ] || node \"$f\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"__INSTALL_DIR__/current/dist/claude-hook.js\"; [ ! -f \"$f\" ] || node \"$f\""
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"__INSTALL_DIR__/current/dist/claude-hook.js\"; [ ! -f \"$f\" ] || node \"$f\""
+          }
+        ]
+      }
+    ]
+  }
+}
