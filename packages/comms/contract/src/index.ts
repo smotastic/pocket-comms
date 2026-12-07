@@ -5,6 +5,8 @@ export {
   QuickReplies,
   ModelOption,
   ModelChoice,
+  MemoryCoreSettingRequest,
+  MemoryCoreSettings,
   ModelSettings,
   ModelDefaultsRequest,
   ChangeModelRequest,

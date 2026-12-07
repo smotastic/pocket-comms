@@ -15,6 +15,18 @@
 > `/memory/todos/{id}...` and `/memory/notes...`; the old `/alerts` and `/todos` paths are gone
 > in the same release. Approved by the owner's grilling of 2026-12-06.
 
+> **Amendment (2026-12-07, spec 056, issue #210).** The memory core can live on any **git host**:
+> Gitea, GitHub or GitLab, also self-hosted. The owner sets the git host, the repository and a
+> token in the app (Settings, Memory core), not in the configuration; `COMMS_MEMORY_CORE` is read
+> only once, to copy an older setting as the app's Gitea with the mission bot. The setting and the
+> token are `memory-core.json` in the state folder (mode 600). One adapter per git host reads the
+> token's user, finds the repository and checks the right to push before a setting is kept; the
+> commits are by the token's user, or by the mission bot when the owner chooses it on the app's
+> Gitea. git gets the token per command in its environment (`http.extraHeader`), never in a file:
+> git's credential store erases a token after one refused login. A move to another repository is
+> refused while commits are unpushed; an empty new repository gets the current history, one with
+> commits keeps its own entries. Approved by the owner's grilling of 2026-12-07.
+
 ## TL;DR
 
 Pocket Comms gets a **memory core**: one git repository per instance of Markdown entries (to-dos

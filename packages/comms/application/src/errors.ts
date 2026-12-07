@@ -255,7 +255,7 @@ export class LogbookStoreError extends Data.TaggedError('LogbookStoreError')<{
   readonly reason: string;
 }> {}
 
-/** The instance names no memory core (`COMMS_MEMORY_CORE`, spec 051). */
+/** The instance has no memory core: the owner has not set one in Settings (spec 056). */
 export class MemoryCoreNotConfiguredError extends Data.TaggedError(
   'MemoryCoreNotConfiguredError',
 ) {}
@@ -289,4 +289,19 @@ export class NoteExistsError extends Data.TaggedError('NoteExistsError')<{
 export class InvestigationExistsError extends Data.TaggedError('InvestigationExistsError')<{
   readonly id: string;
   readonly branch: string;
+}> {}
+
+/** The git host refused the memory core's setting (spec 056); `reason` is written for the owner. */
+export class GitHostRefusedError extends Data.TaggedError('GitHostRefusedError')<{
+  readonly reason: string;
+}> {}
+
+/** The memory core cannot move to another repository now (spec 056, requirement 14). */
+export class MemoryCoreMoveRefusedError extends Data.TaggedError('MemoryCoreMoveRefusedError')<{
+  readonly reason: string;
+}> {}
+
+/** The memory core's setting file cannot be read or written (spec 056). */
+export class MemoryCoreSettingsStoreError extends Data.TaggedError('MemoryCoreSettingsStoreError')<{
+  readonly reason: string;
 }> {}

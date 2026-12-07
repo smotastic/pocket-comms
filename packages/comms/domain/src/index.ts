@@ -438,3 +438,21 @@ export {
   type CodeRevision,
   type Excerpt,
 } from './planet-code.js';
+export {
+  commitAuthor,
+  GIT_HOSTS,
+  gitHostName,
+  gitUsername,
+  isSameRepository,
+  MEMORY_CORE_ACCESSES,
+  parseRepositoryUrl,
+  validateMemoryCoreSetting,
+  type CommitAuthor,
+  type GitHost,
+  type GitHostUser,
+  type MemoryCoreAccess,
+  type MemoryCoreFacts,
+  type MemoryCoreSetting,
+  type MemoryCoreStatus,
+  type RepositoryAddress,
+} from './memory-core-setting.js';

@@ -1,9 +1,14 @@
 # ADR 0019 — Missions run as a bot in the planets' worktrees, queued by Pocket Comms
 
-- **Status:** Accepted (amended by ADR 0026)
+- **Status:** Accepted (amended by ADR 0026 and spec 056)
 - **Date:** 2026-11-27
 - **Related:** ADR 0016, ADR 0018; spec 035; [the vision](../../mission-control.md)
 - **Approved by:** the owner's grilling of 2026-11-27 (flight rules, section 2)
+
+> **Amendment (2026-12-07, spec 056, issue #210).** The mission bot writes the memory core
+> (ADR 0026) only when the owner chooses it in Settings for a repository on the app's Gitea; with a
+> token the memory core commits as the token's user. The memory core no longer uses the bot's
+> credential file.
 
 ## TL;DR
 

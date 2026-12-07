@@ -78,6 +78,15 @@ git, hc, Claude and Pi there.
 The repository needs no pnpm: a planet declares its own verify command in its planet profile, the
 `json mission-control` block of its `AGENTS.md` (ADR 0022).
 
+## A memory core on GitHub or GitLab
+
+The memory core (to-dos and notes) needs no Gitea. Create an empty repository, and a token that may
+push to it only (GitHub: a fine-grained token with Contents: read and write; GitLab: a project
+access token with `write_repository` and `read_api`). Open the app, then **Settings** and **Memory
+core**, choose the git host, give the clone URL and the token, and tap **Check and save** (spec
+056). The token stays in `memory-core.json` in the state folder, readable by the service's user only.
+`COMMS_MEMORY_CORE` is read once, to copy an older setting on the app's Gitea; it is not needed.
+
 ## Upgrade, status and uninstall
 
 ```sh

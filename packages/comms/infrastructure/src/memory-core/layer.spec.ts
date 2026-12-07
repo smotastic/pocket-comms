@@ -1,18 +1,28 @@
 import { describe, expect, it } from '@effect/vitest';
 import {
+  GitHostOutbound,
+  GitHostRefusedError,
   MemoryCoreOutbound,
-  MissionBotError,
-  MissionBotOutbound,
+  type MemoryCoreRemote,
 } from '@pocket-comms/comms-application';
 import { parseEntry, renderTodo, type Note, type Todo } from '@pocket-comms/comms-domain';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import * as Redacted from 'effect/Redacted';
+import * as TestClock from 'effect/testing/TestClock';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gitEnvironment } from '../repositories/git.js';
-import { layer, layerNone } from './layer.js';
+import { layer } from './layer.js';
 
 const git = (cwd: string, ...args: ReadonlyArray<string>) =>
   execFileSync('git', [...args], { cwd, env: gitEnvironment(process.env), encoding: 'utf-8' });
@@ -45,42 +55,45 @@ const forge = () => {
   return { root, bare: join(root, 'me', 'memory-core.git') };
 };
 
-/** The mission bot, which only sets the commit identity of the clone. */
-const bot = (fail = false) => {
-  const unused = () => Effect.die('not used by the memory core');
-  return Layer.succeed(
-    MissionBotOutbound,
-    MissionBotOutbound.of({
-      configured: true,
-      settingsPath: '/release/mission/claude-settings.json',
-      facts: () => Effect.die('not used by the memory core'),
-      setLane: unused,
-      markInProgress: unused,
-      unmarkInProgress: unused,
-      comment: unused,
-      pushTag: unused,
-      openIssue: () => Effect.die('not used by the memory core'),
-      relabel: unused,
-      closeIssue: unused,
-      prepareWorktree: (path) =>
-        fail
-          ? Effect.fail(new MissionBotError({ reason: 'no token' }))
-          : Effect.sync(() => {
-              git(path, 'config', 'user.name', 'mission-control');
-              git(path, 'config', 'user.email', 'mission-control@pocket.local');
+/** A git host whose token belongs to `mission-control`, or that refuses every token. */
+const gitHost = (refuse = false) =>
+  Layer.succeed(
+    GitHostOutbound,
+    GitHostOutbound.of({
+      identify: () =>
+        refuse
+          ? Effect.fail(new GitHostRefusedError({ reason: 'Gitea refused the token.' }))
+          : Effect.succeed({
+              id: 1,
+              login: 'mission-control',
+              email: 'mission-control@pocket.local',
             }),
     }),
   );
-};
 
-const outbound = (root: string, stateDir: string, failingBot = false) =>
-  MemoryCoreOutbound.pipe(
-    Effect.provide(
-      layer({ url: 'gitea:me/memory-core.git', giteaUrl: `file://${root}`, stateDir }).pipe(
-        Layer.provide(bot(failingBot)),
-      ),
-    ),
-  );
+/** The memory core at the bare repository `bare`, as a git host would give it. */
+const remoteOf = (bare: string, token = 'tok-secret'): MemoryCoreRemote => ({
+  host: 'gitea',
+  address: {
+    server: 'http://localhost:3000',
+    serverHost: 'localhost:3000',
+    path: 'me/memory-core',
+    apiBase: 'http://localhost:3000/api/v1',
+    cloneUrl: bare,
+  },
+  token: Redacted.make(token),
+});
+
+/** The adapter alone, with no memory core in use yet. */
+const adapter = (stateDir: string, refuse = false) =>
+  MemoryCoreOutbound.pipe(Effect.provide(layer({ stateDir }).pipe(Layer.provide(gitHost(refuse)))));
+
+const outbound = (root: string, stateDir: string, refuse = false) =>
+  Effect.gen(function* () {
+    const core = yield* adapter(stateDir, refuse);
+    yield* core.use(remoteOf(join(root, 'me', 'memory-core.git')));
+    return core;
+  });
 
 /** A second checkout of the memory core, as the owner would have. */
 const checkout = (bare: string) => {
@@ -285,12 +298,16 @@ describe('the memory core', { timeout: 30_000 }, () => {
     }),
   );
 
-  it.effect('fails a write when the mission bot cannot prepare the clone', () =>
+  it.effect('fails a write when the git host refuses the token, and says so in its status', () =>
     Effect.gen(function* () {
       const { root } = forge();
       const core = yield* outbound(root, state(), true);
       const failed = yield* Effect.flip(core.write({ entries: [todo()] }, 'Add'));
-      expect(failed).toMatchObject({ _tag: 'MemoryCoreError' });
+      expect(failed).toMatchObject({ _tag: 'MemoryCoreError', reason: 'Gitea refused the token.' });
+      expect((yield* core.connection).status).toMatchObject({
+        state: 'failing',
+        reason: 'Gitea refused the token.',
+      });
     }),
   );
 
@@ -387,13 +404,285 @@ describe('the memory core', { timeout: 30_000 }, () => {
 
   it.effect('says it is not configured without a setting', () =>
     Effect.gen(function* () {
-      const core = yield* MemoryCoreOutbound.pipe(Effect.provide(layerNone));
+      const core = yield* adapter(state());
       expect(core.configured).toBe(false);
+      expect((yield* core.connection).status).toEqual({ state: 'none' });
       expect((yield* Effect.flip(core.entries()))._tag).toBe('MemoryCoreNotConfiguredError');
       expect((yield* Effect.flip(core.write({ entries: [] }, 'x')))._tag).toBe(
         'MemoryCoreNotConfiguredError',
       );
       expect((yield* Effect.flip(core.history(50)))._tag).toBe('MemoryCoreNotConfiguredError');
+    }),
+  );
+
+  it.effect('starts unchecked after use, then connects on the first read', () =>
+    Effect.gen(function* () {
+      const { root } = forge();
+      const core = yield* outbound(root, state());
+      expect((yield* core.connection).status).toEqual({ state: 'unchecked' });
+
+      yield* core.entries();
+
+      const connection = yield* core.connection;
+      expect(connection.status).toMatchObject({ state: 'connected', user: 'mission-control' });
+      expect(connection.author).toEqual({
+        name: 'mission-control',
+        email: 'mission-control@pocket.local',
+      });
+    }),
+  );
+
+  it.effect('connects a first repository, keeps the setting and writes as its user', () =>
+    Effect.gen(function* () {
+      const { bare } = forge();
+      const core = yield* adapter(state());
+      let persisted = 0;
+
+      const connected = yield* core.connect(
+        remoteOf(bare),
+        Effect.sync(() => void persisted++),
+      );
+
+      expect(connected.user.login).toBe('mission-control');
+      expect(persisted).toBe(1);
+      expect(core.configured).toBe(true);
+      yield* core.write({ entries: [todo()] }, 'Add');
+      expect(git(bare, 'log', '-1', '--format=%an <%ae>', 'main').trim()).toBe(
+        'mission-control <mission-control@pocket.local>',
+      );
+    }),
+  );
+
+  it.effect('moves the history into an empty repository and deletes the old clone', () =>
+    Effect.gen(function* () {
+      const { root } = forge();
+      const stateDir = state();
+      const core = yield* outbound(root, stateDir);
+      yield* core.write({ entries: [todo()] }, 'Add');
+      yield* core.write({ entries: [note()] }, 'Add note');
+      const target = forge();
+
+      yield* core.connect(remoteOf(target.bare), Effect.void);
+
+      expect(git(target.bare, 'log', '--format=%s', 'main').trim().split('\n')).toEqual([
+        'Add note',
+        'Add',
+      ]);
+      expect(git(join(stateDir, 'memory-core'), 'remote', 'get-url', 'origin').trim()).toBe(
+        target.bare,
+      );
+      expect(existsSync(join(stateDir, 'memory-core.next'))).toBe(false);
+      expect(existsSync(join(stateDir, 'memory-core.old'))).toBe(false);
+      const read = yield* core.entries();
+      expect(read.entries.map((entry) => entry.id).sort()).toEqual([
+        '2026-12-05-vm-disk-filling',
+        'worktree-no-git-identity',
+      ]);
+    }),
+  );
+
+  it.effect('takes the entries of a repository that has commits', () =>
+    Effect.gen(function* () {
+      const { root } = forge();
+      const core = yield* outbound(root, state());
+      yield* core.write({ entries: [todo()] }, 'Add');
+      const target = forge();
+      const owner = checkout(target.bare);
+      writeFileSync(join(owner, 'README.md'), '# Theirs');
+      mkdirSync(join(owner, 'notes'));
+      writeFileSync(
+        join(owner, 'notes', 'theirs.md'),
+        '---\nid: "theirs"\nkind: note\ncreated: "2026-12-01T00:00:00.000Z"\ntags: []\n---\n# Theirs\n',
+      );
+      git(owner, 'add', '-A');
+      git(owner, 'commit', '-q', '-m', 'Theirs');
+      git(owner, 'push', '-q', 'origin', 'HEAD:main');
+
+      yield* core.connect(remoteOf(target.bare), Effect.void);
+
+      const read = yield* core.entries();
+      expect(read.entries.map((entry) => entry.id)).toEqual(['theirs']);
+      expect(git(target.bare, 'rev-list', '--count', 'main').trim()).toBe('1');
+    }),
+  );
+
+  it.effect('refuses a repository with branches but no main', () =>
+    Effect.gen(function* () {
+      const { root } = forge();
+      const core = yield* outbound(root, state());
+      const target = forge();
+      const owner = checkout(target.bare);
+      git(owner, 'commit', '-q', '--allow-empty', '-m', 'Other');
+      git(owner, 'push', '-q', 'origin', 'HEAD:refs/heads/master');
+
+      const refused = yield* Effect.flip(core.connect(remoteOf(target.bare), Effect.void));
+
+      expect(refused._tag).toBe('GitHostRefusedError');
+    }),
+  );
+
+  it.effect('refuses a move while a commit is not pushed, and changes nothing', () =>
+    Effect.gen(function* () {
+      const { root, bare } = forge();
+      const stateDir = state();
+      const core = yield* outbound(root, stateDir);
+      yield* core.write({ entries: [todo()] }, 'Add');
+      writeFileSync(join(bare, 'hooks', 'pre-receive'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+      yield* Effect.flip(core.write({ entries: [todo({ status: 'done' })] }, 'Done'));
+      const target = forge();
+      let persisted = false;
+
+      const refused = yield* Effect.flip(
+        core.connect(
+          remoteOf(target.bare),
+          Effect.sync(() => void (persisted = true)),
+        ),
+      );
+
+      expect(refused._tag).toBe('MemoryCoreMoveRefusedError');
+      expect(persisted).toBe(false);
+      expect(git(target.bare, 'rev-list', '--all', '--count').trim()).toBe('0');
+      expect(git(join(stateDir, 'memory-core'), 'remote', 'get-url', 'origin').trim()).toBe(bare);
+    }),
+  );
+
+  it.effect('keeps the old clone and repository when the setting cannot be kept', () =>
+    Effect.gen(function* () {
+      const { root, bare } = forge();
+      const stateDir = state();
+      const core = yield* outbound(root, stateDir);
+      yield* core.write({ entries: [todo()] }, 'Add');
+      const target = forge();
+
+      const failed = yield* Effect.flip(core.connect(remoteOf(target.bare), Effect.fail('disk')));
+
+      expect(failed).toBe('disk');
+      expect(git(join(stateDir, 'memory-core'), 'remote', 'get-url', 'origin').trim()).toBe(bare);
+      expect(existsSync(join(stateDir, 'memory-core.next'))).toBe(false);
+      yield* core.write({ entries: [todo({ status: 'done' })] }, 'Done');
+      expect(git(bare, 'rev-list', '--count', 'main').trim()).toBe('2');
+    }),
+  );
+
+  it.effect('refuses a token the git host refuses, and keeps the old repository', () =>
+    Effect.gen(function* () {
+      const { bare } = forge();
+      const core = yield* adapter(state(), true);
+
+      const refused = yield* Effect.flip(core.connect(remoteOf(bare), Effect.void));
+
+      expect(refused).toMatchObject({ _tag: 'GitHostRefusedError' });
+      expect(core.configured).toBe(false);
+    }),
+  );
+
+  it.effect('says when git cannot reach the repository, without the token', () =>
+    Effect.gen(function* () {
+      const core = yield* adapter(state());
+
+      const failed = yield* Effect.flip(
+        core.connect(remoteOf('/nowhere/memory-core.git', 'tok-secret'), Effect.void),
+      );
+
+      expect(failed).toMatchObject({ _tag: 'GitHostRefusedError' });
+      expect(JSON.stringify(failed)).not.toContain('tok-secret');
+    }),
+  );
+
+  it.effect('drops the mission settings a clone from before spec 056 kept', () =>
+    Effect.gen(function* () {
+      const { root, bare } = forge();
+      const stateDir = state();
+      const clone = join(stateDir, 'memory-core');
+      mkdirSync(clone);
+      git(clone, 'init', '-q', '-b', 'main');
+      git(clone, 'config', 'extensions.worktreeConfig', 'true');
+      git(clone, 'config', '--worktree', 'user.name', 'old-bot');
+      git(clone, 'config', '--worktree', 'credential.helper', 'store --file /gone');
+      git(clone, 'config', '--worktree', 'remote.origin.pushurl', 'http://old/x.git');
+      const core = yield* outbound(root, stateDir);
+
+      yield* core.write({ entries: [todo()] }, 'Add');
+
+      expect(git(bare, 'log', '-1', '--format=%an', 'main').trim()).toBe('mission-control');
+      expect(existsSync(join(clone, '.git', 'config.worktree'))).toBe(false);
+      expect(readFileSync(join(clone, '.git', 'config'), 'utf-8')).not.toContain('credential');
+    }),
+  );
+
+  it.effect(
+    'reads the clone while the repository is down, and tries again only after a while',
+    () =>
+      Effect.gen(function* () {
+        const { root, bare } = forge();
+        const core = yield* outbound(root, state());
+        yield* core.write({ entries: [todo()] }, 'Add');
+        renameSync(bare, `${bare}.away`);
+
+        const read = yield* core.entries({ fresh: true });
+
+        expect(read.entries.map((entry) => entry.id)).toEqual(['2026-12-05-vm-disk-filling']);
+        expect((yield* core.connection).status.state).toBe('failing');
+        // Within the next 30 seconds a read does not try the repository again.
+        renameSync(`${bare}.away`, bare);
+        yield* core.entries();
+        expect((yield* core.connection).status.state).toBe('failing');
+        yield* TestClock.adjust('31 seconds');
+        yield* core.entries();
+        expect((yield* core.connection).status.state).toBe('connected');
+      }),
+  );
+
+  it.effect('keeps the clone for a new token of the same repository, with its new author', () =>
+    Effect.gen(function* () {
+      const { root, bare } = forge();
+      const stateDir = state();
+      const core = yield* outbound(root, stateDir);
+      yield* core.write({ entries: [todo()] }, 'Add');
+      const before = git(join(stateDir, 'memory-core'), 'rev-parse', 'HEAD').trim();
+      let persisted = 0;
+
+      yield* core.connect(
+        remoteOf(bare, 'tok-new'),
+        Effect.sync(() => void persisted++),
+      );
+
+      expect(persisted).toBe(1);
+      expect(git(join(stateDir, 'memory-core'), 'rev-parse', 'HEAD').trim()).toBe(before);
+      yield* core.write({ entries: [todo({ status: 'done' })] }, 'Done');
+      expect(git(bare, 'rev-list', '--count', 'main').trim()).toBe('2');
+    }),
+  );
+
+  it.effect('puts back a clone that a stopped move left aside', () =>
+    Effect.gen(function* () {
+      const { root, bare } = forge();
+      const stateDir = state();
+      const core = yield* outbound(root, stateDir);
+      yield* core.write({ entries: [todo()] }, 'Add');
+      renameSync(join(stateDir, 'memory-core'), join(stateDir, 'memory-core.old'));
+      const again = yield* outbound(root, stateDir);
+
+      yield* again.write({ entries: [todo({ status: 'done' })] }, 'Done');
+
+      expect(git(bare, 'log', '--format=%s', 'main').trim().split('\n')).toEqual(['Done', 'Add']);
+    }),
+  );
+
+  it.effect('clones again when the clone is of another repository than the setting', () =>
+    Effect.gen(function* () {
+      const { root, bare } = forge();
+      const stateDir = state();
+      const other = forge();
+      const first = yield* adapter(stateDir);
+      yield* first.use(remoteOf(other.bare));
+      yield* first.write({ entries: [note()] }, 'Other');
+      const core = yield* outbound(root, stateDir);
+
+      yield* core.write({ entries: [todo()] }, 'Add');
+
+      expect(git(bare, 'log', '--format=%s', 'main').trim()).toBe('Add');
+      expect(git(other.bare, 'log', '--format=%s', 'main').trim()).toBe('Other');
     }),
   );
 });

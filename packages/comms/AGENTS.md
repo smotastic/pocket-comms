@@ -7,7 +7,7 @@ the owner attaches to a prompt or a brainstorm message and attaches the chosen o
 needs them, it follows the background work and the subagents of Claude agents, and it keeps the
 pull requests agents attach to their conversation and reads their changes from Gitea. Its behaviour is specs 004, 005, 006, 007, 010,
 011, 013, 014, 015, 017, 018, 019, 020, 022, 023, 024, 025, 026, 027, 030, 031, 032, 034, 035,
-038, 048, 049, 051, 052, 054 and 055, under `pocket-comms/` in the flight archive (ADR 0023). It keeps the
+038, 048, 049, 051, 052, 054, 055 and 056, under `pocket-comms/` in the flight archive (ADR 0023). It keeps the
 memory core, where alerts become to-dos that the owner investigates (spec 051, ADR 0026) and
 agents and the brainstorm keep notes (spec 055), and shows it on the memory core screen (spec 052).
 Its one database, PostgreSQL, holds only the logbook (ADR 0024), and is optional
@@ -23,7 +23,8 @@ credential file is `mission/git-credentials` there, mode 600 (ADR 0019), and the
 settings with the usage status line are `mission/claude-settings.json` there; Autopilot's
 settings, triage record and current window are `autopilot.json` there, and the usage limits the
 missions' Claude reports are `limits/<session>.json` there (ADR 0021), each with its latest limit
-windows (spec 048); the owner's model defaults are `models.json` there (spec 048).
+windows (spec 048); the owner's model defaults are `models.json` there (spec 048); the memory core's setting, with
+the owner's token, is `memory-core.json` there, mode 600 (spec 056).
 The older files still name a planet `project`, the word from before spec 034.
 
 ## Where each file type goes
@@ -58,7 +59,9 @@ The older files still name a planet `project`, the word from before spec 034.
 | Memory core rules (entries, the file format, alerts → to-dos, the investigation) | `domain` (`src/memory-core.ts`)                             |
 | The to-dos: alerts, read, done, investigate, diagnosis                           | `application` (`src/use-cases/todos.use-case.ts`)           |
 | The memory core screen's reads and the note writes (`/memory`, spec 055)         | `application` (`src/use-cases/memory.use-case.ts`)          |
-| The memory core's clone (pull, commit, push as the mission bot)                  | `infrastructure` (`src/memory-core`)                        |
+| The memory core's clone (pull, commit, push as the token's user, move)           | `infrastructure` (`src/memory-core`)                        |
+| Memory core setting rules (git hosts, clone URLs, the author)                    | `domain` (`src/memory-core-setting.ts`)                     |
+| The memory core setting file; the git host adapters (Gitea, GitHub, GitLab)      | `infrastructure` (`src/memory-core-settings`, `git-hosts`)  |
 | The agent skill that sends an investigation's diagnosis                          | `apps/comms-server/skills/comms-memory-core`                |
 | The task starts file                                                             | `infrastructure` (`src/task-starts`)                        |
 | The agent skill that attaches a pull request                                     | `apps/comms-server/skills/comms-attach-pull-request`        |
@@ -253,11 +256,15 @@ The older files still name a planet `project`, the word from before spec 034.
   or last message. Every Web Push message must show a notification on the device (the service worker
   `apps/comms-web/src/sw.ts`, which the build bundles on its own into `/sw.js`, never skips one), or the browser drops the subscription.
 - The memory core (spec 051, ADR 0026) is written only by this server, in its clone, as the
-  mission bot: every change pulls with a rebase, commits once and pushes, never forces. A refused
+  user of the token the owner set in Settings, or as the mission bot on the app's Gitea (spec
+  056): every change pulls with a rebase, commits once and pushes, never forces. A refused
   push keeps the commit for the next write, even one that changes nothing; when such a commit
   conflicts with the memory core, the memory core wins and the change at hand is written again.
   A to-do is read only from the file its id names, and written only inside `todos/`. Agents reach it only through the API (the
-  `comms-memory-core` and `comms-notes` skills); never give an agent the clone or the bot's credentials. The domain
+  `comms-memory-core` and `comms-notes` skills); never give an agent the clone, the token or the bot's credentials.
+  git gets the memory core's token only per command, in its environment (`http.extraHeader`),
+  never in a file or a URL (git's credential store erases a token after one refused login); every
+  git error passes `redact`, and no answer, log line or problem holds the token. The domain
   owns the file format and skips any file it cannot read. Alerts come through the identity guard
   like every request: pocket-cloud's containers call the tailnet URL and carry the owner's login.
   An investigation's first prompt asks it to change nothing; nothing enforces that.

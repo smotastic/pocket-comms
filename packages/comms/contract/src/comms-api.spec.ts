@@ -101,6 +101,7 @@ describe('CommsApi', () => {
       '/api/v1/memory/changes',
       '/api/v1/memory/notes',
       '/api/v1/memory/notes/{id}',
+      '/api/v1/memory/settings',
       '/api/v1/memory/todos',
       '/api/v1/memory/todos/{id}',
       '/api/v1/memory/todos/{id}/diagnosis',

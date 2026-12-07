@@ -1,1 +1,1 @@
-export { layer, layerNone, type MemoryCoreOptions } from './layer.js';
+export { layer, redact, type MemoryCoreOptions } from './layer.js';
