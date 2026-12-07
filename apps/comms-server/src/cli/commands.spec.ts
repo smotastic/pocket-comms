@@ -42,7 +42,11 @@ const fakeMachine = (platform: Platform, nodeVersion = '26.1.0'): FakeMachine =>
   const out: Array<string> = [];
   const err: Array<string> = [];
   const skills: Array<string> = [];
-  const answers = new Map<string, { code: number; output: string }>();
+  const answers = new Map<string, { code: number; output: string }>([
+    // Neither Claude Code nor Pi, unless a test installs them.
+    ['claude', { code: -1, output: '' }],
+    ['pi', { code: -1, output: '' }],
+  ]);
   const probedReleases: Array<string | undefined> = [];
   const settings: FakeMachine['settings'] = { exists: false, values: {} };
   const asked: Array<string> = [];
@@ -110,6 +114,7 @@ const fakeMachine = (platform: Platform, nodeVersion = '26.1.0'): FakeMachine =>
       copyFolder: (from, to) => moveTree(from, to, true),
       move: (from, to) => moveTree(from, to, false),
       remove: (path) => {
+        links.delete(path);
         for (const key of [...files.keys()]) if (under(key, path)) files.delete(key);
         for (const key of [...folders.keys()]) if (under(key, path)) folders.delete(key);
       },
@@ -180,6 +185,17 @@ const unpackedRelease = (machine: FakeMachine, folder: string, version: string) 
   machine.files.set(`${folder}/VERSION`, `${version}\n`);
   machine.files.set(`${folder}/dist/main.js`, '// server');
   machine.files.set(`${folder}/dist/migrate.js`, '// migrate');
+  machine.files.set(
+    `${folder}/claude-plugin/plugins/pocket-comms/hooks/hooks.json`,
+    '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"__INSTALL_DIR__/current/dist/claude-hook.js"}]}]}}',
+  );
+};
+
+/** Claude Code and Pi on the machine; `plugins` is what `claude plugin list` answers. */
+const withAgents = (machine: FakeMachine, plugins = '') => {
+  machine.answers.delete('claude');
+  machine.answers.delete('pi');
+  machine.answers.set('claude plugin list', { code: 0, output: plugins });
 };
 
 const SOURCE = '/tmp/pocket-comms-0.12.0';
@@ -435,6 +451,109 @@ describe('the service keeps what the server reads from the environment', () => {
   });
 });
 
+describe('install connects the agents', () => {
+  const SETTINGS_FILE = `${HOME}/.claude/settings.json`;
+  const PI_LINK = `${HOME}/.pi/agent/extensions/comms-session.js`;
+
+  it('adds the local plugin through current, writes the install folder into it and links Pi', async () => {
+    const machine = ready('darwin');
+    withAgents(machine);
+
+    expect(await install(machine.system, SOURCE)).toBe(0);
+
+    expect(machine.ran).toContain(`claude plugin marketplace add ${CURRENT}/claude-plugin`);
+    expect(machine.ran).toContain('claude plugin install pocket-comms@pocket-comms');
+    expect(
+      machine.files.get(`${RELEASES}/0.12.0/claude-plugin/plugins/pocket-comms/hooks/hooks.json`),
+    ).toContain(`${INSTALL}/current/dist/claude-hook.js`);
+    expect(machine.links.get(PI_LINK)).toBe(`${CURRENT}/dist/pi-extension.js`);
+    expect(machine.out).toContain('Connected Claude Code through the plugin pocket-comms.');
+  });
+
+  it('removes the hand-made comms hooks, keeps the others and a copy', async () => {
+    const machine = ready('darwin');
+    withAgents(machine);
+    const handMade = JSON.stringify({
+      model: 'opus',
+      hooks: {
+        Stop: [
+          { hooks: [{ type: 'command', command: 'node "/old/dist/claude-hook.js"' }] },
+          { hooks: [{ type: 'command', command: 'bash herdr-agent-state.sh' }] },
+        ],
+      },
+    });
+    machine.files.set(SETTINGS_FILE, handMade);
+
+    expect(await install(machine.system, SOURCE)).toBe(0);
+
+    expect(JSON.parse(machine.files.get(SETTINGS_FILE) ?? '')).toEqual({
+      model: 'opus',
+      hooks: { Stop: [{ hooks: [{ type: 'command', command: 'bash herdr-agent-state.sh' }] }] },
+    });
+    expect(machine.files.get(`${SETTINGS_FILE}.bak-pocket-comms`)).toBe(handMade);
+  });
+
+  it('leaves a settings file that is not JSON alone, and still connects', async () => {
+    const machine = ready('darwin');
+    withAgents(machine);
+    machine.files.set(SETTINGS_FILE, '{ broken');
+
+    expect(await install(machine.system, SOURCE)).toBe(0);
+
+    expect(machine.files.get(SETTINGS_FILE)).toBe('{ broken');
+    expect(machine.err[0]).toContain('is not a JSON object');
+    expect(machine.ran).toContain('claude plugin install pocket-comms@pocket-comms');
+  });
+
+  it('adds nothing when the plugin is connected already, as after an upgrade', async () => {
+    const machine = ready('darwin');
+    withAgents(machine, 'pocket-comms@pocket-comms\n  Version: 0.12.0');
+
+    expect(await install(machine.system, SOURCE)).toBe(0);
+
+    expect(machine.ran.some((line) => line.startsWith('claude plugin marketplace add'))).toBe(
+      false,
+    );
+  });
+
+  it('touches no agent with --no-agent-hooks, and says which agent is missing', async () => {
+    const skipped = ready('darwin');
+    withAgents(skipped);
+    expect(await install(skipped.system, SOURCE, { agentHooks: false })).toBe(0);
+    expect(skipped.ran.some((line) => line.startsWith('claude') || line.startsWith('pi'))).toBe(
+      false,
+    );
+
+    const bare = ready('linux');
+    expect(await install(bare.system, SOURCE)).toBe(0);
+    expect(bare.out).toContain('Claude Code is not installed: no hooks for it.');
+    expect(bare.out).toContain('Pi is not installed: no extension for it.');
+  });
+
+  it('leaves another file at the Pi extension alone', async () => {
+    const machine = ready('darwin');
+    withAgents(machine);
+    machine.files.set(PI_LINK, '// mine');
+
+    expect(await install(machine.system, SOURCE)).toBe(0);
+    expect(machine.links.has(PI_LINK)).toBe(false);
+    expect(machine.err[0]).toContain('is another file');
+  });
+
+  it('removes the plugin, its marketplace and the Pi link on uninstall', async () => {
+    const machine = ready('darwin');
+    withAgents(machine, 'pocket-comms@pocket-comms');
+    machine.answers.set('claude plugin marketplace list', { code: 0, output: '❯ pocket-comms' });
+    await install(machine.system, SOURCE);
+
+    expect(await uninstall(machine.system)).toBe(0);
+
+    expect(machine.ran).toContain('claude plugin uninstall pocket-comms@pocket-comms');
+    expect(machine.ran).toContain('claude plugin marketplace remove pocket-comms');
+    expect(machine.links.has(PI_LINK)).toBe(false);
+  });
+});
+
 describe('the install folder', () => {
   it('is made absolute when COMMS_INSTALL_DIR is relative', async () => {
     const machine = ready('linux');
@@ -643,7 +762,7 @@ describe('uninstall', () => {
 
     expect(await uninstall(machine.system)).toBe(0);
 
-    expect(machine.ran).toEqual([
+    expect(machine.ran.filter((line) => line.startsWith('systemctl'))).toEqual([
       'systemctl --user disable --now pocket-comms.service',
       'systemctl --user daemon-reload',
     ]);

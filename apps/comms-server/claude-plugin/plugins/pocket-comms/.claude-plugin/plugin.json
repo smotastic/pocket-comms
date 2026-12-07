@@ -1,0 +1,6 @@
+{
+  "name": "pocket-comms",
+  "version": "0.0.0",
+  "description": "Tells Pocket Comms what Claude Code does: its questions, turns and sessions.",
+  "author": { "name": "Pocket Comms" }
+}

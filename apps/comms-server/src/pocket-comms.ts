@@ -26,11 +26,15 @@ const run = async (args: ReadonlyArray<string>): Promise<number> => {
   const system = nodeSystem(process.platform);
   switch (command._tag) {
     case 'Install':
-      return install(system, release, { port: command.port, login: command.login });
+      return install(system, release, {
+        port: command.port,
+        login: command.login,
+        agentHooks: command.agentHooks,
+      });
     case 'Open':
       return open(system);
     case 'Upgrade':
-      return upgrade(system, command.tarball);
+      return upgrade(system, command.tarball, { agentHooks: command.agentHooks });
     case 'Status':
       return status(system);
     case 'Uninstall':

@@ -1,0 +1,16 @@
+{
+  "name": "pocket-comms",
+  "owner": {
+    "name": "Pocket Comms"
+  },
+  "metadata": {
+    "description": "The Claude Code plugin of this Pocket Comms install, on this machine only."
+  },
+  "plugins": [
+    {
+      "name": "pocket-comms",
+      "source": "./plugins/pocket-comms",
+      "description": "Tells Pocket Comms what Claude Code does: its questions, turns and sessions."
+    }
+  ]
+}

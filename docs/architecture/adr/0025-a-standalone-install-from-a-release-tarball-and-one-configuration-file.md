@@ -7,6 +7,11 @@
   [the vision](../../mission-control.md#next-a-cockpit-any-machine-can-run)
 - **Approved by:** the owner's grilling of 2026-12-03 (issue #176, flight rules, section 2)
 
+> **Amendment (2026-12-07, spec 060).** `install` and `upgrade` also connect the agents: Claude
+> Code through a local plugin marketplace in the release (`claude-plugin/`, read live through
+> `current`), Pi through the link of its extension; hand-made hook entries for the Claude hook are
+> removed. `--no-agent-hooks` skips it, and `uninstall` removes it.
+
 > **Amendment (2026-12-07, ADR 0028 and ADR 0029, spec 058).** The configuration file is gone:
 > the settings live in the settings folder, set in the app, with encrypted secrets (ADR 0028).
 > `comms.env` is read only once, by the one-time import. `pocket-comms install` writes the port and
