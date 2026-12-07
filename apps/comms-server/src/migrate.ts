@@ -1,35 +1,28 @@
 import { NodeRuntime } from '@effect/platform-node';
 import { PgClient } from '@effect/sql-pg';
-import { Logbook } from '@pocket-comms/comms-infrastructure';
-import * as ConfigProvider from 'effect/ConfigProvider';
+import { InstanceSettings, Logbook } from '@pocket-comms/comms-infrastructure';
 import * as Effect from 'effect/Effect';
-import * as Option from 'effect/Option';
+import * as Redacted from 'effect/Redacted';
 import { homedir } from 'node:os';
-import { configProvider, readConfigFile } from './config-file.js';
-import { serverConfig } from './config.js';
+import { openSettings } from './settings.js';
 
 // The migration step of the server, run before it starts (ADR 0004, ADR 0024). Running it twice
-// changes nothing the second time; without a database it has nothing to do. It reads the same
-// settings as the server: the environment, then the configuration file (ADR 0025).
+// changes nothing the second time; without a database it has nothing to do. It reads the database
+// URL from the settings folder, after the one-time import, so a first install migrates with the
+// values it was given (ADR 0028).
 const migrate = Effect.gen(function* () {
-  const { databaseUrl } = yield* serverConfig;
-  if (Option.isNone(databaseUrl)) {
-    yield* Effect.logInfo('No logbook database: COMMS_DATABASE_URL is not set.');
+  const { opened } = yield* openSettings(process.env, homedir());
+  const { databaseUrl } = InstanceSettings.typedSettings(yield* opened.settings.current, homedir());
+  if (databaseUrl === undefined) {
+    yield* Effect.logInfo('No logbook database: the database URL is not set.');
     return;
   }
   const applied = yield* Logbook.runMigrations.pipe(
-    Effect.provide(PgClient.layer({ url: databaseUrl.value })),
+    Effect.provide(PgClient.layer({ url: Redacted.make(databaseUrl) })),
   );
   yield* Effect.logInfo('Migrations applied').pipe(
     Effect.annotateLogs({ migrations: applied.map(([id, name]) => `${id}_${name}`) }),
   );
 });
 
-const program = Effect.gen(function* () {
-  const file = yield* readConfigFile(process.env, homedir());
-  yield* migrate.pipe(
-    Effect.provide(ConfigProvider.layer(configProvider(file.values, process.env))),
-  );
-});
-
-program.pipe(NodeRuntime.runMain);
+migrate.pipe(NodeRuntime.runMain);

@@ -13,6 +13,9 @@
       "path": "../../packages/comms/infrastructure/tsconfig.lib.json"
     },
     {
+      "path": "../../packages/comms/domain/tsconfig.lib.json"
+    },
+    {
       "path": "../../packages/comms/application/tsconfig.lib.json"
     },
     {

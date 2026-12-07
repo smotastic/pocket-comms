@@ -280,30 +280,38 @@ export const openInstanceSettings = Effect.fn('InstanceSettings.open')(function*
   };
 });
 
+type Opened = Effect.Success<ReturnType<typeof openInstanceSettings>>;
+
+/** Logs what opening did: a new settings key, the one-time import and what can be removed. */
+export const logOpened = (opened: Opened) =>
+  Effect.gen(function* () {
+    if (opened.newKey) {
+      yield* Effect.logWarning(
+        'The settings key was missing and is made new: the saved secrets cannot be read; enter them again in the app.',
+      );
+    }
+    if (opened.imported.length > 0) {
+      yield* Effect.logInfo(`Imported the settings ${opened.imported.join(', ')} once.`);
+    }
+    if (opened.skipped.length > 0) {
+      yield* Effect.logWarning(
+        `Did not import ${opened.skipped.join(', ')}: empty or not valid; set them in the app.`,
+      );
+    }
+    if (opened.stillSet.length > 0) {
+      yield* Effect.logInfo(
+        `These environment settings are no longer read and can be removed: ${opened.stillSet.join(', ')}.`,
+      );
+    }
+  });
+
 /** The store as a layer; it logs what the one-time import did and what can be removed. */
 export const layerFile = (options: FileStoreOptions) =>
   Layer.effect(
     InstanceSettingsOutbound,
     Effect.gen(function* () {
       const opened = yield* openInstanceSettings(options);
-      if (opened.newKey) {
-        yield* Effect.logWarning(
-          'The settings key was missing and is made new: the saved secrets cannot be read; enter them again in the app.',
-        );
-      }
-      if (opened.imported.length > 0) {
-        yield* Effect.logInfo(`Imported the settings ${opened.imported.join(', ')} once.`);
-      }
-      if (opened.skipped.length > 0) {
-        yield* Effect.logWarning(
-          `Did not import ${opened.skipped.join(', ')}: empty or not valid; set them in the app.`,
-        );
-      }
-      if (opened.stillSet.length > 0) {
-        yield* Effect.logInfo(
-          `These environment settings are no longer read and can be removed: ${opened.stillSet.join(', ')}.`,
-        );
-      }
+      yield* logOpened(opened);
       return opened.settings;
     }),
   );

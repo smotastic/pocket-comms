@@ -42,7 +42,7 @@ export interface SocketOptions {
    * Extra arguments for every agent the app starts (`COMMS_AGENT_ARGS`). Default none: the agent
    * runs in its CLI's default permission mode.
    */
-  readonly agentArgs?: ReadonlyArray<string>;
+  readonly agentArgs?: ReadonlyArray<string> | (() => ReadonlyArray<string>);
   /**
    * How long `startAgent` waits for a new pane's shell to reach its prompt. Default 10 seconds.
    */
@@ -195,6 +195,10 @@ const Answer = Schema.Union([
   Schema.Struct({ error: Schema.Struct({ code: Schema.String, message: Schema.String }) }),
 ]);
 const decodeAnswer = Schema.decodeUnknownEffect(Schema.fromJsonString(Answer));
+
+/** The agent arguments as they are now. */
+const argsOf = (agentArgs: ReadonlyArray<string> | (() => ReadonlyArray<string>)) =>
+  typeof agentArgs === 'function' ? agentArgs() : agentArgs;
 
 export const layerSocket = ({
   path,
@@ -508,7 +512,13 @@ export const layerSocket = ({
       startAgent: ({ paneId, name, kind, args = [] }) =>
         request(
           'agent.start',
-          { name, kind, pane_id: paneId, args: [...agentArgs, ...args], timeout_ms: 30_000 },
+          {
+            name,
+            kind,
+            pane_id: paneId,
+            args: [...argsOf(agentArgs), ...args],
+            timeout_ms: 30_000,
+          },
           AgentStarted,
           name,
           '40 seconds',

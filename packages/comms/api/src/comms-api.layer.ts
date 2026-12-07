@@ -29,8 +29,8 @@ import { memoryHandlers } from './memory.handlers.js';
 import { webAppLayer } from './web-app.js';
 
 export interface CommsServerOptions<E, R> {
-  /** The Tailscale login that may use the server (spec 004, requirement 21). */
-  readonly allowedLogin: string;
+  /** The Tailscale login that may use the server, read at each request; none lets no login in. */
+  readonly allowedLogin: () => string | undefined;
   /** Succeeds while the server can serve, such as while Herdr answers. */
   readonly readiness: Effect.Effect<void, E, R>;
   /** The folder of the built web app; without it the server serves the API only. */
@@ -38,7 +38,7 @@ export interface CommsServerOptions<E, R> {
 }
 
 /** The API routes with the handlers' middleware. The caller provides the inbound ports. */
-export const commsApiLayer = (allowedLogin: string) =>
+export const commsApiLayer = (allowedLogin: () => string | undefined) =>
   HttpApiBuilder.layer(CommsApi, { openapiPath: '/docs/openapi.json' }).pipe(
     Layer.provide([
       agentsHandlers,

@@ -162,7 +162,7 @@ const serve = (
 ) => {
   const app = HttpRouter.toWebHandler(
     commsServerLayer({
-      allowedLogin: 'smotastic@',
+      allowedLogin: () => 'smotastic@',
       readiness: Effect.void,
       ...(web === undefined ? {} : { webDist: web }),
     }).pipe(

@@ -274,6 +274,9 @@ importers:
       '@pocket-comms/comms-application':
         specifier: workspace:*
         version: link:../../packages/comms/application
+      '@pocket-comms/comms-domain':
+        specifier: workspace:*
+        version: link:../../packages/comms/domain
       '@pocket-comms/comms-infrastructure':
         specifier: workspace:*
         version: link:../../packages/comms/infrastructure

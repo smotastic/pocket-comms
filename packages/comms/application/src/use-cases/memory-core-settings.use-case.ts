@@ -30,8 +30,8 @@ const tokenIssue = (message: string) =>
 export const makeMemoryCoreSettings = Effect.gen(function* () {
   const memoryCoreSettingsOutbound = yield* MemoryCoreSettingsOutbound;
   const memoryCoreOutbound = yield* MemoryCoreOutbound;
-  const { facts } = memoryCoreSettingsOutbound;
-  const missionBot = facts.missionBotToken !== undefined;
+  // The facts follow the forge's settings, so they are read at each use.
+  const facts = () => memoryCoreSettingsOutbound.facts;
   let saved: StoredMemoryCoreSetting | undefined;
   let loadFailure: string | undefined;
   /** Why the saved setting cannot be used, such as a mission bot setting without a bot. */
@@ -43,7 +43,7 @@ export const makeMemoryCoreSettings = Effect.gen(function* () {
     if (Result.isFailure(address)) {
       return address.failure.issues.map((issue) => issue.message).join(' ');
     }
-    const token = setting.access === 'mission-bot' ? facts.missionBotToken : setting.token;
+    const token = setting.access === 'mission-bot' ? facts().missionBotToken : setting.token;
     if (token === undefined) {
       return setting.access === 'mission-bot'
         ? 'The memory core uses the mission bot, but this instance has no mission bot token.'
@@ -55,12 +55,12 @@ export const makeMemoryCoreSettings = Effect.gen(function* () {
   /** The one-time copy of `COMMS_MEMORY_CORE` (requirement 5): the app's Gitea, the mission bot. */
   const seedOf = (seedUrl: string): MemoryCoreSetting | undefined => {
     const repository = parseRemote(seedUrl);
-    const gitea = facts.appGiteaUrl?.replace(/\/+$/u, '');
+    const gitea = facts().appGiteaUrl?.replace(/\/+$/u, '');
     if (repository === undefined || gitea === undefined) return undefined;
     const url = `${gitea}/${repository.owner}/${repository.name}.git`;
     const checked = validateMemoryCoreSetting(
       { host: 'gitea', url, access: 'mission-bot' },
-      { appGiteaUrl: gitea, missionBot },
+      { appGiteaUrl: gitea, missionBot: facts().missionBotToken !== undefined },
     );
     return Result.isSuccess(checked) ? checked.success.setting : undefined;
   };
@@ -80,13 +80,13 @@ export const makeMemoryCoreSettings = Effect.gen(function* () {
     if (loaded === undefined) return;
     if (Option.isSome(loaded)) {
       saved = loaded.value;
-      if (facts.seedUrl !== undefined) {
+      if (facts().seedUrl !== undefined) {
         yield* Effect.logInfo(
           'COMMS_MEMORY_CORE is no longer read: the memory core is set in the app. Remove it.',
         );
       }
-    } else if (facts.seedUrl !== undefined) {
-      const seed = seedOf(facts.seedUrl);
+    } else if (facts().seedUrl !== undefined) {
+      const seed = seedOf(facts().seedUrl ?? '');
       if (seed === undefined) {
         yield* Effect.logWarning(
           'COMMS_MEMORY_CORE cannot be copied: it names no repository on the app Gitea with a mission bot. Set the memory core in the app.',
@@ -134,7 +134,8 @@ export const makeMemoryCoreSettings = Effect.gen(function* () {
               access: saved.access,
               tokenSet: saved.access === 'token' && saved.token !== undefined,
             },
-      missionBotAvailable: missionBot && facts.appGiteaUrl !== undefined,
+      missionBotAvailable:
+        facts().missionBotToken !== undefined && facts().appGiteaUrl !== undefined,
       author: connection.author,
       status,
     } satisfies MemoryCoreSettingsDto;
@@ -143,9 +144,10 @@ export const makeMemoryCoreSettings = Effect.gen(function* () {
   /** The token of a save: the one sent, else the saved one for the same host and server. */
   const tokenFor = (setting: MemoryCoreSetting, sent: string | undefined, server: string) => {
     if (setting.access === 'mission-bot') {
-      return facts.missionBotToken === undefined
+      const botToken = facts().missionBotToken;
+      return botToken === undefined
         ? Effect.fail(tokenIssue('This instance has no mission bot.'))
-        : Effect.succeed(facts.missionBotToken);
+        : Effect.succeed(botToken);
     }
     const given = sent?.trim() ?? '';
     if (given !== '') return Effect.succeed(Redacted.make(given));
@@ -167,8 +169,8 @@ export const makeMemoryCoreSettings = Effect.gen(function* () {
     Effect.gen(function* () {
       const { setting, address } = yield* Effect.fromResult(
         validateMemoryCoreSetting(input, {
-          appGiteaUrl: facts.appGiteaUrl,
-          missionBot,
+          appGiteaUrl: facts().appGiteaUrl,
+          missionBot: facts().missionBotToken !== undefined,
         }),
       );
       const token = yield* tokenFor(setting, input.token, address.server);
@@ -184,5 +186,22 @@ export const makeMemoryCoreSettings = Effect.gen(function* () {
       return yield* settings;
     }).pipe(Effect.withSpan('MemoryCoreSettings.save'));
 
-  return { settings, save };
+  /**
+   * Hands the memory core the saved setting again, with the forge's current facts: a memory core
+   * on the mission bot follows a new mission bot token or Gitea URL without a restart.
+   */
+  const refresh = Effect.gen(function* () {
+    if (saved?.access !== 'mission-bot') return;
+    const remote = remoteOf(saved);
+    if (typeof remote === 'string') {
+      useFailure = remote;
+      return yield* Effect.logWarning('The memory core setting cannot be used').pipe(
+        Effect.annotateLogs({ reason: remote }),
+      );
+    }
+    useFailure = undefined;
+    yield* memoryCoreOutbound.use(remote);
+  }).pipe(Effect.withSpan('MemoryCoreSettings.refresh'));
+
+  return { settings, save, refresh };
 });

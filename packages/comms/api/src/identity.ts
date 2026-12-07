@@ -14,12 +14,12 @@ const loginOf = (request: HttpServerRequest.HttpServerRequest) => request.header
  * The identity check on every route, the API, the web app, the documents and the health routes
  * alike (spec 004, requirement 20): a request without the allowed login gets a `403` problem.
  */
-export const identityGuard = (allowedLogin: string) =>
+export const identityGuard = (allowedLogin: () => string | undefined) =>
   HttpRouter.middleware(
     (httpEffect) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
-        if (isAllowedLogin(loginOf(request), allowedLogin)) return yield* httpEffect;
+        if (isAllowedLogin(loginOf(request), allowedLogin() ?? '')) return yield* httpEffect;
         return HttpServerResponse.jsonUnsafe(
           { type: forbidden.type, title: forbidden.title, status: 403, detail: forbidden.detail },
           { status: 403, contentType: 'application/problem+json' },
@@ -29,11 +29,12 @@ export const identityGuard = (allowedLogin: string) =>
   );
 
 /** The contract's `TailscaleIdentity`, with the same check as the guard. */
-export const tailscaleIdentityLayer = (allowedLogin: string) =>
+export const tailscaleIdentityLayer = (allowedLogin: () => string | undefined) =>
   Layer.succeed(TailscaleIdentity, (httpEffect) =>
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      if (!isAllowedLogin(loginOf(request), allowedLogin)) return yield* Effect.fail(forbidden);
+      if (!isAllowedLogin(loginOf(request), allowedLogin() ?? ''))
+        return yield* Effect.fail(forbidden);
       return yield* httpEffect;
     }),
   );

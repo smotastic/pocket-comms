@@ -16,10 +16,10 @@ import { readdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 
 export interface GitOptions {
-  /** The folder whose direct child folders are the planets. */
-  readonly root: string;
-  /** The folder that holds the new worktrees, one folder per planet (ADR 0015). */
-  readonly worktreesRoot: string;
+  /** The folder whose direct child folders are the planets, or how to read it at each use. */
+  readonly root: string | (() => string);
+  /** The folder that holds the new worktrees, one per planet (ADR 0015), or how to read it. */
+  readonly worktreesRoot: string | (() => string);
   /** How long a fetch may take. Default 60 seconds. */
   readonly fetchTimeoutMs?: number;
   /**
@@ -147,6 +147,8 @@ const parseWorktrees = (porcelain: string): ReadonlyArray<Worktree> =>
       ];
     });
 
+const valueOf = (value: string | (() => string)) => (typeof value === 'function' ? value() : value);
+
 /** The git repositories directly below `root`, and git run in them with argument arrays. */
 export const layerGit = ({
   root,
@@ -164,7 +166,7 @@ export const layerGit = ({
     new RepositoryGitError({ planet: planet.name, reason });
 
   const list = Effect.promise(async (): Promise<ReadonlyArray<Repository>> => {
-    const resolved = await realpath(root).catch(() => undefined);
+    const resolved = await realpath(valueOf(root)).catch(() => undefined);
     if (resolved === undefined) return [];
     const entries = await readdir(resolved, { withFileTypes: true }).catch(() => []);
     return entries
@@ -331,7 +333,7 @@ export const layerGit = ({
     request: { readonly branch: string; readonly base: string },
   ) =>
     Effect.gen(function* () {
-      const path = join(worktreesRoot, planet.name, request.branch.replaceAll('/', '-'));
+      const path = join(valueOf(worktreesRoot), planet.name, request.branch.replaceAll('/', '-'));
       const added = yield* run(planet, [
         'worktree',
         'add',
