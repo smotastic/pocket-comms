@@ -23,3 +23,4 @@ export * as Conversation from './conversation/index.js';
 export * as PullRequests from './pull-requests/index.js';
 export * as TaskStarts from './task-starts/index.js';
 export * as Logbook from './logbook/index.js';
+export * as InstanceSettings from './instance-settings/index.js';
