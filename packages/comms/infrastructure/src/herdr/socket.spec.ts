@@ -381,6 +381,21 @@ describe('Herdr.layerSocket', () => {
     }).pipe(Effect.scoped),
   );
 
+  // Claude's dialog took an own answer and the Tab right after it as one input: the Tab was lost and
+  // the answers to the later questions went into the own answer (#214, Claude Code v2.1.323).
+  it.live('lets typed text arrive alone, a pause before the next key', () =>
+    Effect.gen(function* () {
+      const server = yield* fakeHerdrServer(lists);
+      const started = Date.now();
+      yield* MultiplexerOutbound.use((herdr) =>
+        herdr.typeText('wJ:p1', 'my idea').pipe(Effect.andThen(herdr.sendKeys('wJ:p1', ['tab']))),
+      ).pipe(Effect.provide(layerSocket({ path: server.path, keyGap: '40 millis' })));
+
+      expect(Date.now() - started).toBeGreaterThanOrEqual(40);
+      expect(server.requests.map((request) => request.params['text'])).toEqual(['my idea', '\t']);
+    }).pipe(Effect.scoped),
+  );
+
   it.live('pages with the terminal sequences, which Herdr has no key names for, in order', () =>
     Effect.gen(function* () {
       const server = yield* fakeHerdrServer(lists);

@@ -645,6 +645,25 @@ describe('Hc.layerSocket raw input', () => {
     }).pipe(Effect.scoped),
   );
 
+  // Claude's dialog took an own answer and the Tab right after it as one input: the Tab was lost and
+  // the answers to the later questions went into the own answer (#214, Claude Code v2.1.323).
+  it.live('lets typed text arrive alone, a pause before the next key', () =>
+    Effect.gen(function* () {
+      const server = yield* fakeHcServer(listing([agent]));
+      const started = Date.now();
+      yield* MultiplexerOutbound.use((hc) =>
+        hc.typeText('t7', 'my idea').pipe(Effect.andThen(hc.sendKeys('t7', ['tab']))),
+      ).pipe(Effect.provide(layerSocket({ path: server.path, keyGap: '40 millis' })));
+
+      expect(Date.now() - started).toBeGreaterThanOrEqual(40);
+      expect(
+        server.frames
+          .filter((frame) => frame.kind === 0)
+          .map((frame) => frame.payload.toString('utf8')),
+      ).toEqual(['my idea', '\t']);
+    }).pipe(Effect.scoped),
+  );
+
   it.live('presses each key as its own write, in order', () =>
     Effect.gen(function* () {
       const server = yield* fakeHcServer(listing([agent]));
