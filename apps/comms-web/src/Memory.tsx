@@ -27,7 +27,13 @@ import type {
   NoteSummaryView,
   NoteView,
 } from './comms-client.js';
-import { memoryChangesQuery, memoryTodosQuery, noteQuery, notesQuery } from './comms-queries.js';
+import {
+  memoryChangesQuery,
+  memoryCoreSettingsQuery,
+  memoryTodosQuery,
+  noteQuery,
+  notesQuery,
+} from './comms-queries.js';
 import { useNow } from './live.js';
 import { since } from './since.js';
 
@@ -76,7 +82,24 @@ export const isTodoFilter = (value: unknown): value is TodoFilter =>
 
 const ALL_PLANETS = '*';
 
-const NOT_CONFIGURED = 'This instance has no memory core. Set COMMS_MEMORY_CORE to keep one.';
+/** No memory core is set: the owner sets one in Settings (spec 056). */
+const NotConfigured = () => (
+  <Text tone="muted">
+    This instance has no memory core. <Link href="/settings">Set it in Settings</Link>.
+  </Text>
+);
+
+/** The memory core cannot be reached: what the screen shows is the clone's (spec 056). */
+const Unreachable = ({ client }: { readonly client: CommsClient }) => {
+  // The status changes with every pull and push on the server, so it is read again on each visit.
+  const settings = useQuery({ ...memoryCoreSettingsQuery(client), refetchOnMount: 'always' });
+  const status = settings.data?.status;
+  return status?.state === 'failing' ? (
+    <Alert action={<Link href="/settings">Open Settings</Link>}>
+      The memory core cannot be reached: {status.reason} This shows what Pocket Comms read last.
+    </Alert>
+  ) : null;
+};
 
 /** Says why a tab shows nothing: loading, an error, or no memory core. */
 const Status = ({
@@ -93,7 +116,7 @@ const Status = ({
   error !== null ? (
     <Alert>{error.message}</Alert>
   ) : configured === false ? (
-    <Text tone="muted">{NOT_CONFIGURED}</Text>
+    <NotConfigured />
   ) : pending ? (
     <Text tone="muted">{loading}</Text>
   ) : null;
@@ -348,6 +371,7 @@ export const MemoryPage = ({
       />
       <Page header={<Heading level={1}>Memory core</Heading>}>
         <Stack gap="lg">
+          <Unreachable client={client} />
           <SegmentedControl
             label="Show"
             layout="inline"

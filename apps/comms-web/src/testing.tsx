@@ -40,6 +40,8 @@ import {
   type TaskStartView,
   type AgentToStart,
   type ConversationView,
+  type MemoryCoreSettingRequestView,
+  type MemoryCoreSettingsView,
   type ModelSettingsView,
   type ModelDefaultsView,
   type AgentUsageView,
@@ -162,6 +164,9 @@ export interface FakeState {
   modelSettings: ModelSettingsView;
   /** A failure for the next save of the model defaults, or the next model change. */
   saveModelDefaultsFailure?: RequestError;
+  /** The memory core's setting and status (spec 056), and a failure for its next save. */
+  memoryCoreSettings: MemoryCoreSettingsView;
+  saveMemoryCoreSettingsFailure?: RequestError;
   changeModelFailure?: RequestError;
   /** Each agent's usage by its ref; an agent without one has no conversation (404). */
   readonly agentUsage: Map<string, AgentUsageView>;
@@ -228,6 +233,12 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
       settings: { enabled: true, start: '23:00', end: '07:00', budget: 5 },
       open: false,
       planets: [],
+    },
+    memoryCoreSettings: {
+      setting: undefined,
+      missionBotAvailable: true,
+      author: undefined,
+      status: { state: 'none' },
     },
     modelSettings: {
       claude: {
@@ -326,6 +337,7 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     investigations: [] as Array<[string, AgentToStart, string?]>,
     todosDone: [] as Array<string>,
     savedModelDefaults: [] as Array<ModelDefaultsView>,
+    savedMemoryCoreSettings: [] as Array<MemoryCoreSettingRequestView>,
     changedModels: [] as Array<[string, string]>,
     usageSince: [] as Array<number>,
   };
@@ -641,6 +653,29 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     },
     unsubscribePush: async (endpoint) => {
       calls.unsubscribed.push(endpoint);
+    },
+    memoryCoreSettings: async () => state.memoryCoreSettings,
+    saveMemoryCoreSettings: async (setting) => {
+      calls.savedMemoryCoreSettings.push(setting);
+      const failure = state.saveMemoryCoreSettingsFailure;
+      state.saveMemoryCoreSettingsFailure = undefined;
+      if (failure !== undefined) throw failure;
+      const access = setting.access === 'mission-bot' ? 'mission-bot' : 'token';
+      const host = setting.host === 'gitea' || setting.host === 'gitlab' ? setting.host : 'github';
+      state.memoryCoreSettings = {
+        ...state.memoryCoreSettings,
+        setting: {
+          host,
+          url: setting.url,
+          access,
+          tokenSet:
+            access === 'token' &&
+            (setting.token !== undefined || state.memoryCoreSettings.setting?.tokenSet === true),
+        },
+        author: { name: 'smotastic', email: '1+smotastic@users.noreply.github.com' },
+        status: { state: 'connected', user: 'smotastic', at: '2026-12-07T10:00:00.000Z' },
+      };
+      return state.memoryCoreSettings;
     },
     modelSettings: async () => state.modelSettings,
     saveModelDefaults: async (defaults) => {
