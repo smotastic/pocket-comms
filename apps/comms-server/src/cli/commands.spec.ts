@@ -412,6 +412,29 @@ describe('install writes the service', () => {
   });
 });
 
+describe('the service keeps what the server reads from the environment', () => {
+  it('passes the folders, the deploy script, Pi folder and OTLP settings the command saw', async () => {
+    const machine = ready('linux');
+    (machine.system as { env: System['env'] }).env = {
+      PATH: '/usr/bin:/bin',
+      COMMS_DEPLOY_SCRIPT: '/srv/cloud/scripts/deploy.sh',
+      COMMS_STATE_DIR: '/srv/comms-state',
+      PI_CODING_AGENT_DIR: '/srv/pi',
+      OTEL_EXPORTER_OTLP_ENDPOINT: 'http://127.0.0.1:4318',
+      COMMS_GITEA_TOKEN: 'never-in-the-unit',
+    };
+
+    expect(await install(machine.system, SOURCE)).toBe(0);
+
+    const unit = machine.files.get(`${HOME}/.config/systemd/user/pocket-comms.service`) ?? '';
+    expect(unit).toContain('Environment="COMMS_DEPLOY_SCRIPT=/srv/cloud/scripts/deploy.sh"');
+    expect(unit).toContain('Environment="COMMS_STATE_DIR=/srv/comms-state"');
+    expect(unit).toContain('Environment="PI_CODING_AGENT_DIR=/srv/pi"');
+    expect(unit).toContain('Environment="OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318"');
+    expect(unit).not.toContain('never-in-the-unit');
+  });
+});
+
 describe('the install folder', () => {
   it('is made absolute when COMMS_INSTALL_DIR is relative', async () => {
     const machine = ready('linux');
