@@ -116,14 +116,18 @@ core**, choose the git host, give the clone URL and the token, and tap **Check a
 
 ## The agents' hooks
 
-Once per machine, connect the agents to Pocket Comms through `current`, so an upgrade needs no
-change (`packages/comms/AGENTS.md` has the details):
+`pocket-comms install` and `upgrade` connect the agents to Pocket Comms, through `current`, so a
+later upgrade needs no change (`packages/comms/AGENTS.md` has the details):
 
-- **Claude:** in `~/.claude/settings.json`, add hooks for `PreToolUse` and `PostToolUse` with the
-  matcher `AskUserQuestion`, and for `Stop`, `UserPromptSubmit` and `SessionStart`, each with the
-  command `node ~/.local/share/pocket-comms/current/dist/claude-hook.js`.
-- **Pi with hc:**
-  `ln -s ~/.local/share/pocket-comms/current/dist/pi-extension.js ~/.pi/agent/extensions/comms-session.js`.
+- **Claude Code**, when `claude` is on the `PATH`: the release's local plugin `pocket-comms`
+  (`claude plugin marketplace add …/current/claude-plugin`, then `claude plugin install
+pocket-comms@pocket-comms`). Nothing leaves the machine. Hook entries for `claude-hook.js` that
+  were added to `~/.claude/settings.json` by hand are removed, with a copy in
+  `settings.json.bak-pocket-comms`, so no event reaches Pocket Comms twice.
+- **Pi**, when `pi` is on the `PATH`: the link `~/.pi/agent/extensions/comms-session.js` to
+  `current/dist/pi-extension.js`.
+
+`--no-agent-hooks` skips both. `uninstall` removes the plugin, its marketplace and the Pi link.
 
 The hook and the extension read `COMMS_STATE_DIR` from the agents' own environment. Keep the
 default `~/.pocket-comms`, or export the same value to the agents. The comms skills find the server

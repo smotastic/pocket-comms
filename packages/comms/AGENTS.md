@@ -102,8 +102,8 @@ The older files still name a planet `project`, the word from before spec 034.
   shell line, sends a prompt with `terminal.send` and never `force`, and types text and keys as raw
   bytes through `terminal.attach` at the terminal's own size, never `terminal.keys`. An hc agent's
   session is its terminal's `comms.session` label, set by the Claude hook on `SessionStart` and by
-  the Pi extension: set it up once per machine, from the deployed release,
-  `ln -s ~/pocket-cloud-data/pocket-comms/current/apps/comms-server/dist/pi-extension.js ~/.pi/agent/extensions/comms-session.js`.
+  the Pi extension, which `pocket-comms install` and `upgrade` link to
+  `~/.local/share/pocket-comms/current/dist/pi-extension.js`.
 - `git`, Herdr and hc run with argument arrays, never through a shell. A planet is only ever a folder
   the repositories port lists; never accept a path from a request.
 - Typed text (spec 024) goes through `MultiplexerOutbound.typeText` (`pane.send_text`), which never
@@ -133,11 +133,11 @@ The older files still name a planet `project`, the word from before spec 034.
   `<state>/questions/<session>.json` until `PostToolUse`, `Stop`, `UserPromptSubmit` or
   `SessionStart`. The conversation reader adds it as the latest entry while the
   session file does not hold its id. The hook must never get in Claude's way: Node built-ins
-  only, no output, exit `0`. Set it up once per machine in `~/.claude/settings.json`, for
-  `PreToolUse` and `PostToolUse` with the matcher `AskUserQuestion` and for `Stop`,
-  `UserPromptSubmit` and `SessionStart`, each with the
-  command `node ~/pocket-cloud-data/pocket-comms/current/apps/comms-server/dist/claude-hook.js`
-  (the deployed release; `COMMS_STATE_DIR` must match the server's when it is set).
+  only, no output, exit `0`. `pocket-comms install` and `upgrade` connect it through the local
+  Claude Code plugin `apps/comms-server/claude-plugin` (`PreToolUse` and `PostToolUse` with the
+  matcher `AskUserQuestion`, `Stop`, `UserPromptSubmit` and `SessionStart`) and remove hand-made
+  entries for it from `~/.claude/settings.json`; `COMMS_STATE_DIR` must match the server's when it
+  is set.
 - Suggested replies (spec 025) come from fixed rules in `suggestedReplies`, never from a model,
   and travel on the assistant entries. The web app offers them only in the Conversation view of an idle
   or done agent and sends one only as a prompt: a suggestion never presses a key, never types

@@ -9,6 +9,7 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -90,6 +91,19 @@ for (const entry of readdirSync(join(stage, 'dist'))) {
 cpSync(join(root, 'apps', 'comms-web', 'dist'), join(stage, 'web'), { recursive: true });
 chmodSync(join(stage, 'bin', 'pocket-comms'), 0o755);
 writeFileSync(join(stage, 'VERSION'), `${version}\n`);
+// The Claude Code plugin the install connects (ADR 0025) carries the release's version.
+const pluginManifest = join(
+  stage,
+  'claude-plugin',
+  'plugins',
+  'pocket-comms',
+  '.claude-plugin',
+  'plugin.json',
+);
+writeFileSync(
+  pluginManifest,
+  `${JSON.stringify({ ...JSON.parse(readFileSync(pluginManifest, 'utf8')), version }, null, 2)}\n`,
+);
 
 for (const required of [
   'dist/main.js',
@@ -98,6 +112,8 @@ for (const required of [
   'web/index.html',
   'skills',
   'mission/claude-settings.json',
+  'claude-plugin/.claude-plugin/marketplace.json',
+  'claude-plugin/plugins/pocket-comms/hooks/hooks.json',
   'node_modules/effect',
 ]) {
   if (!existsSync(join(stage, required))) throw new Error(`The release has no ${required}.`);

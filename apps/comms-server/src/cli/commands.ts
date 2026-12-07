@@ -1,6 +1,7 @@
 import { validateSetting } from '@pocket-comms/comms-domain';
 import * as Result from 'effect/Result';
 import { basename, dirname, join } from 'node:path';
+import { hooksFileFor, withoutCommsHooks } from './agents.js';
 import {
   installPaths,
   MINIMUM_NODE,
@@ -52,8 +53,8 @@ export interface System {
   readonly err: (line: string) => void;
   /** The file's text, or undefined when there is none. */
   readonly readText: (path: string) => string | undefined;
-  /** Writes the file, creating its folder. */
-  readonly writeText: (path: string, text: string) => void;
+  /** Writes the file, creating its folder; through a symlink, the file it points at. */
+  readonly writeText: (path: string, text: string, mode?: number) => void;
   readonly ensureFolder: (path: string) => void;
   readonly exists: (path: string) => boolean;
   /** Copies a folder with everything in it; `to` must not exist. */
@@ -91,7 +92,102 @@ export interface System {
 export interface InstallOptions {
   readonly port?: string | undefined;
   readonly login?: string | undefined;
+  /** False skips connecting Claude Code and Pi (`--no-agent-hooks`). */
+  readonly agentHooks?: boolean | undefined;
 }
+
+const PLUGIN = 'pocket-comms@pocket-comms';
+const MARKETPLACE = 'pocket-comms';
+
+/** The plugin's hooks in a release, with the install folder written in. */
+const preparePlugin = (system: System, paths: InstallPaths, release: string) => {
+  const file = join(release, 'claude-plugin', 'plugins', 'pocket-comms', 'hooks', 'hooks.json');
+  const template = system.readText(file);
+  if (template !== undefined) system.writeText(file, hooksFileFor(template, paths.root));
+};
+
+const settingsFileOf = (system: System) => join(system.home, '.claude', 'settings.json');
+const piLinkOf = (system: System) =>
+  join(system.home, '.pi', 'agent', 'extensions', 'comms-session.js');
+const piTargetOf = (paths: InstallPaths) => join(paths.current, 'dist', 'pi-extension.js');
+
+const installed = (system: System, program: string) =>
+  system.run(program, ['--version']).code !== -1;
+
+/** Removes the comms hooks the owner added by hand, so no event reaches comms twice. */
+const removeHandMadeHooks = (system: System) => {
+  const file = settingsFileOf(system);
+  const text = system.readText(file);
+  if (text === undefined) return;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = undefined;
+  }
+  const cleaned = parsed === undefined ? undefined : withoutCommsHooks(parsed);
+  if (cleaned === undefined) {
+    system.err(`${file} is not a JSON object; its hooks are left as they are.`);
+    return;
+  }
+  if (cleaned.removed === 0) return;
+  system.writeText(`${file}.bak-pocket-comms`, text, 0o600);
+  system.writeText(file, `${JSON.stringify(cleaned.settings, null, 2)}\n`);
+  system.out(
+    `Removed ${cleaned.removed} hand-made comms hook(s) from ${file}; the plugin replaces them. The old file is ${file}.bak-pocket-comms.`,
+  );
+};
+
+/** Connects Claude Code through the local plugin and Pi through its extension (ADR 0025). */
+const connectAgents = (system: System, paths: InstallPaths) => {
+  if (!installed(system, 'claude')) {
+    system.out('Claude Code is not installed: no hooks for it.');
+  } else {
+    removeHandMadeHooks(system);
+    if (system.run('claude', ['plugin', 'list']).output.includes(PLUGIN)) {
+      system.out('Claude Code is connected through the plugin pocket-comms.');
+    } else {
+      const added = system.run('claude', [
+        'plugin',
+        'marketplace',
+        'add',
+        join(paths.current, 'claude-plugin'),
+      ]);
+      const result = added.code === 0 ? system.run('claude', ['plugin', 'install', PLUGIN]) : added;
+      if (result.code === 0) system.out('Connected Claude Code through the plugin pocket-comms.');
+      else system.err(`Claude Code is not connected: ${result.output.trim()}`);
+    }
+  }
+  if (!installed(system, 'pi')) {
+    system.out('Pi is not installed: no extension for it.');
+    return;
+  }
+  const link = piLinkOf(system);
+  const target = piTargetOf(paths);
+  const now = system.linkTarget(link);
+  if (now === target) return;
+  if (now === undefined && system.exists(link)) {
+    system.err(`${link} is another file; the Pi extension is not linked.`);
+    return;
+  }
+  system.ensureFolder(dirname(link));
+  system.pointLink(link, target);
+  system.out(`Linked the Pi extension: ${link}.`);
+};
+
+/** Removes the plugin, its marketplace and the Pi link of this install. */
+const disconnectAgents = (system: System, paths: InstallPaths) => {
+  if (installed(system, 'claude')) {
+    if (system.run('claude', ['plugin', 'list']).output.includes(PLUGIN)) {
+      system.run('claude', ['plugin', 'uninstall', PLUGIN]);
+    }
+    if (system.run('claude', ['plugin', 'marketplace', 'list']).output.includes(MARKETPLACE)) {
+      system.run('claude', ['plugin', 'marketplace', 'remove', MARKETPLACE]);
+    }
+  }
+  const link = piLinkOf(system);
+  if (system.linkTarget(link) === piTargetOf(paths)) system.remove(link);
+};
 
 const DEFAULT_PORT = 4410;
 /** The server answers 403 to a request without access: it is up and checks it. */
@@ -346,6 +442,7 @@ export const install = async (
   const paths = installPaths(system.env, system.home);
   sweep(system, paths);
   const { release, added } = place(system, paths, source, version, 'copy');
+  preparePlugin(system, paths, release);
   if (!migrate(system, release)) {
     // A release whose migration failed is no rollback target.
     if (added) system.remove(release);
@@ -358,6 +455,7 @@ export const install = async (
     return 1;
   }
   system.out(`Pocket Comms ${version} runs on 127.0.0.1:${settings.port}.`);
+  if (options.agentHooks !== false) connectAgents(system, paths);
   await printLoginLink(system, settings.port);
   if (settings.allowedLogin !== undefined) {
     system.out(`Expose it on your tailnet once with: tailscale serve --bg ${settings.port}`);
@@ -385,7 +483,11 @@ export const open = async (system: System): Promise<number> => {
 };
 
 /** `upgrade <tarball>`: installs another release, and rolls back when its server does not answer. */
-export const upgrade = async (system: System, tarball: string): Promise<number> => {
+export const upgrade = async (
+  system: System,
+  tarball: string,
+  options: Pick<InstallOptions, 'agentHooks'> = {},
+): Promise<number> => {
   const missing = prerequisites(system);
   if (missing !== undefined) {
     system.err(missing);
@@ -411,6 +513,7 @@ export const upgrade = async (system: System, tarball: string): Promise<number> 
     const previous = system.linkTarget(paths.current);
     const previousVersion = previous === undefined ? undefined : versionOf(system, previous);
     const { release, added } = place(system, paths, source, version, 'move');
+    preparePlugin(system, paths, release);
     if (!migrate(system, release)) {
       // A release whose migration failed is no rollback target.
       if (added) system.remove(release);
@@ -438,6 +541,7 @@ export const upgrade = async (system: System, tarball: string): Promise<number> 
       system.remove(join(paths.releases, name));
     }
     system.out(`Pocket Comms ${version} runs on 127.0.0.1:${settings.port}.`);
+    if (options.agentHooks !== false) connectAgents(system, paths);
     return 0;
   } finally {
     system.remove(unpacked);
@@ -458,8 +562,9 @@ export const uninstall = (system: System): Promise<number> => {
     system.remove(service.file);
     system.run('systemctl', ['--user', 'daemon-reload']);
   }
+  disconnectAgents(system, paths);
   const folder = system.settings.peek()?.folder ?? 'settings folder';
-  system.out(`Removed the service ${service.file}.`);
+  system.out(`Removed the service ${service.file} and the agents' hooks.`);
   system.out(
     `The releases in ${paths.root}, the settings in ${folder}, the state folder and the database are kept.`,
   );
