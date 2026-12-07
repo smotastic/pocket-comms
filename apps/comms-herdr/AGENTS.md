@@ -18,4 +18,5 @@ install it is in [docs/herdr.md](../../docs/herdr.md).
   is checked with `herdr-app check` on the built mod, which CI cannot run.
 - **Look:** Vesper Neon, dusk (`src/theme.ts`, `herdr-app/themes/pocket-neon.json`). The layout in
   `herdr-app/layouts/` is Herdr's `main` layout with the comms column; its `server` prop is filled
-  by `pnpm herdr:pack`.
+  by `pnpm herdr:pack`, and its `token` prop (the local access token, for a server without
+  Tailscale) from `COMMS_TOKEN` when it is set.

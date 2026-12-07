@@ -10,8 +10,12 @@ pull requests agents attach to their conversation and reads their changes from G
 038, 048, 049, 051, 052, 054, 055 and 056, under `pocket-comms/` in the flight archive (ADR 0023). It keeps the
 memory core, where alerts become to-dos that the owner investigates (spec 051, ADR 0026) and
 agents and the brainstorm keep notes (spec 055), and shows it on the memory core screen (spec 052).
-Its one database, PostgreSQL, holds only the logbook (ADR 0024), and is optional
-(`COMMS_DATABASE_URL`). Seen completions, last status changes and the background work read from
+Its one database, PostgreSQL, holds only the logbook (ADR 0024), and is optional (the database
+URL in Settings). The instance's settings live in the settings folder, set in the app, with each
+secret encrypted under the settings key (ADR 0028); adapters whose settings can change while the
+server runs are built through `reloading` (`apps/comms-server/src/live-settings.ts`) or read
+`LiveSettings` at each use, so a consumer reads a port's members at each use, never once at its
+build. Access is the allowed Tailscale login, a login cookie or the local access token (ADR 0029). Seen completions, last status changes and the background work read from
 each session file live in server memory; the brainstorm is a JSON file in the state folder, attached images are files in its `images` folder, the push devices and the
 VAPID key pair are two JSON files in its `push` folder, the owner's quick replies are
 `quick-replies.json` in the state folder, and the agents' attached pull requests are
@@ -151,7 +155,7 @@ The older files still name a planet `project`, the word from before spec 034.
   `{"title","body"}`, a `POST` with exactly `{"title","body"}`, a `POST` that creates the
   `status/in-progress` label, a `POST` that adds it to an issue and a multipart `POST` of one
   image to an issue's `assets`; never a `PUT` (it would replace an issue's labels) or a
-  `DELETE`, and it follows no redirect. The token (`COMMS_GITEA_TOKEN`) stays in the `Authorization`
+  `DELETE`, and it follows no redirect. The token (the Gitea token of Settings) stays in the `Authorization`
   header; never log it, put it in an error or send it to the browser. Tests use the anonymised
   fixtures in `infrastructure/src/testing/fixtures` and a local fake server, never a real token.
 - Attached pull requests (spec 031) come from agents through the guarded
