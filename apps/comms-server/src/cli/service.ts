@@ -114,7 +114,7 @@ export interface ServiceSettings {
   readonly node: string;
   /** The link to the running release. */
   readonly current: string;
-  /** The settings and state folders the command used, when it named its own. */
+  /** What the server reads from its environment, as the command saw it: folders, deploy script. */
   readonly folders?: Readonly<Record<string, string>>;
   /** The `PATH` the server and its agents see. */
   readonly path: string;
