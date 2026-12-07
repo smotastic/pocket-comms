@@ -329,6 +329,8 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     /** How often each agent's pull requests and each pull request's changes were read. */
     pullRequestReads: [] as Array<string>,
     changesReads: [] as Array<string>,
+    /** Each read of an agent's whole conversation, by its ref. */
+    conversationReads: [] as Array<string>,
     removedPullRequests: [] as Array<[string, string]>,
     taskStartSends: [] as Array<[string, TaskStartSend]>,
     dismissedTaskStarts: [] as Array<string>,
@@ -381,8 +383,10 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
       );
     },
     agent: async (ref) => find(ref),
-    conversation: async (ref) =>
-      state.conversations.get(ref) ?? { entries: [], currentStep: 'Thinking…' },
+    conversation: async (ref) => {
+      calls.conversationReads.push(ref);
+      return state.conversations.get(ref) ?? { entries: [], currentStep: 'Thinking…' };
+    },
     subagent: async (ref, id) => {
       const subagent = state.subagents.get(`${ref}/${id}`);
       if (subagent === undefined) throw new RequestError(`${ref} has no subagent ${id}.`, 404);

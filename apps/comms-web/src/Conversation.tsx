@@ -21,7 +21,13 @@ import {
 } from '@smotastic/pocket-design';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { AgentView, CommsClient, Key, PullRequestRef } from './comms-client.js';
+import type {
+  AgentView,
+  CommsClient,
+  ConversationView,
+  Key,
+  PullRequestRef,
+} from './comms-client.js';
 import { pullRequestId } from './pull-requests.js';
 import { PullRequestSheet } from './PullRequestSheet.js';
 import { RequestError } from './comms-client.js';
@@ -35,6 +41,7 @@ import { CloseAgent } from './CloseAgent.js';
 import { ConversationMenu, type MenuPullRequests } from './ConversationMenu.js';
 import {
   agentQuery,
+  conversationKey,
   planetsQuery,
   pullRequestsKey,
   pullRequestsQuery,
@@ -99,6 +106,18 @@ const CTRL_C = { value: 'ctrl+c', label: 'Ctrl-C', accessibleLabel: 'Hold to sen
  * it answers, whose suggestions a successful send hides.
  */
 type Send = { readonly text: string; readonly fromField: boolean; readonly answers?: string };
+
+type Entry = ConversationView['entries'][number];
+
+// A Claude agent's waiting question whose options are known: the owner answers it in its card.
+const askingOf = (agent: AgentView | undefined, entry: Entry | undefined) =>
+  agent?.format === 'claude' &&
+  entry?.type === 'tool' &&
+  entry.outcome === 'pending' &&
+  entry.questions !== undefined &&
+  entry.questions.every((question) => (question.options?.length ?? 0) > 0)
+    ? { call: entry.id, questions: entry.questions }
+    : undefined;
 
 const isKey = (value: string): value is Key =>
   value === CTRL_C.value || KEYS.some((key) => key.value === value);
@@ -286,6 +305,20 @@ export const Conversation = ({
         : client.answer(agentRef, call, answers),
   });
   const chat = useMutation({ mutationFn: (call: string) => client.chat(agentRef, call) });
+  // The live stream can miss an update. While a Claude agent's dialog waits and no question shows
+  // its options to answer, each change of the screen, read every second, reads the conversation
+  // again: the screen may already show the agent's next question. Only Claude asks such questions.
+  const waitingCall = askingOf(agent, pendingEntry)?.call;
+  const optionsShown =
+    waitingCall !== undefined &&
+    !(answer.isSuccess && answer.variables.call === waitingCall) &&
+    !(chat.isSuccess && chat.variables === waitingCall);
+  const missesQuestion = agent?.format === 'claude' && dialogWaits && !optionsShown;
+  useEffect(() => {
+    if (missesQuestion && screen.data !== undefined) {
+      void queryClient.invalidateQueries({ queryKey: conversationKey(agentRef) });
+    }
+  }, [missesQuestion, screen.data, queryClient, agentRef]);
   // Only the latest send can fail visibly: a new one clears the reason of the others.
   const failure = prompt.error ?? keys.error ?? typed.error;
   // The keys wait for a send too, so an Enter can never overtake the text it should submit.
@@ -368,14 +401,7 @@ export const Conversation = ({
 
   // A Claude agent's waiting question whose options are known is answered in its card, also while
   // a sent answer waits for the session to record it.
-  const asking =
-    agent.format === 'claude' &&
-    latest?.type === 'tool' &&
-    latest.outcome === 'pending' &&
-    latest.questions !== undefined &&
-    latest.questions.every((question) => (question.options?.length ?? 0) > 0)
-      ? { call: latest.id, questions: latest.questions }
-      : undefined;
+  const asking = askingOf(agent, latest);
   const sentCall = answer.isSuccess ? answer.variables.call : undefined;
   const chattedCall = chat.isSuccess ? chat.variables : undefined;
   const answerable = asking !== undefined && view === 'conversation';
