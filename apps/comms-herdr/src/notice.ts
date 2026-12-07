@@ -34,8 +34,22 @@ export const noticeOf = (baseUrl: string, error: unknown): Notice => {
     };
   }
   if (hasTitle(error)) return { kind: 'refused', text: error.detail ?? error.title };
-  return {
-    kind: 'refused',
-    text: 'Pocket Comms answered something this mod does not understand.',
-  };
+  return { kind: 'refused', text: misunderstood(error) };
 };
+
+/** The line for an answer or an error the mod cannot read, with the error's first words. */
+export const misunderstood = (error: unknown): string => {
+  const detail = String(error instanceof Error ? error.message : error)
+    .replace(/\s+/gu, ' ')
+    .slice(0, 160);
+  return `Pocket Comms answered something this mod does not understand (${detail}).`;
+};
+
+/** How long a call may take before the column says Pocket Comms did not answer in time. */
+export const CALL_TIMEOUT_MS = 20_000;
+
+/** The line for a call with no answer in time: it may still arrive. */
+export const timedOut = (baseUrl: string): Notice => ({
+  kind: 'timeout',
+  text: `Pocket Comms did not answer in time at ${baseUrl}; the action may still arrive.`,
+});
