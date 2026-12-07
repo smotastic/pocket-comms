@@ -11,6 +11,7 @@ export type Command =
       readonly agentHooks?: false;
     }
   | { readonly _tag: 'Open' }
+  | { readonly _tag: 'Herdr'; readonly to?: string; readonly server?: string }
   | { readonly _tag: 'Upgrade'; readonly tarball: string; readonly agentHooks?: false }
   | { readonly _tag: 'Status' }
   | { readonly _tag: 'Uninstall' }
@@ -27,6 +28,9 @@ export const USAGE = `Usage: pocket-comms <command>
                      Both connect Claude Code (a local plugin) and Pi (its extension) unless
                      --no-agent-hooks is given
   open               Print a login link for a browser on this machine
+  herdr [--to <folder>] [--server <url>]
+                     The Herdr mod with this server's address, as a tar on stdout, such as
+                     ssh <host> "pocket-comms herdr" | tar -xz -C ~/.config/herdr-app
   status             Show the running version, the service, the server and tailscale serve
   uninstall          Stop and remove the service; releases, settings and data are kept
   help               Show this text
@@ -66,6 +70,17 @@ export const parseArguments = (args: ReadonlyArray<string>): Command => {
     return { _tag: 'Help' };
   }
   if (name === 'install') return installOf(rest);
+  if (name === 'herdr') {
+    const options: { to?: string; server?: string } = {};
+    for (let at = 0; at < rest.length; at += 2) {
+      const [flag, value] = [rest[at], rest[at + 1]];
+      if (value === undefined || (flag !== '--to' && flag !== '--server')) {
+        return { _tag: 'Wrong', reason: 'herdr takes only --to <folder> and --server <url>.' };
+      }
+      options[flag === '--to' ? 'to' : 'server'] = value;
+    }
+    return { _tag: 'Herdr', ...options };
+  }
   if (name === 'upgrade') {
     const flags = rest.filter((arg) => arg === NO_AGENT_HOOKS);
     const [tarball, ...others] = rest.filter((arg) => arg !== NO_AGENT_HOOKS);
