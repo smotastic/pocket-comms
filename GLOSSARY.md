@@ -323,11 +323,30 @@ _Avoid_: client, subscriber, device (for the pocket buddy)
 ### The install
 
 **Instance**:
-One running Pocket Comms with its own configuration file, state folder, logbook, flight archive
-and memory core; instances share nothing. An instance without a Gitea URL has no forge.
+One running Pocket Comms with its own settings folder, state folder, logbook, flight archive and
+memory core; instances share nothing. An instance without a Gitea URL has no forge.
 _Avoid_: deployment, server (for the whole install), tenant
 
 **Release tarball**:
 The file `pocket-comms-<version>.tar.gz` that a `comms-v` release carries: the built server and
 web app with their dependencies and the `pocket-comms` command that installs them as a service.
 _Avoid_: bundle, package, artifact
+
+**Settings folder**:
+The folder `~/.config/pocket-comms` of an instance: its settings, set in the app, its encrypted
+secrets and its settings key (ADR 0028). The data stays in the state folder.
+_Avoid_: config, configuration file, .env
+
+**Settings key**:
+The random key in the settings folder that encrypts each secret of the settings.
+_Avoid_: master key, password
+
+**Login link**:
+A one-time link to `127.0.0.1` that `pocket-comms open` prints; it lets a browser on the machine
+itself use the app without Tailscale (ADR 0029).
+_Avoid_: magic link, invite
+
+**Local access token**:
+The token in the settings folder that programs of the same OS user (the comms skills, the Herdr
+mod, the buddy) send to use the API without Tailscale.
+_Avoid_: API key, password

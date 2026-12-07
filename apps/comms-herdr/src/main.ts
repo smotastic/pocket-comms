@@ -36,6 +36,9 @@ const propOf = (given: unknown, name: string): string | undefined => {
 /** The instance's address (spec 057, requirement 2). */
 const serverOf = (given: unknown) => propOf(given, 'server')?.replace(/\/+$/u, '');
 
+/** The layout's props: the local access token, for an instance without Tailscale. */
+const tokenOf = (given: unknown) => propOf(given, 'token');
+
 /** The layout block that shows the column, which the Hide button and the palette toggle. */
 export const BLOCK = 'comms';
 
@@ -76,7 +79,7 @@ export default class PocketComms extends View {
     this.input.on('submit', (_event, cx) => this.send(cx));
     // A check loads and renders the view once; it reads nothing.
     if (checking()) return;
-    this.comms = makeComms(this.server, herdrFetchOf(globalThis));
+    this.comms = makeComms(this.server, herdrFetchOf(globalThis), tokenOf(props()));
     this.tick(cx, true);
   }
 

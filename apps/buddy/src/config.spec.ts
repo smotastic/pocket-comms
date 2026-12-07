@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { buddyConfig } from './config.js';
@@ -15,6 +16,7 @@ describe('buddyConfig', () => {
 
       expect(config).toEqual({
         commsUrl: 'https://comms.example.ts.net',
+        commsToken: Option.none(),
         home: join(homedir(), '.pocket-buddy'),
         audioDevice: '0',
       });

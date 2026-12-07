@@ -41,6 +41,8 @@ import {
   type TaskStartView as TaskStartSchema,
   type Conversation,
   type MemoryCoreSettingRequest,
+  type InstanceSettingsView as InstanceSettingsSchema,
+  type InstanceSettingsChangeRequest,
   type MemoryCoreSettings,
   type ModelSettings,
   type ModelDefaultsRequest,
@@ -115,6 +117,10 @@ export type ModelSettingsView = typeof ModelSettings.Type;
 /** The memory core's setting, author and status (spec 056); never the token. */
 export type MemoryCoreSettingsView = typeof MemoryCoreSettings.Type;
 export type MemoryCoreSettingRequestView = typeof MemoryCoreSettingRequest.Type;
+/** The instance's settings (ADR 0028); a secret only by its status. */
+export type InstanceSettingsView = typeof InstanceSettingsSchema.Type;
+export type InstanceSettingView = InstanceSettingsView['settings'][number];
+export type InstanceSettingsChangeView = typeof InstanceSettingsChangeRequest.Type;
 export type ModelChoiceView = ModelSettingsView['claude'];
 export type ModelDefaultsView = typeof ModelDefaultsRequest.Type;
 export type AgentUsageView = typeof AgentUsage.Type;
@@ -274,6 +280,14 @@ export interface CommsClient {
   readonly saveMemoryCoreSettings: (
     setting: MemoryCoreSettingRequestView,
   ) => Promise<MemoryCoreSettingsView>;
+  /** The instance's settings, a secret only by its status. */
+  readonly instanceSettings: () => Promise<InstanceSettingsView>;
+  /** Checks and keeps a change of the settings; a validation problem names each failed one. */
+  readonly changeInstanceSettings: (
+    change: InstanceSettingsChangeView,
+  ) => Promise<InstanceSettingsView>;
+  /** Ends the server so its service manager starts it again. */
+  readonly restartServer: () => Promise<void>;
   /** Sends `/model <model>` to an idle or done agent; an `agent-busy` problem says why not. */
   readonly changeModel: (ref: string, model: string) => Promise<void>;
   /** The agent's model and usage over its conversation. */
@@ -598,6 +612,9 @@ export const makeCommsClient = (baseUrl: string): CommsClient => {
     memoryCoreSettings: () => run((api) => api.memory.settings()),
     saveMemoryCoreSettings: (setting) =>
       run((api) => api.memory.saveSettings({ payload: setting })),
+    instanceSettings: () => run((api) => api.settings.read()),
+    changeInstanceSettings: (change) => run((api) => api.settings.change({ payload: change })),
+    restartServer: () => run((api) => api.settings.restart()).then(() => undefined),
     changeModel: (ref, model) =>
       run((api) => api.models.change({ ...agent(ref), payload: { model } })).then(() => undefined),
     agentUsage: (ref) => run((api) => api.usage.agent(agent(ref))),

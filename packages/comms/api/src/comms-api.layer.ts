@@ -16,12 +16,14 @@ import { planetsHandlers } from './planets.handlers.js';
 import { tasksHandlers } from './tasks.handlers.js';
 import { healthLayer } from './health.handlers.js';
 import { imageSweepLayer, imagesHandlers } from './images.handlers.js';
-import { identityGuard, tailscaleIdentityLayer } from './identity.js';
+import { accessGuard, loginRoute, ownerAccessLayer } from './access.js';
+import { accessHandlers } from './access.handlers.js';
 import { pullRequestsHandlers } from './pull-requests.handlers.js';
 import { pushHandlers, pushWatchLayer } from './push.handlers.js';
 import { quickRepliesHandlers } from './quick-replies.handlers.js';
 import { modelsHandlers } from './models.handlers.js';
 import { usageHandlers } from './usage.handlers.js';
+import { settingsHandlers } from './settings.handlers.js';
 import { speechHandlers } from './speech.handlers.js';
 import { taskStartsHandlers } from './task-starts.handlers.js';
 import { alertsHandlers, todosHandlers } from './todos.handlers.js';
@@ -29,8 +31,6 @@ import { memoryHandlers } from './memory.handlers.js';
 import { webAppLayer } from './web-app.js';
 
 export interface CommsServerOptions<E, R> {
-  /** The Tailscale login that may use the server (spec 004, requirement 21). */
-  readonly allowedLogin: string;
   /** Succeeds while the server can serve, such as while Herdr answers. */
   readonly readiness: Effect.Effect<void, E, R>;
   /** The folder of the built web app; without it the server serves the API only. */
@@ -38,7 +38,7 @@ export interface CommsServerOptions<E, R> {
 }
 
 /** The API routes with the handlers' middleware. The caller provides the inbound ports. */
-export const commsApiLayer = (allowedLogin: string) =>
+export const commsApiLayer = () =>
   HttpApiBuilder.layer(CommsApi, { openapiPath: '/docs/openapi.json' }).pipe(
     Layer.provide([
       agentsHandlers,
@@ -62,27 +62,26 @@ export const commsApiLayer = (allowedLogin: string) =>
       logbookHandlers,
       modelsHandlers,
       usageHandlers,
+      settingsHandlers,
+      accessHandlers,
     ]),
-    Layer.provide(tailscaleIdentityLayer(allowedLogin)),
+    Layer.provide(ownerAccessLayer),
     Layer.provide(validationMiddlewareLayer),
   );
 
 /**
- * Every route of the server behind the identity guard: the API, its document and browser UI at
+ * Every route of the server behind the access guard (ADR 0029), and `/login`: the API, its document and browser UI at
  * `/docs`, the health routes and, when built, the web app.
  */
-export const commsServerLayer = <E, R>({
-  allowedLogin,
-  readiness,
-  webDist,
-}: CommsServerOptions<E, R>) =>
+export const commsServerLayer = <E, R>({ readiness, webDist }: CommsServerOptions<E, R>) =>
   Layer.mergeAll(
-    commsApiLayer(allowedLogin),
+    commsApiLayer(),
+    loginRoute,
     HttpApiScalar.layer(CommsApi, { path: '/docs' }),
     healthLayer(readiness),
     imageSweepLayer,
     pushWatchLayer,
     webDist === undefined ? Layer.empty : webAppLayer(webDist),
-    identityGuard(allowedLogin),
+    accessGuard,
     bodyLimit,
   );

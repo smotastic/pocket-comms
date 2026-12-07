@@ -72,6 +72,8 @@ export {
   GitHostRefusedError,
   MemoryCoreMoveRefusedError,
   MemoryCoreSettingsStoreError,
+  InstanceSettingsStoreError,
+  RestartUnavailableError,
   AgentBusyError,
   RepositoryNotFoundError,
   MultiplexerRejectedError,
@@ -239,3 +241,18 @@ export { UsageInbound } from './ports/usage.inbound.port.js';
 export { ModelsInbound } from './ports/models.inbound.port.js';
 export { ModelSettingsOutbound } from './ports/model-settings.outbound.port.js';
 export { PiModelsOutbound } from './ports/pi-models.outbound.port.js';
+export {
+  InstanceSettingsOutbound,
+  type InstanceSettingsChange,
+  type StoredInstanceSettings,
+} from './ports/instance-settings.outbound.port.js';
+export { InstanceSettingsInbound } from './ports/instance-settings.inbound.port.js';
+export { ServerLifecycleOutbound } from './ports/server-lifecycle.outbound.port.js';
+export type {
+  InstanceSettingDto,
+  InstanceSettingsChangeDto,
+  InstanceSettingsDto,
+} from './dto/instance-settings.dto.js';
+export { LocalAccessOutbound } from './ports/local-access.outbound.port.js';
+export { AccessInbound } from './ports/access.inbound.port.js';
+export type { AccessRequest } from './use-cases/access.use-case.js';

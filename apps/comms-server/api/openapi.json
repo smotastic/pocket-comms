@@ -2259,6 +2259,194 @@
         "required": ["branch"],
         "type": "object"
       },
+      "InstanceSettingView": {
+        "additionalProperties": false,
+        "description": "One setting of the instance.",
+        "properties": {
+          "choices": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The values of a `choice`.",
+            "examples": [["herdr", "hc"]]
+          },
+          "defaultValue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value without a setting.",
+            "examples": ["4410"]
+          },
+          "envName": {
+            "description": "The environment name the one-time import read it from.",
+            "examples": ["COMMS_GITEA_URL"],
+            "type": "string"
+          },
+          "group": {
+            "description": "Its group on the Settings screen: `access`, `machine`, `forge`, `flight-archive`, `logbook`, `brainstorm` or `voice`.",
+            "examples": ["forge"],
+            "type": "string"
+          },
+          "key": {
+            "description": "The setting.",
+            "examples": ["giteaUrl"],
+            "type": "string"
+          },
+          "kind": {
+            "description": "How its value is checked: `text`, `port`, `http-url`, `database-url`, `path`, `login`, `choice`, `comma-list` or `space-list`.",
+            "examples": ["http-url"],
+            "type": "string"
+          },
+          "needsRestart": {
+            "description": "A change takes effect only after a restart of the server.",
+            "examples": [false],
+            "type": "boolean"
+          },
+          "secret": {
+            "description": "A secret: its value is never answered, only its status.",
+            "examples": [false],
+            "type": "boolean"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": ["set", "not-set", "unreadable"],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A secret only: `set`, `not-set`, or `unreadable` when it does not decrypt.",
+            "examples": ["set"]
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The saved value of a setting that is no secret; none when it is not set.",
+            "examples": ["http://localhost:3000"]
+          }
+        },
+        "required": ["key", "group", "kind", "secret", "needsRestart", "envName"],
+        "type": "object"
+      },
+      "InstanceSettingsChangeRequest": {
+        "additionalProperties": false,
+        "description": "The settings to change; the others stay as they are.",
+        "properties": {
+          "secrets": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "maxLength": 2000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "Secrets: a value replaces one, `null` removes it.",
+            "examples": [
+              {
+                "giteaToken": "…"
+              }
+            ],
+            "type": "object"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "maxLength": 2000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "Settings that are no secrets: a value sets one, `null` removes it.",
+            "examples": [
+              {
+                "giteaUrl": "http://localhost:3000",
+                "speechModel": null
+              }
+            ],
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "InstanceSettingsView": {
+        "additionalProperties": false,
+        "description": "The instance's settings (ADR 0028); never a secret's value.",
+        "properties": {
+          "canRestart": {
+            "description": "The server runs under a service manager and can restart itself.",
+            "examples": [true],
+            "type": "boolean"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a file of the settings folder does not read; its settings use the defaults.",
+            "examples": ["settings.json is not readable."]
+          },
+          "restartNeeded": {
+            "description": "A setting that needs a restart was changed since the server started.",
+            "examples": [false],
+            "type": "boolean"
+          },
+          "settings": {
+            "description": "Every setting, in the order of the Settings screen.",
+            "examples": [
+              [
+                {
+                  "envName": "COMMS_GITEA_TOKEN",
+                  "group": "forge",
+                  "key": "giteaToken",
+                  "kind": "text",
+                  "needsRestart": false,
+                  "secret": true,
+                  "status": "set"
+                }
+              ]
+            ],
+            "items": {
+              "$ref": "#/components/schemas/InstanceSettingView"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["settings", "restartNeeded", "canRestart"],
+        "type": "object"
+      },
       "InvestigateRequest": {
         "additionalProperties": false,
         "description": "Start the investigation of a to-do with this agent.",
@@ -2770,6 +2958,19 @@
           }
         },
         "required": ["setUp", "entries"],
+        "type": "object"
+      },
+      "LoginLink": {
+        "additionalProperties": false,
+        "description": "A login link (ADR 0029).",
+        "properties": {
+          "url": {
+            "description": "A one-time link, valid for 10 minutes, for a browser on the machine itself.",
+            "examples": ["http://127.0.0.1:4410/login?token=…"],
+            "type": "string"
+          }
+        },
+        "required": ["url"],
         "type": "object"
       },
       "MemoryChange": {
@@ -6004,6 +6205,38 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/access/login-links": {
+      "post": {
+        "description": "A one-time link that lets a browser on the machine itself use the app without Tailscale; `pocket-comms open` asks for one with the local access token.",
+        "operationId": "access.loginLink",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginLink"
+                }
+              }
+            },
+            "description": "A login link (ADR 0029)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          }
+        },
+        "security": [],
+        "summary": "Make a login link",
+        "tags": ["Access"]
+      }
+    },
     "/api/v1/activity": {
       "get": {
         "description": "What happened across the agents: new and gone agents, status changes, and the prompts and keys sent from the app.",
@@ -12153,6 +12386,163 @@
         "tags": ["Quick replies"]
       }
     },
+    "/api/v1/settings": {
+      "get": {
+        "description": "Every setting with its value or default, and for a secret only whether it is set (ADR 0028).",
+        "operationId": "settings.read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceSettingsView"
+                }
+              }
+            },
+            "description": "The instance's settings (ADR 0028); never a secret's value."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Read the instance's settings",
+        "tags": ["Settings"]
+      },
+      "patch": {
+        "description": "Checks each value and keeps the change; most settings apply at once, the others after a restart. `422` names each setting that fails its check; nothing is kept then. `503` when the settings folder cannot be written.",
+        "operationId": "settings.change",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstanceSettingsChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceSettingsView"
+                }
+              }
+            },
+            "description": "The instance's settings (ADR 0028); never a secret's value."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Change the instance's settings",
+        "tags": ["Settings"]
+      }
+    },
+    "/api/v1/settings/restart": {
+      "post": {
+        "description": "Ends the server after the answer; its service manager starts it again. `409` when no service manager runs it.",
+        "operationId": "settings.restart",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictProblemEncoded"
+                }
+              }
+            },
+            "description": "The request conflicts with the current state of the resource."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          }
+        },
+        "security": [],
+        "summary": "Restart the server",
+        "tags": ["Settings"]
+      }
+    },
     "/api/v1/speech": {
       "get": {
         "description": "Whether the server has a speech service set up, for every composer.",
@@ -12481,6 +12871,14 @@
     {
       "description": "The tokens, cost and usage limits of the agents.",
       "name": "Usage"
+    },
+    {
+      "description": "The instance's settings, set in the app and kept in the settings folder.",
+      "name": "Settings"
+    },
+    {
+      "description": "Login links for the machine itself (ADR 0029).",
+      "name": "Access"
     }
   ]
 }

@@ -2,14 +2,19 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readlinkSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { linkSkills } from './skills.js';
+
+/** The skills of the release, beside `src`. */
+const SKILLS = fileURLToPath(new URL('../skills', import.meta.url));
 
 const setup = (skills: ReadonlyArray<string>) => {
   const root = mkdtempSync(join(tmpdir(), 'comms-skills-'));
@@ -81,5 +86,20 @@ describe('linkSkills', () => {
     linkSkills({ from, targets: [to] });
 
     expect(readlinkSync(join(to, 'research'))).toBe(join(root, 'gone'));
+  });
+});
+
+describe('the comms skills', () => {
+  it.each([
+    'comms-attach-pull-request',
+    'comms-memory-core',
+    'comms-mission',
+    'comms-notes',
+    'flight-spec',
+  ])('%s reaches a server on the same machine with the local access token', (skill) => {
+    const text = readFileSync(join(SKILLS, skill, 'SKILL.md'), 'utf-8');
+    expect(text).toContain('"$settings/access-token"');
+    expect(text).toContain('auth=(-H "Authorization: Bearer $(cat "$settings/access-token")")');
+    expect(text).not.toMatch(/curl -f?sS (?!"\$\{auth\[@\]\}")[^\n]*\$base/u);
   });
 });

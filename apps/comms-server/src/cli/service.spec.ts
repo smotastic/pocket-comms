@@ -11,6 +11,16 @@ import {
 } from './service.js';
 
 describe('parseArguments', () => {
+  it('reads the port and the login of install, and nothing else', () => {
+    expect(parseArguments(['install', '--port', '4500', '--login', 'me@github'])).toEqual({
+      _tag: 'Install',
+      port: '4500',
+      login: 'me@github',
+    });
+    expect(parseArguments(['install', '--port'])._tag).toBe('Wrong');
+    expect(parseArguments(['install', '--colour', 'red'])._tag).toBe('Wrong');
+  });
+
   it('reads the four commands and help', () => {
     expect(parseArguments(['install'])).toEqual({ _tag: 'Install' });
     expect(parseArguments(['upgrade', '/tmp/pocket-comms-0.12.0.tar.gz'])).toEqual({
@@ -18,6 +28,7 @@ describe('parseArguments', () => {
       tarball: '/tmp/pocket-comms-0.12.0.tar.gz',
     });
     expect(parseArguments(['status'])).toEqual({ _tag: 'Status' });
+    expect(parseArguments(['open'])).toEqual({ _tag: 'Open' });
     expect(parseArguments(['uninstall'])).toEqual({ _tag: 'Uninstall' });
     expect(parseArguments([])).toEqual({ _tag: 'Help' });
     expect(parseArguments(['help'])).toEqual({ _tag: 'Help' });
@@ -65,7 +76,6 @@ describe('nodeVersionSupported', () => {
 const settings: ServiceSettings = {
   node: '/opt/homebrew/bin/node',
   current: '/Users/owner/.local/share/pocket-comms/current',
-  config: '/Users/owner/.config/pocket-comms/comms.env',
   path: '/opt/homebrew/bin:/usr/bin:/bin',
   log: '/Users/owner/Library/Logs/pocket-comms/server.log',
 };
@@ -89,7 +99,10 @@ describe('serviceOf', () => {
 
 describe('launchdPlist', () => {
   it("runs current's server with this Node, keeps it alive and passes the settings", () => {
-    const plist = launchdPlist({ ...settings, config: '/Users/o&wner/<comms>.env' });
+    const plist = launchdPlist({
+      ...settings,
+      folders: { COMMS_SETTINGS_DIR: '/Users/o&wner/<comms>' },
+    });
 
     expect(plist).toContain('<string>dev.pocket-comms.server</string>');
     expect(plist).toContain(
@@ -100,7 +113,12 @@ describe('launchdPlist', () => {
       ].join('\n\t\t'),
     );
     expect(plist).toContain(
-      '<key>COMMS_CONFIG</key>\n\t\t<string>/Users/o&amp;wner/&lt;comms&gt;.env</string>',
+      '<key>COMMS_SETTINGS_DIR</key>\n\t\t<string>/Users/o&amp;wner/&lt;comms&gt;</string>',
+    );
+    expect(plist).toContain('<key>COMMS_SERVICE</key>\n\t\t<string>1</string>');
+    expect(plist).not.toContain('COMMS_CONFIG');
+    expect(plist).toContain(
+      `<key>COMMS_WEB_DIST</key>\n\t\t<string>${settings.current}/web</string>`,
     );
     expect(plist).toContain(
       `<key>COMMS_WEB_DIST</key>\n\t\t<string>${settings.current}/web</string>`,
@@ -119,14 +137,15 @@ describe('systemdUnit', () => {
     const unit = systemdUnit({
       ...settings,
       current: '/home/owner/my $comms/current',
-      config: '/home/owner/100%"comms".env',
+      folders: { COMMS_STATE_DIR: '/home/owner/100%"comms"' },
       log: '/home/owner/.local/state/pocket-comms/server.log',
     });
 
     expect(unit).toContain(
       'ExecStart="/opt/homebrew/bin/node" "--enable-source-maps" "/home/owner/my $$comms/current/dist/main.js"',
     );
-    expect(unit).toContain('Environment="COMMS_CONFIG=/home/owner/100%%\\"comms\\".env"');
+    expect(unit).toContain('Environment="COMMS_STATE_DIR=/home/owner/100%%\\"comms\\""');
+    expect(unit).toContain('Environment="COMMS_SERVICE=1"');
     expect(unit).toContain('Environment="COMMS_WEB_DIST=/home/owner/my $$comms/current/web"');
     expect(unit).toContain('Restart=always');
     expect(unit).toContain(

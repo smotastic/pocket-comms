@@ -1,12 +1,11 @@
-import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
- * The instance's one configuration file (spec 044, ADR 0025): `KEY=value` lines with the names of
- * the settings in `config.ts`. A setting in the environment wins over the file.
+ * The older configuration file (ADR 0025): `KEY=value` lines with the environment names of the
+ * settings. Only the one-time import into the settings folder reads it (ADR 0028).
  */
 
 /** Where the file is when `COMMS_CONFIG` names none, below the home folder. */
@@ -102,18 +101,3 @@ export const readConfigFile = (
     }
     return { path, values: parsed.values };
   });
-
-/** The settings: the environment first, then the file. */
-export const configProvider = (
-  file: Readonly<Record<string, string>>,
-  env: Environment,
-): ConfigProvider.ConfigProvider =>
-  ConfigProvider.orElse(
-    ConfigProvider.fromEnv({ env: definedOnly(env) }),
-    ConfigProvider.fromEnv({ env: { ...file } }),
-  );
-
-const definedOnly = (env: Environment): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined),
-  );

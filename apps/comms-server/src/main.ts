@@ -1,6 +1,7 @@
 import { NodeHttpServer, NodeRuntime } from '@effect/platform-node';
 import { Observability } from '@pocket-comms/backend-shared/observability';
-import * as ConfigProvider from 'effect/ConfigProvider';
+import { InstanceSettingsOutbound } from '@pocket-comms/comms-application';
+import { InstanceSettings } from '@pocket-comms/comms-infrastructure';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
@@ -8,81 +9,75 @@ import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { server } from './composition.js';
-import { configProvider, readConfigFile } from './config-file.js';
-import { HOST, serverConfig, speechSettings } from './config.js';
+import { HOST, speechSettings } from './config.js';
+import { openSettings } from './settings.js';
 
-const serve = (configFile: string | undefined) =>
+// Serves the API and, when `COMMS_WEB_DIST` names the built web app, the app itself, on
+// 127.0.0.1 only. The settings come from the settings folder (ADR 0028); the environment and the
+// configuration file are read only once, by the one-time import.
+const main = Layer.unwrap(
   Effect.gen(function* () {
-    const config = yield* serverConfig;
-    const speech = speechSettings(config.speechUrl, config.speechModel);
+    const { boot, opened } = yield* openSettings(process.env, homedir());
+    const settings = InstanceSettings.typedSettings(yield* opened.settings.current, homedir());
+    const speech = speechSettings(
+      Option.fromNullishOr(settings.speechUrl),
+      Option.fromNullishOr(settings.speechModel),
+    );
     if (speech._tag === 'HalfSet') {
-      yield* Effect.logWarning(
-        'Voice messages stay off: set COMMS_SPEECH_URL and COMMS_SPEECH_MODEL together.',
-      );
+      yield* Effect.logWarning('Voice messages stay off: set the speech URL and model together.');
     }
     if (speech._tag === 'BadUrl') {
-      yield* Effect.logWarning(
-        'Voice messages stay off: COMMS_SPEECH_URL is not an http URL, such as http://localhost:4430/v1.',
-      );
+      yield* Effect.logWarning('Voice messages stay off: the speech URL is not an http URL.');
     }
+    const kept = yield* opened.settings.current;
     yield* Effect.logInfo('pocket-comms listens').pipe(
       Effect.annotateLogs({
-        url: `http://${HOST}:${config.port}`,
-        multiplexer: config.multiplexer,
-        socket: config.multiplexer === 'hc' ? config.hcSocketPath : config.socketPath,
-        gitea: Option.getOrElse(config.giteaUrl, () => 'none'),
-        giteaToken: Option.isSome(config.giteaToken) ? 'set' : 'not set',
-        missionToken: Option.isSome(config.missionToken) ? 'set' : 'not set',
-        deployScript: Option.getOrElse(config.deployScript, () => 'not set'),
-        flightArchive: Option.getOrElse(config.flightArchive, () => 'not set'),
-        memoryCore: Option.getOrElse(config.memoryCore, () => 'not set'),
-        logbook: Option.isSome(config.databaseUrl) ? 'set' : 'not set up',
-        brainstorm: Option.getOrElse(config.brainstormModel, () => 'not set up'),
+        url: `http://${HOST}:${settings.port}`,
+        multiplexer: settings.multiplexer,
+        socket: settings.multiplexer === 'hc' ? settings.hcSocket : settings.herdrSocket,
+        tailscale: settings.allowedLogin ?? 'off',
+        gitea: settings.giteaUrl ?? 'none',
+        giteaToken: settings.giteaToken === undefined ? 'not set' : 'set',
+        missionToken: settings.missionBotToken === undefined ? 'not set' : 'set',
+        deployScript: Option.getOrElse(boot.deployScript, () => 'not set'),
+        flightArchive: settings.flightArchive ?? 'not set',
+        logbook: settings.databaseUrl === undefined ? 'not set up' : 'set',
+        brainstorm: settings.brainstormModel ?? 'not set up',
         speech: speech._tag === 'On' ? speech.model : 'not set up',
-        state: config.stateDir,
-        config: configFile ?? 'none',
+        state: boot.stateDir,
+        settings: boot.settingsDir,
+        ...(kept.problem === undefined ? {} : { settingsProblem: kept.problem }),
+        ...(kept.unreadable.length === 0 ? {} : { unreadableSecrets: kept.unreadable.join(', ') }),
       }),
     );
     return Observability.serve(
       server({
-        allowedLogin: config.allowedLogin,
-        multiplexer: config.multiplexer,
-        socketPath: config.socketPath,
-        hcSocketPath: config.hcSocketPath,
+        settings,
         home: homedir(),
-        repositoriesRoot: config.repositoriesRoot,
-        worktreesRoot: config.worktreesRoot,
-        agentArgs: config.agentArgs,
-        gitea: { url: config.giteaUrl, token: config.giteaToken, hosts: config.giteaHosts },
-        missionToken: config.missionToken,
-        deployScript: config.deployScript,
-        seedExclude: config.seedExclude,
-        flightArchive: config.flightArchive,
-        memoryCore: config.memoryCore,
-        database: config.databaseUrl,
+        settingsDir: boot.settingsDir,
+        deployScript: boot.deployScript,
+        memoryCore: boot.memoryCore,
         // The settings ship beside the build, in the release's `mission` folder (ADR 0019).
         missionSettings: fileURLToPath(new URL('../mission/claude-settings.json', import.meta.url)),
-        // The status line that reports Claude's usage limits runs on this Node (spec 038).
+        // The status line that reports Claude's usage limits runs on this Node.
         missionStatusLine: [
           process.execPath,
           fileURLToPath(new URL('./mission-statusline.js', import.meta.url)),
         ],
-        stateDir: config.stateDir,
-        ...(speech._tag === 'On' ? { speech: { url: speech.url, model: speech.model } } : {}),
-        ...Option.match(config.webDist, { onNone: () => ({}), onSome: (webDist) => ({ webDist }) }),
+        stateDir: boot.stateDir,
+        canRestart: boot.service,
+        ...(process.env['PI_CODING_AGENT_DIR'] === undefined
+          ? {}
+          : { piAgentDir: process.env['PI_CODING_AGENT_DIR'] }),
+        ...Option.match(boot.webDist, {
+          onNone: () => ({}),
+          onSome: (webDist) => ({ webDist }),
+        }),
       }),
       { serviceName: 'comms-server' },
-    ).pipe(Layer.provide(NodeHttpServer.layer(createServer, { port: config.port, host: HOST })));
-  });
-
-// Serves the API and, when `COMMS_WEB_DIST` names the built web app, the app itself, on
-// 127.0.0.1 only. `tailscale serve` makes it reachable on the tailnet (see the README).
-// The settings come from the environment, then from the configuration file (ADR 0025).
-const main = Layer.unwrap(
-  Effect.gen(function* () {
-    const file = yield* readConfigFile(process.env, homedir());
-    return Layer.unwrap(serve(file.path)).pipe(
-      Layer.provide(ConfigProvider.layer(configProvider(file.values, process.env))),
+    ).pipe(
+      Layer.provide(NodeHttpServer.layer(createServer, { port: settings.port, host: HOST })),
+      Layer.provide(Layer.succeed(InstanceSettingsOutbound, opened.settings)),
     );
   }),
 );

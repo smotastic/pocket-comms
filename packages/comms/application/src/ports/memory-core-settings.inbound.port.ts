@@ -32,6 +32,8 @@ export class MemoryCoreSettingsInbound extends Context.Service<
       | MemoryCoreMoveRefusedError
       | MemoryCoreSettingsStoreError
     >;
+    /** Hands the memory core the saved setting again, after the forge's settings changed. */
+    readonly refresh: Effect.Effect<void>;
   }
 >()('comms/application/MemoryCoreSettingsInbound') {
   static readonly layer = Layer.effect(MemoryCoreSettingsInbound, makeMemoryCoreSettings);

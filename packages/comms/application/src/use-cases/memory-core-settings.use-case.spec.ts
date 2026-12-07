@@ -233,3 +233,34 @@ describe('MemoryCoreSettingsInbound.save', () => {
     }).pipe(Effect.provide(fakeLayer())),
   );
 });
+
+describe('MemoryCoreSettingsInbound.refresh', () => {
+  it.effect('hands the memory core the new mission bot token after the forge changed', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      state.memoryCoreSetting = {
+        host: 'gitea',
+        url: 'http://localhost:3000/smotastic/memory-core.git',
+        access: 'mission-bot',
+      };
+      const memoryCoreSettings = yield* inbound;
+      expect(valueOf(state.memoryCore.remote?.token)).toBe('bot-token');
+
+      state.memoryCoreFacts = { ...state.memoryCoreFacts, missionBotToken: Redacted.make('new') };
+      yield* memoryCoreSettings.refresh;
+
+      expect(valueOf(state.memoryCore.remote?.token)).toBe('new');
+    }).pipe(Effect.provide(fakeLayer())),
+  );
+
+  it.effect('leaves a memory core with its own token as it is', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      state.memoryCoreSetting = { ...GITHUB, access: 'token', token: Redacted.make('ghp_1') };
+      const memoryCoreSettings = yield* inbound;
+      state.memoryCoreFacts = { ...state.memoryCoreFacts, missionBotToken: Redacted.make('new') };
+      yield* memoryCoreSettings.refresh;
+      expect(valueOf(state.memoryCore.remote?.token)).toBe('ghp_1');
+    }).pipe(Effect.provide(fakeLayer())),
+  );
+});

@@ -1,0 +1,349 @@
+import {
+  Alert,
+  Button,
+  Form,
+  Inline,
+  Input,
+  SectionHeader,
+  SegmentedControl,
+  Stack,
+  Text,
+} from '@smotastic/pocket-design';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import {
+  RequestError,
+  type CommsClient,
+  type InstanceSettingsChangeView,
+  type InstanceSettingsView,
+  type InstanceSettingView,
+} from './comms-client.js';
+import { instanceSettingsKey, instanceSettingsQuery } from './comms-queries.js';
+
+// The instance's settings on the Settings screen (ADR 0028): one section per group. A plain
+// setting is edited in its group's form; a secret is never shown, only whether it is set, and can
+// be replaced or removed. A setting that needs a restart says so, with a Restart button.
+
+const GROUPS: ReadonlyArray<{
+  readonly id: string;
+  readonly title: string;
+  readonly about: string;
+}> = [
+  {
+    id: 'access',
+    title: 'Access',
+    about:
+      'Who may use the app. Without a Tailscale login, only a login link on this machine lets you in (pocket-comms open).',
+  },
+  { id: 'machine', title: 'The machine', about: 'How agents start on this machine.' },
+  {
+    id: 'forge',
+    title: 'The forge',
+    about: 'The Gitea whose issues the app reads. Without a URL, every planet stays at manual.',
+  },
+  {
+    id: 'flight-archive',
+    title: 'Flight archive',
+    about: 'The git repository where agents keep specs, plans and tasks.',
+  },
+  { id: 'logbook', title: 'Logbook', about: 'The PostgreSQL database of the logbook.' },
+  { id: 'brainstorm', title: 'Brainstorm', about: "The brainstorm's model." },
+  { id: 'voice', title: 'Voice', about: 'Speech to text for voice messages.' },
+];
+
+const LABELS: Readonly<Record<string, string>> = {
+  port: 'Port',
+  allowedLogin: 'Tailscale login',
+  multiplexer: 'Multiplexer',
+  herdrSocket: "Herdr's socket",
+  hcSocket: "hc's socket",
+  projectsFolder: 'Projects folder',
+  worktreesFolder: 'Worktrees folder',
+  agentArguments: 'Agent arguments',
+  giteaUrl: 'Gitea URL',
+  giteaToken: 'Gitea token',
+  missionBotToken: 'Mission bot token',
+  giteaHosts: 'Gitea host names',
+  seedExclusions: 'Left out of the seed',
+  flightArchive: 'Flight archive URL',
+  databaseUrl: 'Database URL',
+  brainstormProvider: 'Provider',
+  brainstormModel: 'Model',
+  brainstormApiKey: 'API key',
+  brainstormThinking: 'Thinking',
+  piCredentialFile: "Pi's credential file",
+  speechUrl: 'Speech URL',
+  speechModel: 'Speech model',
+};
+
+const labelOf = (setting: InstanceSettingView) => LABELS[setting.key] ?? setting.key;
+
+const reasonOf = (error: Error) =>
+  error instanceof RequestError && error.issues.length > 0
+    ? error.issues
+        .map((issue) => {
+          const label = LABELS[issue.field];
+          return label === undefined ? issue.message : `${label}: ${issue.message}`;
+        })
+        .join(' ')
+    : error.message;
+
+const useChange = (client: CommsClient) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (change: InstanceSettingsChangeView) => client.changeInstanceSettings(change),
+    onSuccess: (answer) => queryClient.setQueryData(instanceSettingsKey, answer),
+  });
+};
+
+const STATUS_TEXT = {
+  set: 'Set',
+  'not-set': 'Not set',
+  unreadable: 'Cannot be read — enter it again',
+} as const;
+
+/** A secret: its status, and Replace or Remove; the value is never shown. */
+const SecretRow = ({
+  client,
+  setting,
+}: {
+  readonly client: CommsClient;
+  readonly setting: InstanceSettingView;
+}) => {
+  const change = useChange(client);
+  const [replacing, setReplacing] = useState(false);
+  const [value, setValue] = useState('');
+  const label = labelOf(setting);
+  const status = setting.status ?? 'not-set';
+  const save = (next: string | null) =>
+    change.mutate(
+      { secrets: { [setting.key]: next } },
+      {
+        onSuccess: () => {
+          setReplacing(false);
+          setValue('');
+        },
+      },
+    );
+  return (
+    <Stack gap="xs">
+      <Text>{`${label}: ${STATUS_TEXT[status]}`}</Text>
+      {replacing ? (
+        <Form
+          aria-label={`Replace the ${label}`}
+          onSubmit={(event: FormEvent) => {
+            event.preventDefault();
+            save(value);
+          }}
+          actions={
+            <>
+              <Button type="submit" size="sm" pending={change.isPending} pendingLabel="Saving">
+                Save
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setReplacing(false)}>
+                Cancel
+              </Button>
+            </>
+          }
+        >
+          <Input
+            label={`New ${label}`}
+            type="password"
+            autoComplete="off"
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+          />
+        </Form>
+      ) : (
+        <Inline gap="xs">
+          <Button size="sm" variant="secondary" onClick={() => setReplacing(true)}>
+            {`Replace the ${label}`}
+          </Button>
+          {status === 'not-set' ? null : (
+            <Button
+              size="sm"
+              variant="ghost"
+              pending={change.isPending}
+              pendingLabel="Removing"
+              onClick={() => save(null)}
+            >
+              {`Remove the ${label}`}
+            </Button>
+          )}
+        </Inline>
+      )}
+      {change.error === null ? null : <Alert>{reasonOf(change.error)}</Alert>}
+    </Stack>
+  );
+};
+
+/** The plain settings of one group in one form; only changed settings are sent. */
+const PlainForm = ({
+  client,
+  title,
+  settings,
+}: {
+  readonly client: CommsClient;
+  readonly title: string;
+  readonly settings: ReadonlyArray<InstanceSettingView>;
+}) => {
+  const change = useChange(client);
+  const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>(() =>
+    Object.fromEntries(settings.map((setting) => [setting.key, setting.value ?? ''])),
+  );
+  const changed = () => {
+    const values: Record<string, string | null> = {};
+    for (const setting of settings) {
+      const draft = (drafts[setting.key] ?? '').trim();
+      if (draft === (setting.value ?? '')) continue;
+      values[setting.key] = draft === '' ? null : draft;
+    }
+    return values;
+  };
+  const edit = (key: string, value: string) => {
+    change.reset();
+    setDrafts((current) => ({ ...current, [key]: value }));
+  };
+  return (
+    <Stack gap="sm">
+      <Form
+        aria-label={`${title} settings`}
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          const values = changed();
+          if (Object.keys(values).length > 0) change.mutate({ values });
+        }}
+        actions={
+          <Button type="submit" pending={change.isPending} pendingLabel="Saving">
+            Save
+          </Button>
+        }
+      >
+        {settings.map((setting) => {
+          const label = labelOf(setting);
+          const hint = setting.needsRestart ? 'Takes effect after a restart.' : undefined;
+          if (setting.kind === 'choice' && setting.choices !== undefined) {
+            const options = setting.choices.map((choice) => ({ id: choice, label: choice }));
+            return (
+              <SegmentedControl
+                key={setting.key}
+                label={label}
+                options={options}
+                selected={drafts[setting.key] || setting.defaultValue || options[0]?.id || ''}
+                onSelect={(next) => edit(setting.key, next)}
+              />
+            );
+          }
+          return (
+            <Input
+              key={setting.key}
+              label={label}
+              autoComplete="off"
+              {...(hint === undefined ? {} : { description: hint })}
+              placeholder={setting.defaultValue ?? 'Not set'}
+              value={drafts[setting.key] ?? ''}
+              onChange={(event) => edit(setting.key, event.target.value)}
+            />
+          );
+        })}
+      </Form>
+      {change.error === null ? null : <Alert>{reasonOf(change.error)}</Alert>}
+    </Stack>
+  );
+};
+
+/** Says that a changed setting needs a restart, and restarts the server when it can. */
+const RestartNotice = ({
+  client,
+  settings,
+}: {
+  readonly client: CommsClient;
+  readonly settings: InstanceSettingsView;
+}) => {
+  const queryClient = useQueryClient();
+  const restart = useMutation({
+    mutationFn: () => client.restartServer(),
+    // The server is back after its service manager starts it again; read the settings then.
+    onSuccess: () =>
+      setTimeout(() => void queryClient.invalidateQueries({ queryKey: instanceSettingsKey }), 5000),
+  });
+  if (!settings.restartNeeded) return null;
+  const action = !settings.canRestart ? undefined : restart.isSuccess ? (
+    <Text tone="muted">Restarting… the app reconnects by itself.</Text>
+  ) : (
+    <Button
+      size="sm"
+      pending={restart.isPending}
+      pendingLabel="Restarting"
+      onClick={() => restart.mutate()}
+    >
+      Restart
+    </Button>
+  );
+  return (
+    <Alert tone="info" {...(action === undefined ? {} : { action })}>
+      {settings.canRestart
+        ? 'A changed setting takes effect after a restart of the server.'
+        : 'A changed setting takes effect after a restart. No service manager runs this server: restart it by hand.'}
+      {restart.error === null ? null : ` ${reasonOf(restart.error)}`}
+    </Alert>
+  );
+};
+
+const Loaded = ({
+  client,
+  settings,
+}: {
+  readonly client: CommsClient;
+  readonly settings: InstanceSettingsView;
+}) => (
+  <>
+    <RestartNotice client={client} settings={settings} />
+    {settings.problem === undefined || settings.problem === null ? null : (
+      <Alert>{`${settings.problem} Its settings use their defaults until you save.`}</Alert>
+    )}
+    {GROUPS.map((group) => {
+      const inGroup = settings.settings.filter((setting) => setting.group === group.id);
+      if (inGroup.length === 0) return null;
+      const plain = inGroup.filter((setting) => !setting.secret);
+      const secrets = inGroup.filter((setting) => setting.secret);
+      return (
+        <Stack key={group.id} gap="sm">
+          <SectionHeader title={group.title} />
+          <Text tone="muted" size="sm">
+            {group.about}
+          </Text>
+          {plain.length === 0 ? null : (
+            <PlainForm
+              // A new saved value starts the form again from it.
+              key={JSON.stringify(plain.map((setting) => setting.value ?? null))}
+              client={client}
+              title={group.title}
+              settings={plain}
+            />
+          )}
+          {secrets.map((setting) => (
+            <SecretRow key={setting.key} client={client} setting={setting} />
+          ))}
+        </Stack>
+      );
+    })}
+  </>
+);
+
+/** The instance's settings, one section per group. */
+export const InstanceSettingsSection = ({ client }: { readonly client: CommsClient }) => {
+  const settings = useQuery(instanceSettingsQuery(client));
+  return (
+    <Stack gap="lg">
+      {settings.error === null ? null : <Alert>{settings.error.message}</Alert>}
+      {settings.data === undefined ? (
+        settings.isPending ? (
+          <Text tone="muted">Loading the settings…</Text>
+        ) : null
+      ) : (
+        <Loaded client={client} settings={settings.data} />
+      )}
+    </Stack>
+  );
+};

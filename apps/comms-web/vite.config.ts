@@ -1,5 +1,6 @@
 import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import react from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { build, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
@@ -7,10 +8,20 @@ import { defineConfig } from 'vitest/config';
 // The comms server of `apps/comms-server` (`nx run comms-server:dev`).
 const API_URL = process.env['API_URL'] ?? 'http://127.0.0.1:4410';
 
-// In production `tailscale serve` adds the caller's Tailscale login, which the server requires.
-// The dev server stands in for it: it listens on this machine only and adds the allowed login.
-const LOGIN = process.env['COMMS_ALLOWED_LOGIN'] ?? 'smotastic@';
-const DEV_LOGIN = LOGIN.endsWith('@') ? `${LOGIN}dev` : LOGIN;
+// The dev server listens on this machine only and passes each request on with the local access
+// token of the development server's settings folder (ADR 0029), read at each request because the
+// server makes it at its first start.
+const SETTINGS_DIR = resolve(
+  import.meta.dirname,
+  process.env['COMMS_SETTINGS_DIR'] ?? '../../tmp/comms-dev-settings',
+);
+const accessToken = () => {
+  try {
+    return readFileSync(join(SETTINGS_DIR, 'access-token'), 'utf8').trim();
+  } catch {
+    return undefined;
+  }
+};
 
 /**
  * The service worker, `src/sw.ts`, bundled on its own into one classic script at `/sw.js`: a worker
@@ -69,7 +80,18 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 4200,
-    proxy: { '/api': { target: API_URL, headers: { 'tailscale-user-login': DEV_LOGIN } } },
+    proxy: {
+      '/api': {
+        target: API_URL,
+        // The server takes the token only on its own host name.
+        changeOrigin: true,
+        configure: (proxy) =>
+          proxy.on('proxyReq', (request) => {
+            const token = accessToken();
+            if (token !== undefined) request.setHeader('authorization', `Bearer ${token}`);
+          }),
+      },
+    },
   },
   build: { outDir: 'dist', emptyOutDir: true },
   test: {

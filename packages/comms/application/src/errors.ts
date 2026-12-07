@@ -305,3 +305,13 @@ export class MemoryCoreMoveRefusedError extends Data.TaggedError('MemoryCoreMove
 export class MemoryCoreSettingsStoreError extends Data.TaggedError('MemoryCoreSettingsStoreError')<{
   readonly reason: string;
 }> {}
+
+/** A file of the settings folder cannot be read or written (ADR 0028). */
+export class InstanceSettingsStoreError extends Data.TaggedError('InstanceSettingsStoreError')<{
+  readonly reason: string;
+}> {}
+
+/** The server cannot restart itself: no service manager runs it. */
+export class RestartUnavailableError extends Data.TaggedError('RestartUnavailableError')<{
+  readonly reason: string;
+}> {}

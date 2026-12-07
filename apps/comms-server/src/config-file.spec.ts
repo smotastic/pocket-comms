@@ -1,6 +1,4 @@
 import { describe, expect, it } from '@effect/vitest';
-import * as Config from 'effect/Config';
-import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -9,7 +7,6 @@ import { join } from 'node:path';
 import {
   DEFAULT_CONFIG_FILE,
   configFilePath,
-  configProvider,
   parseConfigFile,
   readConfigFile,
 } from './config-file.js';
@@ -114,30 +111,6 @@ describe('readConfigFile', () => {
       expect(JSON.stringify(exit)).toContain(
         `Line 3 of the configuration file ${path} is not KEY=value.`,
       );
-    }),
-  );
-});
-
-describe('configProvider', () => {
-  const port = Config.Port('COMMS_PORT').pipe(Config.withDefault(4410));
-  const read = (file: Record<string, string>, env: Record<string, string>) =>
-    port.pipe(Effect.provide(ConfigProvider.layer(configProvider(file, env))));
-
-  it.effect('takes a setting from the file when the environment has none', () =>
-    Effect.gen(function* () {
-      expect(yield* read({ COMMS_PORT: '4500' }, {})).toBe(4500);
-    }),
-  );
-
-  it.effect('lets the environment win over the file', () =>
-    Effect.gen(function* () {
-      expect(yield* read({ COMMS_PORT: '4500' }, { COMMS_PORT: '4600' })).toBe(4600);
-    }),
-  );
-
-  it.effect('keeps the default when neither names the setting', () =>
-    Effect.gen(function* () {
-      expect(yield* read({}, {})).toBe(4410);
     }),
   );
 });

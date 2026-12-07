@@ -88,9 +88,19 @@ Report one paragraph for the owner's mission log: `done` right before the merge 
 worktree and branch kept.
 
 ```sh
-base="${COMMS_URL:-https://$(tailscale status --json | jq -r '.Self.DNSName | rtrimstr(".")')}"
+# The server: COMMS_URL, else this machine's own with the local access token, else Tailscale.
+settings="${COMMS_SETTINGS_DIR:-$HOME/.config/pocket-comms}"
+auth=()
+if [ -n "${COMMS_URL:-}" ]; then
+  base="$COMMS_URL"
+elif [ -r "$settings/access-token" ]; then
+  base="http://127.0.0.1:$(jq -r '.values.port // "4410"' "$settings/settings.json" 2>/dev/null || echo 4410)"
+  auth=(-H "Authorization: Bearer $(cat "$settings/access-token")")
+else
+  base="https://$(tailscale status --json | jq -r '.Self.DNSName | rtrimstr(".")')"
+fi
 # The agent's terminal in hc or its pane in Herdr: the one the server knows.
-agents="$(curl -sS "$base/api/v1/agents")"
+agents="$(curl -sS "${auth[@]}" "$base/api/v1/agents")"
 pane=''
 for id in "${HC_TERMINAL_ID:-}" "${HERDR_PANE_ID:-}"; do
   if [ -n "$id" ] && jq -e --arg id "$id" \
@@ -99,7 +109,7 @@ for id in "${HC_TERMINAL_ID:-}" "${HERDR_PANE_ID:-}"; do
   fi
 done
 agent="$(jq -rn --arg pane "$pane" '$pane | @uri')"
-curl -sS -w '\n%{http_code}\n' -X POST "$base/api/v1/agents/$agent/mission/outcome" \
+curl -sS "${auth[@]}" -w '\n%{http_code}\n' -X POST "$base/api/v1/agents/$agent/mission/outcome" \
   -H 'content-type: application/json' \
   -d "$(jq -n --arg result done --arg outcome '<one paragraph>' '{result: $result, outcome: $outcome}')"
 ```

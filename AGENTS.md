@@ -64,8 +64,9 @@ cuts the next `comms-v` release as the mission bot and deploys it (spec 036, ADR
 server builds the release from source. The release workflow (`.github/workflows/release.yml`)
 attaches the release tarball to each `comms-v` release on Gitea for standalone installs
 (`pnpm release:tarball`, [the standalone install](docs/standalone-install.md), ADR 0025); the
-profile does not name it, so a deploy does not wait for it. Its one database holds only the logbook
-(ADR 0024); a release with a logbook migration waits for the owner's Deploy, which runs
+profile does not name it, so a deploy does not wait for it. Its settings live in the instance's
+settings folder, set in the app, not in pocket-cloud's `.env` (ADR 0028). Its one database holds
+only the logbook (ADR 0024); a release with a logbook migration waits for the owner's Deploy, which runs
 `dist/migrate.js` before the server restarts.
 
 The block below is the planet profile (spec 041, ADR 0022): the verify command an agent runs before

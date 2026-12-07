@@ -7,6 +7,11 @@ import { FlightArchiveOutbound } from '../ports/flight-archive.outbound.port.js'
 // where it is; the agents clone it and push to it themselves.
 
 export const makeFlightArchive = Effect.gen(function* () {
-  const { url } = yield* FlightArchiveOutbound;
-  return { read: Effect.succeed<FlightArchiveDto>({ url: Option.getOrNull(url) }) };
+  const flightArchiveOutbound = yield* FlightArchiveOutbound;
+  // Read at each request: the owner can change the flight archive while the server runs.
+  return {
+    read: Effect.sync(
+      (): FlightArchiveDto => ({ url: Option.getOrNull(flightArchiveOutbound.url) }),
+    ),
+  };
 });

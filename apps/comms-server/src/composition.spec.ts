@@ -7,7 +7,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Repositories } from '@pocket-comms/comms-infrastructure';
+import { InstanceSettingsOutbound } from '@pocket-comms/comms-application';
+import { InstanceSettings, Repositories } from '@pocket-comms/comms-infrastructure';
+import * as Effect from 'effect/Effect';
 import { server } from './composition.js';
 
 let dispose: (() => Promise<void>) | undefined;
@@ -31,6 +33,7 @@ const repositoriesRoot = () => {
 };
 
 // The server as `main.ts` composes it, served in process, with Herdr away and no Gitea token.
+// Its settings are in a settings folder of its own; `save` changes them while it runs.
 const serve = (
   planets = mkdtempSync(join(tmpdir(), 'planets-')),
   stateDir = mkdtempSync(join(tmpdir(), 'state-')),
@@ -39,23 +42,36 @@ const serve = (
   seedExclude: ReadonlyArray<string> = [],
   giteaUrl: Option.Option<string> = Option.some('http://127.0.0.1:9'),
 ) => {
+  const home = mkdtempSync(join(tmpdir(), 'home-'));
+  const values = {
+    allowedLogin: 'smotastic@',
+    multiplexer,
+    herdrSocket: join(mkdtempSync(join(tmpdir(), 'no-herdr-')), 'herdr.sock'),
+    hcSocket: join(mkdtempSync(join(tmpdir(), 'no-hc-')), 'hc.sock'),
+    projectsFolder: planets,
+    worktreesFolder: mkdtempSync(join(tmpdir(), 'worktrees-')),
+    ...(seedExclude.length === 0 ? {} : { seedExclusions: seedExclude.join(',') }),
+    ...Option.match(giteaUrl, { onNone: () => ({}), onSome: (url) => ({ giteaUrl: url }) }),
+    ...(speech === undefined ? {} : { speechUrl: speech.url, speechModel: speech.model }),
+  };
+  const settingsDir = join(mkdtempSync(join(tmpdir(), 'settings-')), 'pocket-comms');
+  mkdirSync(settingsDir, { recursive: true });
+  writeFileSync(join(settingsDir, 'settings.json'), JSON.stringify({ version: 1, values }));
+  const store = InstanceSettings.layerFile({ folder: settingsDir });
   const web = HttpRouter.toWebHandler(
-    server({
-      allowedLogin: 'smotastic@',
-      multiplexer,
-      socketPath: join(mkdtempSync(join(tmpdir(), 'no-herdr-')), 'herdr.sock'),
-      hcSocketPath: join(mkdtempSync(join(tmpdir(), 'no-hc-')), 'hc.sock'),
-      home: mkdtempSync(join(tmpdir(), 'home-')),
-      repositoriesRoot: planets,
-      worktreesRoot: mkdtempSync(join(tmpdir(), 'worktrees-')),
-      agentArgs: [],
-      gitea: { url: giteaUrl, token: Option.none(), hosts: ['gitea'] },
-      missionToken: Option.none(),
-      missionSettings: '/release/mission/claude-settings.json',
-      seedExclude,
-      stateDir,
-      ...(speech === undefined ? {} : { speech }),
-    }).pipe(
+    Layer.unwrap(
+      Effect.gen(function* () {
+        const kept = yield* InstanceSettingsOutbound;
+        return server({
+          settings: InstanceSettings.typedSettings(yield* kept.current, home),
+          home,
+          settingsDir,
+          missionSettings: '/release/mission/claude-settings.json',
+          stateDir,
+        });
+      }),
+    ).pipe(
+      Layer.provideMerge(store),
       Layer.provide(HttpServer.layerServices),
       // No brainstorm settings, whatever the environment of the test holds.
       Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
@@ -65,9 +81,13 @@ const serve = (
   dispose = web.dispose;
   return (path: string, init: RequestInit = {}) =>
     web.handler(
-      new Request(`http://localhost${path}`, {
+      new Request(`https://mini.tail5e6d.ts.net${path}`, {
         ...init,
-        headers: { ...init.headers, 'tailscale-user-login': 'smotastic@github' },
+        headers: {
+          ...init.headers,
+          host: 'mini.tail5e6d.ts.net',
+          'tailscale-user-login': 'smotastic@github',
+        },
       }),
     );
 };
@@ -132,6 +152,42 @@ describe('the composed server', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ _tag: 'NoGiteaRemote' });
+  });
+
+  it('reads the issues on a Gitea the owner sets while the server runs, without a restart', async () => {
+    const stateDir = mkdtempSync(join(tmpdir(), 'state-'));
+    writeFileSync(
+      join(stateDir, 'planets.json'),
+      JSON.stringify({
+        version: 1,
+        appsSeeded: true,
+        planets: [{ name: 'app', autonomy: 'manual', apps: [] }],
+      }),
+    );
+    const call = serve(repositoriesRoot(), stateDir, undefined, 'herdr', [], Option.none());
+    expect(await (await call('/api/v1/planets/app/issues')).json()).toEqual({
+      _tag: 'NoGiteaRemote',
+    });
+
+    const saved = await call('/api/v1/settings', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ values: { giteaUrl: 'http://127.0.0.1:9' } }),
+    });
+    expect(saved.status).toBe(200);
+    // The forge is built again in the background.
+    let issues: unknown;
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      issues = await (await call('/api/v1/planets/app/issues')).json();
+      if (JSON.stringify(issues) !== JSON.stringify({ _tag: 'NoGiteaRemote' })) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(issues).toEqual({ _tag: 'NotConfigured' });
+  });
+
+  it('refuses a restart when no service manager runs it', async () => {
+    const response = await serve()('/api/v1/settings/restart', { method: 'POST' });
+    expect(response.status).toBe(409);
   });
 
   it('answers 404 for the issues of an unknown planet', async () => {

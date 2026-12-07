@@ -4,7 +4,8 @@ import { join, resolve } from 'node:path';
 // the releases, and the text of the launchd agent and the systemd user unit it writes.
 
 export type Command =
-  | { readonly _tag: 'Install' }
+  | { readonly _tag: 'Install'; readonly port?: string; readonly login?: string }
+  | { readonly _tag: 'Open' }
   | { readonly _tag: 'Upgrade'; readonly tarball: string }
   | { readonly _tag: 'Status' }
   | { readonly _tag: 'Uninstall' }
@@ -13,22 +14,39 @@ export type Command =
 
 export const USAGE = `Usage: pocket-comms <command>
 
-  install            Install this release as a service and start it (run it from the unpacked tarball)
+  install [--port <port>] [--login <login>]
+                     Install this release as a service and start it (run it from the unpacked
+                     tarball); a first install asks for the port and the Tailscale login
   upgrade <tarball>  Install another release; rolls back when its server does not answer
+  open               Print a login link for a browser on this machine
   status             Show the running version, the service, the server and tailscale serve
-  uninstall          Stop and remove the service; releases, configuration and data are kept
+  uninstall          Stop and remove the service; releases, settings and data are kept
   help               Show this text
 
-The settings come from ~/.config/pocket-comms/comms.env, or the file COMMS_CONFIG names.
-Releases live in ~/.local/share/pocket-comms, or the folder COMMS_INSTALL_DIR names.`;
+The settings live in ~/.config/pocket-comms, or the folder COMMS_SETTINGS_DIR names; set them in
+the app. Releases live in ~/.local/share/pocket-comms, or the folder COMMS_INSTALL_DIR names.`;
 
-const WITHOUT_ARGUMENTS = { install: 'Install', status: 'Status', uninstall: 'Uninstall' } as const;
+const WITHOUT_ARGUMENTS = { open: 'Open', status: 'Status', uninstall: 'Uninstall' } as const;
+
+/** `install` with its flags, each `--name value`. */
+const installOf = (rest: ReadonlyArray<string>): Command => {
+  const options: { port?: string; login?: string } = {};
+  for (let at = 0; at < rest.length; at += 2) {
+    const [flag, value] = [rest[at], rest[at + 1]];
+    if (value === undefined || (flag !== '--port' && flag !== '--login')) {
+      return { _tag: 'Wrong', reason: 'install takes only --port <port> and --login <login>.' };
+    }
+    options[flag === '--port' ? 'port' : 'login'] = value;
+  }
+  return { _tag: 'Install', ...options };
+};
 
 export const parseArguments = (args: ReadonlyArray<string>): Command => {
   const [name, ...rest] = args;
   if (name === undefined || name === 'help' || name === '--help' || name === '-h') {
     return { _tag: 'Help' };
   }
+  if (name === 'install') return installOf(rest);
   if (name === 'upgrade') {
     const [tarball] = rest;
     if (tarball === undefined || rest.length > 1) {
@@ -96,8 +114,8 @@ export interface ServiceSettings {
   readonly node: string;
   /** The link to the running release. */
   readonly current: string;
-  /** The configuration file. */
-  readonly config: string;
+  /** The settings and state folders the command used, when it named its own. */
+  readonly folders?: Readonly<Record<string, string>>;
   /** The `PATH` the server and its agents see. */
   readonly path: string;
   readonly log: string;
@@ -105,8 +123,10 @@ export interface ServiceSettings {
 
 const environmentOf = (settings: ServiceSettings) => ({
   PATH: settings.path,
-  COMMS_CONFIG: settings.config,
   COMMS_WEB_DIST: join(settings.current, 'web'),
+  // A service manager runs the server, so it can restart itself for a changed setting.
+  COMMS_SERVICE: '1',
+  ...settings.folders,
 });
 
 const commandOf = (settings: ServiceSettings) => [

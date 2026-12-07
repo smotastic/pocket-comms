@@ -1739,11 +1739,12 @@ export const ProposalDecisionRequest = Schema.Union([
 });
 
 /**
- * The Tailscale identity check: `tailscale serve` adds `Tailscale-User-Login`, and only the
- * allowed login may use the service. The server checks every route, also outside this API.
+ * The owner's access (ADR 0029): the allowed Tailscale login that `tailscale serve` adds as
+ * `Tailscale-User-Login`, or on the machine itself a login cookie or the local access token
+ * (`Authorization: Bearer`). The server checks every route, also outside this API.
  */
-export class TailscaleIdentity extends HttpApiMiddleware.Service<TailscaleIdentity>()(
-  'comms/contract/TailscaleIdentity',
+export class OwnerAccess extends HttpApiMiddleware.Service<OwnerAccess>()(
+  'comms/contract/OwnerAccess',
   { error: Problems.Forbidden },
 ) {}
 
@@ -1939,7 +1940,7 @@ const group = HttpApiGroup.make('agents')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -2024,7 +2025,7 @@ const planets = HttpApiGroup.make('planets')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -2048,7 +2049,7 @@ const tasks = HttpApiGroup.make('tasks')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -2119,7 +2120,7 @@ const issues = HttpApiGroup.make('issues')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -2219,7 +2220,7 @@ const brainstorm = HttpApiGroup.make('brainstorm')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -2270,7 +2271,7 @@ const images = HttpApiGroup.make('images')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -2300,7 +2301,7 @@ const activity = HttpApiGroup.make('activity')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -2312,7 +2313,7 @@ const activity = HttpApiGroup.make('activity')
 
 // The devices that get a notification: `@smotastic/pocket-push`'s group (pocket-factory ADR 0019),
 // with its own 503 problem; comms adds its guard, its 422 and its prefix.
-const push = PushApiGroup.middleware(TailscaleIdentity)
+const push = PushApiGroup.middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -2363,7 +2364,7 @@ const quickReplies = HttpApiGroup.make('quickReplies')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -2544,7 +2545,7 @@ const models = HttpApiGroup.make('models')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -2586,7 +2587,7 @@ const usage = HttpApiGroup.make('usage')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -2642,7 +2643,7 @@ const speech = HttpApiGroup.make('speech')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -3044,7 +3045,7 @@ const alerts = HttpApiGroup.make('alerts')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -3279,7 +3280,7 @@ const memory = HttpApiGroup.make('memory')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -3339,7 +3340,7 @@ const todos = HttpApiGroup.make('todos')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -3359,7 +3360,7 @@ const flightArchive = HttpApiGroup.make('flightArchive')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -3468,7 +3469,7 @@ const logbook = HttpApiGroup.make('logbook')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -3709,7 +3710,7 @@ const pullRequests = HttpApiGroup.make('pullRequests')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -3785,7 +3786,7 @@ const taskStarts = HttpApiGroup.make('taskStarts')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -3935,7 +3936,7 @@ const autopilot = HttpApiGroup.make('autopilot')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
@@ -4036,13 +4037,183 @@ const missions = HttpApiGroup.make('missions')
       }),
     ),
   )
-  .middleware(TailscaleIdentity)
+  .middleware(OwnerAccess)
   .middleware(ValidationMiddleware)
   .prefix('/api/v1')
   .annotateMerge(
     OpenApi.annotations({
       title: 'Missions',
       description: 'Issues an agent carries out on its own, one at a time (spec 035).',
+    }),
+  );
+
+const SettingStatus = Schema.Literals(['set', 'not-set', 'unreadable']);
+
+export const InstanceSettingView = Schema.Struct({
+  key: Schema.String.annotate({ description: 'The setting.', examples: ['giteaUrl'] }),
+  group: Schema.String.annotate({
+    description:
+      'Its group on the Settings screen: `access`, `machine`, `forge`, `flight-archive`, `logbook`, `brainstorm` or `voice`.',
+    examples: ['forge'],
+  }),
+  kind: Schema.String.annotate({
+    description:
+      'How its value is checked: `text`, `port`, `http-url`, `database-url`, `path`, `login`, `choice`, `comma-list` or `space-list`.',
+    examples: ['http-url'],
+  }),
+  choices: optional(Schema.Array(Schema.String), {
+    description: 'The values of a `choice`.',
+    examples: [['herdr', 'hc']],
+  }),
+  secret: Schema.Boolean.annotate({
+    description: 'A secret: its value is never answered, only its status.',
+    examples: [false],
+  }),
+  needsRestart: Schema.Boolean.annotate({
+    description: 'A change takes effect only after a restart of the server.',
+    examples: [false],
+  }),
+  envName: Schema.String.annotate({
+    description: 'The environment name the one-time import read it from.',
+    examples: ['COMMS_GITEA_URL'],
+  }),
+  value: optional(Schema.String, {
+    description: 'The saved value of a setting that is no secret; none when it is not set.',
+    examples: ['http://localhost:3000'],
+  }),
+  defaultValue: optional(Schema.String, {
+    description: 'The value without a setting.',
+    examples: ['4410'],
+  }),
+  status: optional(SettingStatus, {
+    description: 'A secret only: `set`, `not-set`, or `unreadable` when it does not decrypt.',
+    examples: ['set'],
+  }),
+}).annotate({ identifier: 'InstanceSettingView', description: 'One setting of the instance.' });
+
+export const InstanceSettingsView = Schema.Struct({
+  settings: Schema.Array(InstanceSettingView).annotate({
+    description: 'Every setting, in the order of the Settings screen.',
+    examples: [
+      [
+        {
+          key: 'giteaToken',
+          group: 'forge',
+          kind: 'text',
+          secret: true,
+          needsRestart: false,
+          envName: 'COMMS_GITEA_TOKEN',
+          status: 'set',
+        },
+      ],
+    ],
+  }),
+  restartNeeded: Schema.Boolean.annotate({
+    description: 'A setting that needs a restart was changed since the server started.',
+    examples: [false],
+  }),
+  canRestart: Schema.Boolean.annotate({
+    description: 'The server runs under a service manager and can restart itself.',
+    examples: [true],
+  }),
+  problem: optional(Schema.String, {
+    description: 'Why a file of the settings folder does not read; its settings use the defaults.',
+    examples: ['settings.json is not readable.'],
+  }),
+}).annotate({
+  identifier: 'InstanceSettingsView',
+  description: "The instance's settings (ADR 0028); never a secret's value.",
+});
+
+const SettingValue = Schema.NullOr(Schema.String.check(Schema.isMaxLength(2000)));
+
+export const InstanceSettingsChangeRequest = Schema.Struct({
+  values: Schema.optionalKey(
+    Schema.Record(Schema.String, SettingValue).annotate({
+      description: 'Settings that are no secrets: a value sets one, `null` removes it.',
+      examples: [{ giteaUrl: 'http://localhost:3000', speechModel: null }],
+    }),
+  ),
+  secrets: Schema.optionalKey(
+    Schema.Record(Schema.String, SettingValue).annotate({
+      description: 'Secrets: a value replaces one, `null` removes it.',
+      examples: [{ giteaToken: '…' }],
+    }),
+  ),
+}).annotate({
+  identifier: 'InstanceSettingsChangeRequest',
+  description: 'The settings to change; the others stay as they are.',
+});
+
+export const LoginLink = Schema.Struct({
+  url: Schema.String.annotate({
+    description: 'A one-time link, valid for 10 minutes, for a browser on the machine itself.',
+    examples: ['http://127.0.0.1:4410/login?token=…'],
+  }),
+}).annotate({ identifier: 'LoginLink', description: 'A login link (ADR 0029).' });
+
+const access = HttpApiGroup.make('access')
+  .add(
+    HttpApiEndpoint.post('loginLink', '/access/login-links', {
+      success: LoginLink,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Make a login link',
+        description:
+          'A one-time link that lets a browser on the machine itself use the app without Tailscale; `pocket-comms open` asks for one with the local access token.',
+      }),
+    ),
+  )
+  .middleware(OwnerAccess)
+  .prefix('/api/v1')
+  .annotateMerge(
+    OpenApi.annotations({
+      title: 'Access',
+      description: 'Login links for the machine itself (ADR 0029).',
+    }),
+  );
+
+const settings = HttpApiGroup.make('settings')
+  .add(
+    HttpApiEndpoint.get('read', '/settings', {
+      success: InstanceSettingsView,
+      error: Problems.ServiceUnavailable,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Read the instance's settings",
+        description:
+          'Every setting with its value or default, and for a secret only whether it is set (ADR 0028).',
+      }),
+    ),
+    HttpApiEndpoint.patch('change', '/settings', {
+      payload: InstanceSettingsChangeRequest,
+      success: InstanceSettingsView,
+      error: [Problems.Validation, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Change the instance's settings",
+        description:
+          'Checks each value and keeps the change; most settings apply at once, the others after a restart. `422` names each setting that fails its check; nothing is kept then. `503` when the settings folder cannot be written.',
+      }),
+    ),
+    HttpApiEndpoint.post('restart', '/settings/restart', {
+      success: HttpApiSchema.NoContent,
+      error: Problems.Conflict,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Restart the server',
+        description:
+          'Ends the server after the answer; its service manager starts it again. `409` when no service manager runs it.',
+      }),
+    ),
+  )
+  .middleware(OwnerAccess)
+  .middleware(ValidationMiddleware)
+  .prefix('/api/v1')
+  .annotateMerge(
+    OpenApi.annotations({
+      title: 'Settings',
+      description: "The instance's settings, set in the app and kept in the settings folder.",
     }),
   );
 
@@ -4068,6 +4239,8 @@ export const CommsApi = HttpApi.make('comms')
   .add(logbook)
   .add(models)
   .add(usage)
+  .add(settings)
+  .add(access)
   .annotate(HttpApi.ParseOptions, { errors: 'all' })
   // A body field the contract does not declare fails instead of being dropped. A slot annotation
   // replaces `ParseOptions`, so it repeats `errors`.

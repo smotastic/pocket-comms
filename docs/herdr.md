@@ -35,7 +35,10 @@ The login shell (`zsh -lc`) is needed: a plain `ssh <host> '<command>'` does not
 `herdr:pack` builds the mod and writes a gzipped tar to stdout: `mods/pocket-comms/`,
 `layouts/pocket-comms.json`, `themes/pocket-neon.json` and `backgrounds/pocket-comms/`. The layout's
 `server` prop is the host's tailnet address, or `COMMS_URL` when it is set
-(`COMMS_URL=https://… pnpm --silent herdr:pack`). Herdr reloads the files as they land.
+(`COMMS_URL=https://… pnpm --silent herdr:pack`). For a server on the same Mac without Tailscale,
+also give its local access token: `COMMS_URL=http://127.0.0.1:4410 COMMS_TOKEN=$(cat
+~/.config/pocket-comms/access-token) pnpm --silent herdr:pack`. Herdr reloads the files as they
+land.
 
 Then choose the **pocket-comms** layout in Herdr (the command palette's layout switch, or the
 settings). To go back, choose your own layout again; `ctrl-alt-shift-escape` always returns to

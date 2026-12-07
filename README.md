@@ -24,46 +24,66 @@ pnpm dev          # development: API on 127.0.0.1:4410, web app with hot reload 
 pnpm dev:down     # stops the logbook's local PostgreSQL that `pnpm dev` starts in Docker
 ```
 
-Both set the allowed login `smotastic@` and the local Gitea `http://localhost:3000`, and listen on
-`127.0.0.1` only. The server rejects every request without the allowed
-`Tailscale-User-Login` header with `403`, so open the production server through `tailscale serve`
-(below). The development web server adds that header itself, as `tailscale serve` would, so
-`http://127.0.0.1:4200` works in a local browser.
+Both use the settings folder `tmp/comms-dev-settings` of the repository, which their first start
+fills once with the allowed login `smotastic@` and the local Gitea `http://localhost:3000`, and
+listen on `127.0.0.1` only. The server refuses every request without access with `403`: the
+allowed `Tailscale-User-Login` header, a login cookie, or the local access token (ADR 0029). Open
+the production server through `tailscale serve` (below), or on the machine itself with a login link
+(`pocket-comms open`). The development web server passes each request on with the development
+server's local access token, so `http://127.0.0.1:4200` works in a local browser.
 
-The server reads its settings from the environment, then from the configuration file (ADR 0025);
-the environment wins. To run Pocket Comms on another machine, see
+The settings live in the **settings folder**, `~/.config/pocket-comms` or the folder
+`COMMS_SETTINGS_DIR` names, and the owner sets them in the app under **Settings** (ADR 0028). Its
+secrets are encrypted with the settings key in the same folder; the app shows only whether a secret
+is set. When the folder has no settings file yet, the server copies each setting once from the
+environment, else from `comms.env`, under the names of the table; after that it reads neither and
+logs which names can be removed. To run Pocket Comms on another machine, see
 [the standalone install](docs/standalone-install.md). To use it inside the Herdr desktop app, see
 [Pocket Comms in Herdr](docs/herdr.md).
 
-| Variable                        | Default                                          | Meaning                                                                                                                                                           |
-| ------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `COMMS_PORT`                    | `4410`                                           | The server's port on `127.0.0.1`                                                                                                                                  |
-| `COMMS_CONFIG`                  | `~/.config/pocket-comms/comms.env`               | The configuration file: `KEY=value` lines with the names of this table; a missing default file is no file, a missing named file stops the start                   |
-| `COMMS_ALLOWED_LOGIN`           | required                                         | The Tailscale login that may use the app; a value ending in `@` allows that user with any provider                                                                |
-| `HERDR_SOCKET_PATH`             | `~/.config/herdr/herdr.sock`                     | Herdr's API socket                                                                                                                                                |
-| `COMMS_WEB_DIST`                | set by `pnpm start`                              | The built web app the server serves; without it the server serves only the API                                                                                    |
-| `COMMS_PROJECTS_ROOT`           | `~/Development/projects`                         | The folder whose git repositories (direct children) a new task can start in                                                                                       |
-| `COMMS_WORKTREES_DIR`           | `~/.herdr/worktrees`                             | Where a new task's worktree goes, as `<planet>/<branch with - for />`                                                                                             |
-| `COMMS_MULTIPLEXER`             | `herdr`                                          | The program that runs the agents: `herdr` (the Herdr TUI) or `hc` (herdr-core, spec 033)                                                                          |
-| `HC_SOCKET`                     | `~/.local/state/herdr-core/default/default.sock` | hc's socket, with `COMMS_MULTIPLEXER=hc`                                                                                                                          |
-| `COMMS_AGENT_ARGS`              | empty                                            | Extra arguments for every agent a new task starts, split on spaces; empty keeps the CLI defaults                                                                  |
-| `COMMS_GITEA_URL`               | none                                             | The Gitea server whose issues the app reads; without it the instance has no forge and every planet stays at manual                                                |
-| `COMMS_GITEA_TOKEN`             | none                                             | A Gitea token with `write:issue` and `read:repository`; without it the issue lists say so                                                                         |
-| `COMMS_GITEA_HOSTS`             | `gitea`                                          | Further host names (such as SSH aliases) of that Gitea in git remotes, comma-separated                                                                            |
-| `COMMS_SEED_EXCLUDE`            | none                                             | Repositories the one-time seed of the planets leaves out, comma-separated, such as `pocket-cloud,pocket-mission`                                                  |
-| `COMMS_STATE_DIR`               | `~/.pocket-comms`                                | `brainstorm.json`, images (`images/`, 30 days), push devices (`push/`) and the other owner settings                                                               |
-| `COMMS_MEMORY_CORE`             | none                                             | Read once: copied into `memory-core.json` as the app's Gitea with the mission bot when no memory core is set (spec 056); set the memory core in Settings instead  |
-| `COMMS_DATABASE_URL`            | none                                             | The logbook's PostgreSQL database, a secret, such as `postgres://comms:…@127.0.0.1:5432/comms`; without it the logbook is not set up and Activity is empty        |
-| `COMMS_BRAINSTORM_PROVIDER`     | none                                             | The brainstorm's model provider, such as `openai`; without it the brainstorm says it is not set up                                                                |
-| `COMMS_BRAINSTORM_MODEL`        | none                                             | The brainstorm's model, such as `gpt-6-luna`                                                                                                                      |
-| `COMMS_BRAINSTORM_API_KEY`      | none                                             | An API key for that provider; without it the server uses your Pi login                                                                                            |
-| `COMMS_BRAINSTORM_THINKING`     | `off`                                            | `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`                                                                                                       |
-| `COMMS_BRAINSTORM_PI_AUTH_FILE` | `~/.pi/agent/auth.json`                          | Pi's credential file; `PI_CODING_AGENT_DIR` moves its folder as it does for Pi                                                                                    |
-| `COMMS_SPEECH_URL`              | none                                             | The API base of an OpenAI-compatible speech-to-text service for voice messages, such as `http://localhost:4430/v1`; with `COMMS_SPEECH_MODEL`, or voice stays off |
-| `COMMS_SPEECH_MODEL`            | none                                             | The model that service transcribes with, such as `Systran/faster-whisper-small`                                                                                   |
-| `OTEL_EXPORTER_OTLP_*`          | off                                              | Traces, metrics and logs over OTLP (ADR 0010)                                                                                                                     |
+| Setting (Settings group)          | Import name                     | Default                                          | Meaning                                                                                                                                  |
+| --------------------------------- | ------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Port (Access)                     | `COMMS_PORT`                    | `4410`                                           | The server's port on `127.0.0.1`; needs a restart                                                                                        |
+| Tailscale login (Access)          | `COMMS_ALLOWED_LOGIN`           | none                                             | The Tailscale login that may use the app; a value ending in `@` allows that user with any provider; without it only this machine gets in |
+| Multiplexer (The machine)         | `COMMS_MULTIPLEXER`             | `herdr`                                          | The program that runs the agents: `herdr` (the Herdr TUI) or `hc` (herdr-core); needs a restart                                          |
+| Herdr's socket (The machine)      | `HERDR_SOCKET_PATH`             | `~/.config/herdr/herdr.sock`                     | Herdr's API socket; needs a restart                                                                                                      |
+| hc's socket (The machine)         | `HC_SOCKET`                     | `~/.local/state/herdr-core/default/default.sock` | hc's socket; needs a restart                                                                                                             |
+| Projects folder (The machine)     | `COMMS_PROJECTS_ROOT`           | `~/Development/projects`                         | The folder whose git repositories (direct children) a new task can start in                                                              |
+| Worktrees folder (The machine)    | `COMMS_WORKTREES_DIR`           | `~/.herdr/worktrees`                             | Where a new task's worktree goes, as `<planet>/<branch with - for />`                                                                    |
+| Agent arguments (The machine)     | `COMMS_AGENT_ARGS`              | empty                                            | Extra arguments for every agent a new task starts, split on spaces                                                                       |
+| Gitea URL (The forge)             | `COMMS_GITEA_URL`               | none                                             | The Gitea whose issues the app reads; without it the instance has no forge and every planet stays at manual                              |
+| Gitea token (The forge, secret)   | `COMMS_GITEA_TOKEN`             | none                                             | A Gitea token with `write:issue` and `read:repository`; without it the issue lists say so                                                |
+| Mission bot token (secret)        | `COMMS_MISSION_GITEA_TOKEN`     | none                                             | The mission bot's Gitea token; without it no mission is sent                                                                             |
+| Gitea host names (The forge)      | `COMMS_GITEA_HOSTS`             | `gitea`                                          | Further host names (such as SSH aliases) of that Gitea in git remotes, comma-separated                                                   |
+| Left out of the seed (The forge)  | `COMMS_SEED_EXCLUDE`            | none                                             | Repositories the one-time seed of the planets leaves out, comma-separated                                                                |
+| Flight archive URL                | `COMMS_FLIGHT_ARCHIVE`          | none                                             | The git URL of the instance's flight archive                                                                                             |
+| Database URL (Logbook, secret)    | `COMMS_DATABASE_URL`            | none                                             | The logbook's PostgreSQL database; without it the logbook is not set up; needs a restart                                                 |
+| Provider (Brainstorm)             | `COMMS_BRAINSTORM_PROVIDER`     | none                                             | The brainstorm's model provider, such as `openai`                                                                                        |
+| Model (Brainstorm)                | `COMMS_BRAINSTORM_MODEL`        | none                                             | The brainstorm's model, such as `gpt-6-luna`                                                                                             |
+| API key (Brainstorm, secret)      | `COMMS_BRAINSTORM_API_KEY`      | none                                             | An API key for that provider; without it the server uses your Pi login                                                                   |
+| Thinking (Brainstorm)             | `COMMS_BRAINSTORM_THINKING`     | `off`                                            | `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`                                                                              |
+| Pi's credential file (Brainstorm) | `COMMS_BRAINSTORM_PI_AUTH_FILE` | `~/.pi/agent/auth.json`                          | Pi's credential file; `PI_CODING_AGENT_DIR` moves its folder as it does for Pi                                                           |
+| Speech URL (Voice)                | `COMMS_SPEECH_URL`              | none                                             | The API base of an OpenAI-compatible speech-to-text service, such as `http://localhost:4430/v1`; with the speech model, or voice is off  |
+| Speech model (Voice)              | `COMMS_SPEECH_MODEL`            | none                                             | The model that service transcribes with, such as `Systran/faster-whisper-small`                                                          |
 
-The Gitea token is a secret: put it in the server's environment only. Create it in Gitea under
+A setting marked "needs a restart" takes effect after the **Restart** button that Settings shows,
+when a service manager runs the server; every other setting takes effect at once. The memory core
+is set in its own section of Settings; `COMMS_MEMORY_CORE` is read only once, to copy an older
+setting.
+
+These stay in the environment, for the install and for development:
+
+| Variable               | Default                            | Meaning                                                                                                      |
+| ---------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `COMMS_SETTINGS_DIR`   | `~/.config/pocket-comms`           | The settings folder                                                                                          |
+| `COMMS_STATE_DIR`      | `~/.pocket-comms`                  | `brainstorm.json`, images (`images/`, 30 days), push devices (`push/`), planets, missions and the other data |
+| `COMMS_WEB_DIST`       | set by `pnpm start`                | The built web app the server serves; without it the server serves only the API                               |
+| `COMMS_DEPLOY_SCRIPT`  | none                               | pocket-cloud's deploy script; without it deploys are off                                                     |
+| `COMMS_SERVICE`        | set by the service                 | A service manager runs the server, so Settings can restart it                                                |
+| `COMMS_CONFIG`         | `~/.config/pocket-comms/comms.env` | The older configuration file, read only by the one-time import                                               |
+| `OTEL_EXPORTER_OTLP_*` | off                                | Traces, metrics and logs over OTLP (ADR 0010)                                                                |
+
+The Gitea token is a secret: set it in Settings, where it is kept encrypted. Create it in Gitea under
 **Settings → Applications → Manage Access Tokens** with the scopes `write:issue` and
 `read:repository`. The app reads with `GET`; it writes only the `PATCH` that closes an issue, the
 `POST` that creates one you approved in the brainstorm, and the `POST`s that mark an issue you
@@ -72,19 +92,19 @@ first time). It never removes a label. A token with `read:issue` still lists the
 closing, creating or marking one then fails; a failed mark leaves the started agent running.
 
 The brainstorm (the bulb in the top bar, or More in a conversation) runs Pi inside the server. Sign
-in with Pi once (`pi`, then `/login`) and set the provider and the model, for example
-`COMMS_BRAINSTORM_PROVIDER=openai` and `COMMS_BRAINSTORM_MODEL=gpt-6-luna`. Pi only reads the
+in with Pi once (`pi`, then `/login`) and set the provider and the model in Settings, for example
+`openai` and `gpt-6-luna`. Pi only reads the
 planet list, a planet's open issues and its `README.md` and `AGENTS.md`; an issue is created only
 when you tap **Create issue** on its proposal.
 
 Notifications are switched on per device at the bottom of the planets sheet. On the iPhone that
 works only in the app added to the home screen (iOS 16.4 or later); Safari alone offers no Web Push.
-The server makes its push key pair itself in `COMMS_STATE_DIR/push/` and sends a notification when
+The server makes its push key pair itself in the state folder's `push/` and sends a notification when
 an agent has been blocked, or done without you looking, for 10 seconds. Keep that folder: new keys
 would end every device's subscription.
 
 The API is documented at `/docs` (the OpenAPI document at `/docs/openapi.json`), behind the same
-login check.
+access check.
 
 ## Open it on the phone with `tailscale serve`
 
@@ -140,8 +160,8 @@ the server running after a log-out, add a launch agent for `pnpm start` yourself
   or no-go (checked every 5 minutes and after every merge), every mission state, release, deploy,
   pause and resume, Autopilot's windows, verdicts, budget and stops, and the agents' task starts,
   statuses, prompts and answers. Newest first, page by page, filtered by planet and kind. It lives
-  in PostgreSQL (`COMMS_DATABASE_URL`); run `node apps/comms-server/dist/migrate.js` before the
-  server starts.
+  in PostgreSQL (the database URL in Settings); run `node apps/comms-server/dist/migrate.js` before
+  the server starts.
 - **To-dos and alerts (spec 051, ADR 0026):** with a memory core set, `POST /api/v1/memory/alerts`
   takes Alertmanager and Grafana webhooks and writes one to-do per alert firing, as Markdown, into
   the memory core, and a new one notifies you. The overview shows the open to-dos; a to-do's page
@@ -190,6 +210,7 @@ pnpm nx run buddy:build && BUDDY_COMMS_URL=https://<machine>.<tailnet>.ts.net no
 | Setting              | Default           | Meaning                                                                            |
 | -------------------- | ----------------- | ---------------------------------------------------------------------------------- |
 | `BUDDY_COMMS_URL`    | none (required)   | The tailnet address of comms; the machine must be logged in as you                 |
+| `BUDDY_COMMS_TOKEN`  | none              | The local access token of comms, for comms on the same machine without Tailscale   |
 | `BUDDY_HOME`         | `~/.pocket-buddy` | Where the outbox (`outbox/`) keeps voice messages until they are in the brainstorm |
 | `BUDDY_AUDIO_DEVICE` | `0`               | The AVFoundation audio index of the microphone                                     |
 

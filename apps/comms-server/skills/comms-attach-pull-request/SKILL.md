@@ -18,10 +18,20 @@ Run this once per pull request, with its Gitea page as `PR_URL`:
 
 ```sh
 PR_URL='http://localhost:3000/<owner>/<repo>/pulls/<number>'
-base="${COMMS_URL:-https://$(tailscale status --json | jq -r '.Self.DNSName | rtrimstr(".")')}"
+# The server: COMMS_URL, else this machine's own with the local access token, else Tailscale.
+settings="${COMMS_SETTINGS_DIR:-$HOME/.config/pocket-comms}"
+auth=()
+if [ -n "${COMMS_URL:-}" ]; then
+  base="$COMMS_URL"
+elif [ -r "$settings/access-token" ]; then
+  base="http://127.0.0.1:$(jq -r '.values.port // "4410"' "$settings/settings.json" 2>/dev/null || echo 4410)"
+  auth=(-H "Authorization: Bearer $(cat "$settings/access-token")")
+else
+  base="https://$(tailscale status --json | jq -r '.Self.DNSName | rtrimstr(".")')"
+fi
 # The agent's terminal in hc or its pane in Herdr: the one the server knows. A task in hc that
 # shows in a Herdr space has both, and the server knows only the one of its multiplexer.
-agents="$(curl -sS "$base/api/v1/agents")"
+agents="$(curl -sS "${auth[@]}" "$base/api/v1/agents")"
 pane=''
 for id in "${HC_TERMINAL_ID:-}" "${HERDR_PANE_ID:-}"; do
   if [ -n "$id" ] && jq -e --arg id "$id" \
@@ -32,7 +42,7 @@ done
 if [ -z "$pane" ]; then echo 'pocket-comms knows no agent in this terminal: nothing to attach to.'; else
   agent="$(jq -rn --arg pane "$pane" '$pane | @uri')"
   # The answer stays in this shell, so agents attaching at once never read each other's.
-  answer="$(curl -sS -w '\n%{http_code}' -X POST \
+  answer="$(curl -sS "${auth[@]}" -w '\n%{http_code}' -X POST \
     "$base/api/v1/agents/$agent/pull-requests" \
     -H 'content-type: application/json' \
     -d "$(jq -n --arg url "$PR_URL" '{url: $url}')")"
@@ -62,7 +72,8 @@ body's `detail` (or `errors[0].message`), and carry on with your task.
 
 ## Notes
 
-- `COMMS_URL` overrides the server's address, such as `https://host.tailnet.ts.net`. Without it
+- `COMMS_URL` overrides the server's address, such as `https://host.tailnet.ts.net`. Without it, on the server's own machine the skill uses `127.0.0.1` with the local access token of the settings folder (`COMMS_SETTINGS_DIR`, default `~/.config/pocket-comms`); elsewhere
   the address is this machine's tailnet name.
-- The request carries no token: the owner's Tailscale login is the only access check, and the
-  server reads Gitea with its own token.
+- Through Tailscale the request carries no token: the owner's Tailscale login is the access
+  check; on the server's own machine it sends the local access token. The server reads Gitea
+  with its own token.

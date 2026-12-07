@@ -44,8 +44,8 @@ export interface SocketOptions {
   readonly sendTimeout?: Duration.Input;
   /** How often `changes` emits without an event, and waits before a new subscription. Default 2 s. */
   readonly relistInterval?: Duration.Input;
-  /** Extra arguments for every agent the app starts (`COMMS_AGENT_ARGS`). Default none. */
-  readonly agentArgs?: ReadonlyArray<string>;
+  /** Extra arguments for every agent the app starts, or how to read them at each start. Default none. */
+  readonly agentArgs?: ReadonlyArray<string> | (() => ReadonlyArray<string>);
   /**
    * The pause between two keys of one `sendKeys`, and after typed text: Claude's dialog loses a
    * key that arrives with the text before it. Default 50 ms.
@@ -149,6 +149,10 @@ interface GitPlace {
   readonly key: string;
   readonly root: string;
 }
+
+/** The agent arguments as they are now. */
+const argsOf = (agentArgs: ReadonlyArray<string> | (() => ReadonlyArray<string>)) =>
+  typeof agentArgs === 'function' ? agentArgs() : agentArgs;
 
 export const layerSocket = ({
   path,
@@ -561,7 +565,7 @@ export const layerSocket = ({
       const agent = yield* request(
         'terminal.run',
         {
-          argv: [kind, ...agentArgs, ...args],
+          argv: [kind, ...argsOf(agentArgs), ...args],
           cwd: workspace ?? orUndefined(shell.cwd),
           name,
           labels: {

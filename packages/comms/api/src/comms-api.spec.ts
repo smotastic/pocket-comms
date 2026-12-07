@@ -28,6 +28,12 @@ import {
   MemoryCoreMoveRefusedError,
   MemoryCoreSettingsStoreError,
   MemoryCoreSettingsInbound,
+  InstanceSettingsInbound,
+  AccessInbound,
+  InstanceSettingsOutbound,
+  LocalAccessOutbound,
+  ServerLifecycleOutbound,
+  RestartUnavailableError,
   MemoryInbound,
   InvestigationExistsError,
   TodosInbound,
@@ -83,6 +89,7 @@ import { TranscriberNotSetUp, TranscriberUnavailable } from '@smotastic/pocket-a
 import { PushKeys, PushStoreError, PushSubscriptions } from '@smotastic/pocket-push';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
 import * as Stream from 'effect/Stream';
 import { HttpRouter, HttpServer } from 'effect/http';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -131,6 +138,48 @@ afterEach(async () => {
   dispose = undefined;
 });
 
+/**
+ * Access as the server decides it, on fake stores: the allowed login `smotastic@`, the port 4410,
+ * the local access token `access-token`, and the login token `login-token`, which opens once.
+ */
+const accessLayer = AccessInbound.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      Layer.succeed(InstanceSettingsOutbound, {
+        home: '/home/me',
+        current: Effect.succeed({
+          values: { allowedLogin: 'smotastic@' },
+          secrets: {},
+          unreadable: [],
+          problem: undefined,
+        }),
+        changes: Stream.empty,
+        save: () => Effect.die('not used'),
+      }),
+      Layer.effect(
+        LocalAccessOutbound,
+        Effect.sync(() => {
+          const unused = new Set(['login-token']);
+          return LocalAccessOutbound.of({
+            newLoginToken: Effect.succeed('login-token'),
+            redeem: (token) =>
+              Effect.sync(() =>
+                unused.delete(token) ? Option.some('session-cookie') : Option.none(),
+              ),
+            hasSession: (cookie) => Effect.succeed(cookie === 'session-cookie'),
+            isAccessToken: (token) => Effect.succeed(token === 'access-token'),
+          });
+        }),
+      ),
+      Layer.succeed(ServerLifecycleOutbound, {
+        port: 4410,
+        canRestart: false,
+        restart: Effect.void,
+      }),
+    ),
+  ),
+);
+
 /** The whole server on a mock of the use cases; `call` sends the allowed login unless told not to. */
 const serve = (
   inbound: Partial<AgentsInbound['Service']>,
@@ -159,10 +208,10 @@ const serve = (
   todos: Partial<TodosInbound['Service']> = {},
   memory: Partial<MemoryInbound['Service']> = {},
   memoryCoreSettings: Partial<MemoryCoreSettingsInbound['Service']> = {},
+  instanceSettings: Partial<InstanceSettingsInbound['Service']> = {},
 ) => {
   const app = HttpRouter.toWebHandler(
     commsServerLayer({
-      allowedLogin: 'smotastic@',
       readiness: Effect.void,
       ...(web === undefined ? {} : { webDist: web }),
     }).pipe(
@@ -192,6 +241,8 @@ const serve = (
           Layer.mock(TodosInbound, todos),
           Layer.mock(MemoryInbound, memory),
           Layer.mock(MemoryCoreSettingsInbound, memoryCoreSettings),
+          Layer.mock(InstanceSettingsInbound, instanceSettings),
+          accessLayer,
         ),
       ),
       Layer.provide(HttpServer.layerServices),
@@ -199,10 +250,16 @@ const serve = (
     { disableLogger: true },
   );
   dispose = app.dispose;
-  return (path: string, init: RequestInit & { readonly login?: string | null } = {}) => {
+  return (
+    path: string,
+    init: RequestInit & { readonly login?: string | null; readonly host?: string } = {},
+  ) => {
     const headers = new Headers(init.headers);
     if (init.login !== null) headers.set('tailscale-user-login', init.login ?? 'smotastic@github');
-    return app.handler(new Request(`http://localhost${path}`, { ...init, headers }));
+    // `tailscale serve` keeps the machine's tailnet name as the host.
+    const host = init.host ?? (init.login === null ? 'localhost' : 'mini.tail5e6d.ts.net');
+    headers.set('host', host);
+    return app.handler(new Request(`http://${host}${path}`, { ...init, headers }));
   };
 };
 
@@ -248,6 +305,88 @@ describe('the Tailscale identity check', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(overview);
+  });
+});
+
+describe('access on the machine itself', () => {
+  const local = { login: null, host: '127.0.0.1:4410' } as const;
+
+  it('lets a program in with the local access token, and no other token', async () => {
+    const call = serve({ overview: Effect.succeed(overview) });
+    const withToken = (token: string) =>
+      call('/api/v1/agents', { ...local, headers: { authorization: `Bearer ${token}` } });
+    expect((await withToken('access-token')).status).toBe(200);
+    expect((await withToken('wrong')).status).toBe(403);
+  });
+
+  it('refuses a request with neither a cookie nor a token', async () => {
+    const call = serve({ overview: Effect.succeed(overview) });
+    expect((await call('/api/v1/agents', local)).status).toBe(403);
+  });
+
+  it('turns a login link into a cookie once, and the cookie lets the browser in', async () => {
+    const call = serve({ overview: Effect.succeed(overview) });
+    const opened = await call('/login?token=login-token', local);
+    expect(opened.status).toBe(303);
+    expect(opened.headers.get('location')).toBe('/');
+    const cookie = opened.headers.get('set-cookie') ?? '';
+    expect(cookie).toContain('comms_session=session-cookie');
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('SameSite=Strict');
+
+    const again = await call('/login?token=login-token', local);
+    expect(again.status).toBe(403);
+    expect(await again.text()).toContain('pocket-comms open');
+
+    const withCookie = { ...local, headers: { cookie: 'comms_session=session-cookie' } };
+    expect((await call('/api/v1/agents', withCookie)).status).toBe(200);
+  });
+
+  it('refuses the cookie on another host name or from another origin (DNS rebinding)', async () => {
+    const call = serve({ overview: Effect.succeed(overview) });
+    const cookie = 'comms_session=session-cookie';
+    const rebound = await call('/api/v1/agents', {
+      login: null,
+      host: 'evil.test:4410',
+      headers: { cookie },
+    });
+    expect(rebound.status).toBe(403);
+    const foreign = await call('/api/v1/agents', {
+      ...local,
+      headers: { cookie, origin: 'http://evil.test' },
+    });
+    expect(foreign.status).toBe(403);
+  });
+
+  it('refuses the local access token on a request that came through a proxy', async () => {
+    const call = serve({ overview: Effect.succeed(overview) });
+    const proxied = await call('/api/v1/agents', {
+      ...local,
+      headers: { authorization: 'Bearer access-token', 'x-forwarded-for': '100.64.0.7' },
+    });
+    expect(proxied.status).toBe(403);
+  });
+
+  it('refuses a Tailscale header on another host name (DNS rebinding)', async () => {
+    const call = serve({ overview: Effect.succeed(overview) });
+    expect((await call('/api/v1/agents', { host: 'evil.test:4410' })).status).toBe(403);
+    expect((await call('/api/v1/agents', { host: '127.0.0.1:4410' })).status).toBe(403);
+  });
+
+  it('opens no login link through Tailscale', async () => {
+    const call = serve({});
+    expect((await call('/login?token=login-token', { host: 'mini.tail.ts.net' })).status).toBe(403);
+  });
+
+  it('makes a login link for a program with the local access token', async () => {
+    const call = serve({});
+    const response = await call('/api/v1/access/login-links', {
+      ...local,
+      method: 'POST',
+      headers: { authorization: 'Bearer access-token' },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ url: 'http://127.0.0.1:4410/login?token=login-token' });
   });
 });
 
@@ -2967,5 +3106,91 @@ describe('the memory core setting API (spec 056)', () => {
     expect(await response.json()).toMatchObject({
       errors: [{ field: 'access', message: 'This instance has no mission bot.' }],
     });
+  });
+});
+
+describe('the settings endpoints', () => {
+  const view = {
+    settings: [
+      {
+        key: 'giteaToken',
+        group: 'forge',
+        kind: 'text',
+        secret: true,
+        needsRestart: false,
+        envName: 'COMMS_GITEA_TOKEN',
+        status: 'set' as const,
+      },
+    ],
+    restartNeeded: false,
+    canRestart: true,
+  };
+  const withSettings = (instanceSettings: Partial<InstanceSettingsInbound['Service']>) =>
+    serve(
+      {},
+      undefined,
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      instanceSettings,
+    );
+
+  it('answers the settings with a secret only by its status', async () => {
+    const response = await withSettings({ read: Effect.succeed(view) })('/api/v1/settings');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(view);
+  });
+
+  it('names each setting that fails its check', async () => {
+    const call = withSettings({
+      change: () =>
+        Effect.fail(
+          new InvalidInputError({
+            issues: [{ field: 'port', message: 'Give a port number from 1 to 65535.' }],
+          }),
+        ),
+    });
+    const response = await call('/api/v1/settings', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ values: { port: 'abc' } }),
+    });
+    expect(response.status).toBe(422);
+    expect(JSON.stringify(await response.json())).toContain('port');
+  });
+
+  it('restarts, or answers 409 without a service manager', async () => {
+    expect(
+      (await withSettings({ restart: Effect.void })('/api/v1/settings/restart', { method: 'POST' }))
+        .status,
+    ).toBe(204);
+    const refused = withSettings({
+      restart: Effect.fail(new RestartUnavailableError({ reason: 'No service manager.' })),
+    });
+    expect((await refused('/api/v1/settings/restart', { method: 'POST' })).status).toBe(409);
+  });
+
+  it('needs the allowed login', async () => {
+    const response = await withSettings({ read: Effect.succeed(view) })('/api/v1/settings', {
+      login: null,
+    });
+    expect(response.status).toBe(403);
   });
 });

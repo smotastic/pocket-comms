@@ -42,6 +42,19 @@ const MISSION = {
 };
 
 describe('comms through the typed client over Herdr', () => {
+  it('sends the local access token when the layout gives one, and none otherwise', async () => {
+    const answers = {
+      '/api/v1/missions': { status: 200, body: { queue: [], log: [], newCount: 0 } },
+    };
+    const local = herdr(answers);
+    await makeComms('http://127.0.0.1:4410', local.fetch, 'access').missions();
+    expect(local.calls[0]?.options?.headers?.['authorization']).toBe('Bearer access');
+
+    const tailnet = herdr(answers);
+    await makeComms(BASE, tailnet.fetch).missions();
+    expect(tailnet.calls[0]?.options?.headers?.['authorization']).toBeUndefined();
+  });
+
   it('reads the missions', async () => {
     const { fetch } = herdr({
       '/api/v1/missions': { status: 200, body: { queue: [MISSION], log: [], newCount: 0 } },

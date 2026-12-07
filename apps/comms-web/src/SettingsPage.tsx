@@ -20,6 +20,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { BrainstormAction } from './Brainstorm.js';
+import { InstanceSettingsSection } from './InstanceSettingsSection.js';
 import { MemoryCoreSection } from './MemoryCoreSection.js';
 import { ModelsSection } from './ModelsSection.js';
 import { RequestError, type CommsClient } from './comms-client.js';
@@ -219,6 +220,7 @@ export const SettingsPage = ({ client, onBack }: SettingsPageProps) => {
           <AppearanceSection />
           <ModelsSection client={client} />
           <MemoryCoreSection client={client} />
+          <InstanceSettingsSection client={client} />
           <Stack gap="sm">
             <SectionHeader
               title="Quick replies"

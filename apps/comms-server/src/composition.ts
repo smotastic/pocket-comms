@@ -23,6 +23,8 @@ import {
   MemoryCoreSettingsInbound,
   LogbookInbound,
   TasksInbound,
+  InstanceSettingsInbound,
+  AccessInbound,
   logbookStoresLayer,
 } from '@pocket-comms/comms-application';
 import {
@@ -51,19 +53,22 @@ import {
   Seen,
   StatusHistory,
   Conversation,
+  ServerLifecycle,
+  LocalAccess,
 } from '@pocket-comms/comms-infrastructure';
+import { speechSettings } from './config.js';
+import { LiveSettings, reloading } from './live-settings.js';
 import { PgClient } from '@effect/sql-pg';
 import { layerPiRuntime } from '@smotastic/pocket-agent/pi';
 import * as Push from '@smotastic/pocket-push/web-push';
-import {
-  layerOpenAiTranscriber,
-  layerTranscriberNotSetUp,
-  type OpenAiTranscriberOptions,
-} from '@smotastic/pocket-agent/speech';
+import { layerOpenAiTranscriber, layerTranscriberNotSetUp } from '@smotastic/pocket-agent/speech';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
-import type * as Redacted from 'effect/Redacted';
+import * as Stream from 'effect/Stream';
+import * as ConfigProvider from 'effect/ConfigProvider';
+import * as Redacted from 'effect/Redacted';
+import type { InstanceSettings as Settings } from '@pocket-comms/comms-domain';
 import { join } from 'node:path';
 
 // The composition root of the server: it wires the adapters. It holds no business logic.
@@ -78,123 +83,171 @@ const PUSH_SUBJECT = 'https://github.com/smotastic/pocket-comms';
 const ATTRIBUTION = { name: 'pocket-comms', url: 'https://github.com/smotastic/pocket-comms' };
 
 export interface ServerOptions {
-  readonly allowedLogin: string;
-  /** The program that runs the agents (ADR 0015, spec 033). */
-  readonly multiplexer: 'herdr' | 'hc';
-  /** Herdr's socket. */
-  readonly socketPath: string;
-  /** hc's socket. */
-  readonly hcSocketPath: string;
-  /** The home folder that holds the agents' session files. */
+  /**
+   * The settings as the server starts. The settings that need a restart (the port, the
+   * multiplexer, the sockets and the database) are read from here; the others are read live from
+   * the settings folder (ADR 0028).
+   */
+  readonly settings: Settings;
+  /** The home folder that holds the agents' session files, and the settings' defaults. */
   readonly home: string;
-  /** The folder whose git repositories a task can start in (spec 005). */
-  readonly repositoriesRoot: string;
-  /** The folder that holds the new tasks' worktrees, one folder per planet (ADR 0015). */
-  readonly worktreesRoot: string;
-  /** Extra arguments for every agent the app starts. */
-  readonly agentArgs: ReadonlyArray<string>;
-  /** The Gitea server whose issues the app reads (spec 006). */
-  /** The app's Gitea; no URL means the instance has no forge (spec 044). */
-  readonly gitea: Omit<Gitea.HttpOptions, 'url'> & { readonly url: Option.Option<string> };
-  /** The mission bot's token on that Gitea; none leaves missions off (spec 035). */
-  readonly missionToken: Option.Option<Redacted.Redacted<string>>;
+  /** The settings folder, where the memory core setting is kept. */
+  readonly settingsDir: string;
   /** The Claude settings of a mission's agent: auto mode and the deny list (ADR 0019). */
   readonly missionSettings: string;
   /**
    * The command of the mission status line that reports Claude's usage limits into the state
-   * folder's `limits` folder, which is added as its last word (spec 038); none leaves it out.
+   * folder's `limits` folder, which is added as its last word; none leaves it out.
    */
   readonly missionStatusLine?: ReadonlyArray<string>;
-  /** pocket-cloud's deploy script; none leaves deploys off (spec 036). */
+  /** pocket-cloud's deploy script; none leaves deploys off (ADR 0020). */
   readonly deployScript?: Option.Option<string>;
-  /** The repositories the one-time seed of the planets leaves out (spec 041); none by default. */
-  readonly seedExclude?: ReadonlyArray<string>;
-  /** The git URL of the instance's flight archive (spec 042); none makes agents ask the owner. */
-  readonly flightArchive?: Option.Option<string>;
   /**
    * `COMMS_MEMORY_CORE`: read only to copy it once into the memory core setting when there is
-   * none (spec 056); the owner sets the memory core in the app.
+   * none; the owner sets the memory core in the app.
    */
   readonly memoryCore?: Option.Option<string>;
-  /** The logbook's PostgreSQL database (ADR 0024); none leaves the logbook not set up. */
-  readonly database?: Option.Option<Redacted.Redacted<string>>;
   /**
-   * The folder of the server's stored state: the brainstorm (spec 013), images (spec 014),
-   * push devices (spec 018), quick replies (spec 025) and the attached pull requests (spec 031).
+   * The folder of the server's stored state: the brainstorm, images, push devices, quick replies,
+   * planets, missions and the attached pull requests.
    */
   readonly stateDir: string;
-  /** The speech-to-text service of voice messages; none leaves them off. */
-  readonly speech?: OpenAiTranscriberOptions;
+  /** A service manager runs the server, so it can restart itself for a changed setting. */
+  readonly canRestart?: boolean;
+  /** `PI_CODING_AGENT_DIR`, which moves Pi's folder for the brainstorm as it does for Pi. */
+  readonly piAgentDir?: string;
   readonly webDist?: string;
 }
 
+/** The name of the forge's adapter group, as `LiveSettings` announces its new builds. */
+const FORGE = 'Gitea adapters';
+
+/** The forge's settings: a change builds the Gitea adapters again. */
+const forgeOf = (settings: Settings) => ({
+  url: settings.giteaUrl,
+  token: settings.giteaToken,
+  hosts: settings.giteaHosts,
+  missionBotToken: settings.missionBotToken,
+});
+
+/** The brainstorm's settings under the names the agent package reads (ADR 0014). */
+const brainstormEnvironment = (settings: Settings, piAgentDir: string | undefined) => {
+  const entries: Array<[string, string | undefined]> = [
+    ['COMMS_BRAINSTORM_PROVIDER', settings.brainstormProvider],
+    ['COMMS_BRAINSTORM_MODEL', settings.brainstormModel],
+    ['COMMS_BRAINSTORM_API_KEY', settings.brainstormApiKey],
+    ['COMMS_BRAINSTORM_THINKING', settings.brainstormThinking],
+    ['COMMS_BRAINSTORM_PI_AUTH_FILE', settings.piCredentialFile],
+    ['PI_CODING_AGENT_DIR', piAgentDir],
+  ];
+  return Object.fromEntries(
+    entries.filter((entry): entry is [string, string] => entry[1] !== undefined),
+  );
+};
+
 /**
- * The adapters: Herdr or hc over its socket, session files below `home`, git below `repositoriesRoot`,
- * Gitea over HTTP, Pi in process with the `COMMS_BRAINSTORM_*` settings (spec 013, ADR 0014), the brainstorm, the images, the
- * push devices and the quick replies in `stateDir`, the logbook in its database when there is one, Web Push to the devices, the speech service of
- * voice messages when set up, and memory for the rest.
+ * The adapters: Herdr or hc over its socket, session files below `home`, git below the projects
+ * folder, Gitea over HTTP, Pi in process with the brainstorm's settings (ADR 0014), the stores in
+ * `stateDir`, the logbook in its database when there is one, Web Push to the devices, the speech
+ * service of voice messages when set up, and memory for the rest. The forge, the flight archive,
+ * the brainstorm and the speech service are built again when their settings change.
  */
 export const services = ({
-  multiplexer,
-  socketPath,
-  hcSocketPath,
+  settings,
   home,
-  repositoriesRoot,
-  worktreesRoot,
-  agentArgs,
-  gitea,
-  missionToken,
+  settingsDir,
   deployScript,
-  flightArchive,
   memoryCore,
-  database,
   missionSettings,
   missionStatusLine,
   stateDir,
-  speech,
-}: Omit<ServerOptions, 'allowedLogin' | 'webDist'>) => {
-  const missionBot = MissionBot.layer({
-    // Without a forge there is no Gitea to work on, so the mission bot has no token.
-    url: Option.getOrElse(gitea.url, () => ''),
-    token: Option.isSome(gitea.url) ? missionToken : Option.none(),
-    stateDir,
-    settingsPath: missionSettings,
-    statusLine:
-      missionStatusLine === undefined
-        ? undefined
-        : [...missionStatusLine, join(stateDir, UsageLimits.LIMITS_FOLDER)],
-  });
-  // The memory core lives on the git host the owner sets in the app (spec 056); the mission bot's
-  // token is one choice on the app's Gitea. `COMMS_MEMORY_CORE` is read only for a one-time copy.
-  const missionBotToken = Option.isSome(gitea.url) ? missionToken : Option.none();
-  const memoryCoreLayer = MemoryCore.layer({ stateDir }).pipe(Layer.provide(GitHosts.layer()));
-  const memoryCoreSettingsLayer = MemoryCoreSettings.layerFile({
-    folder: stateDir,
-    facts: {
-      seedUrl: Option.getOrUndefined(memoryCore ?? Option.none()),
-      appGiteaUrl: Option.getOrUndefined(gitea.url),
-      missionBotToken: Option.getOrUndefined(missionBotToken),
+  piAgentDir,
+  canRestart = false,
+}: Omit<ServerOptions, 'webDist'>) => {
+  const forge = reloading({
+    name: FORGE,
+    home,
+    select: forgeOf,
+    build: ({ url, token, hosts, missionBotToken }) => {
+      // Without a forge there is no Gitea to work on, so the mission bot has no token.
+      const botToken = url === undefined ? Option.none() : Option.fromNullishOr(missionBotToken);
+      return Layer.mergeAll(
+        url === undefined
+          ? Gitea.layerNone
+          : Gitea.layerHttp({
+              url,
+              token: Option.map(Option.fromNullishOr(token), Redacted.make),
+              hosts,
+            }),
+        MissionBot.layer({
+          url: url ?? '',
+          token: Option.map(botToken, Redacted.make),
+          stateDir,
+          settingsPath: missionSettings,
+          statusLine:
+            missionStatusLine === undefined
+              ? undefined
+              : [...missionStatusLine, join(stateDir, UsageLimits.LIMITS_FOLDER)],
+        }),
+        // The memory core lives on the git host the owner sets in the app; the mission bot's
+        // token is one choice on the app's Gitea. `COMMS_MEMORY_CORE` is read only for a copy.
+        MemoryCoreSettings.layerFile({
+          folder: settingsDir,
+          oldFolder: stateDir,
+          facts: {
+            seedUrl: Option.getOrUndefined(memoryCore ?? Option.none()),
+            appGiteaUrl: url,
+            missionBotToken: Option.getOrUndefined(Option.map(botToken, Redacted.make)),
+          },
+        }),
+      );
     },
   });
-  return Layer.mergeAll(
-    multiplexer === 'hc'
-      ? Hc.layerSocket({ path: hcSocketPath, agentArgs })
-      : Herdr.layerSocket({ path: socketPath, agentArgs }),
-    Repositories.layerGit({ root: repositoriesRoot, worktreesRoot }),
-    Option.match(gitea.url, {
-      onNone: () => Gitea.layerNone,
-      onSome: (url) => Gitea.layerHttp({ ...gitea, url }),
+  const multiplexerLayer = Layer.unwrap(
+    LiveSettings.use((liveSettings) => {
+      const agentArgs = () => liveSettings.current().agentArguments;
+      return Effect.succeed(
+        settings.multiplexer === 'hc'
+          ? Hc.layerSocket({ path: settings.hcSocket, agentArgs })
+          : Herdr.layerSocket({ path: settings.herdrSocket, agentArgs }),
+      );
     }),
+  );
+  const repositoriesLayer = Layer.unwrap(
+    LiveSettings.use((liveSettings) =>
+      Effect.succeed(
+        Repositories.layerGit({
+          root: () => liveSettings.current().projectsFolder,
+          worktreesRoot: () => liveSettings.current().worktreesFolder,
+        }),
+      ),
+    ),
+  );
+  const memoryCoreLayer = MemoryCore.layer({ stateDir }).pipe(Layer.provide(GitHosts.layer()));
+  return Layer.mergeAll(
+    multiplexerLayer,
+    repositoriesLayer,
+    forge,
     // The Claude hook (`claude-hook.ts`) keeps the waiting questions in the same state folder.
     Conversation.layerFiles({ home, questions: join(stateDir, 'questions') }),
     // Optional: without a model the server starts and the brainstorm says what is missing.
-    layerPiRuntime({ prefix: 'COMMS_BRAINSTORM', required: false, attribution: ATTRIBUTION }),
+    reloading({
+      name: 'brainstorm model',
+      home,
+      select: (current) => brainstormEnvironment(current, piAgentDir),
+      build: (env) =>
+        layerPiRuntime({
+          prefix: 'COMMS_BRAINSTORM',
+          required: false,
+          attribution: ATTRIBUTION,
+        }).pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env })))),
+    }),
     Brainstorm.layerFile({ folder: stateDir }),
     Images.layerFolder({ stateDir }),
     // Comms kept its push files in `push/` before pocket-push; the same folder keeps the keys and
     // with them every device's subscription.
     Push.layer({ folder: join(stateDir, 'push'), subject: PUSH_SUBJECT }),
-    logbookLayer(database ?? Option.none()),
+    logbookLayer(Option.map(Option.fromNullishOr(settings.databaseUrl), Redacted.make)),
     QuickReplies.layerFile({ folder: stateDir }),
     ModelSettings.layerFile({ folder: stateDir }),
     PiModels.layer(),
@@ -202,18 +255,35 @@ export const services = ({
     TaskStarts.layerFile({ folder: stateDir }),
     Planets.layerFile({ folder: stateDir }),
     Missions.layerFile({ folder: stateDir }),
-    missionBot,
     memoryCoreLayer,
-    memoryCoreSettingsLayer,
     GitHosts.layer(),
     UsageLimits.layer({ stateDir }),
     Autopilot.layerFile({ folder: stateDir }),
     Deploy.layer({ script: deployScript ?? Option.none(), stateDir }),
-    FlightArchive.layerSetting(flightArchive ?? Option.none()),
-    speech === undefined ? layerTranscriberNotSetUp : layerOpenAiTranscriber(speech),
+    reloading({
+      name: 'flight archive',
+      home,
+      select: (current) => current.flightArchive,
+      build: (url) => FlightArchive.layerSetting(Option.fromNullishOr(url)),
+    }),
+    reloading({
+      name: 'speech service',
+      home,
+      select: (current) =>
+        speechSettings(
+          Option.fromNullishOr(current.speechUrl),
+          Option.fromNullishOr(current.speechModel),
+        ),
+      build: (speech) =>
+        speech._tag === 'On'
+          ? layerOpenAiTranscriber({ url: speech.url, model: speech.model })
+          : layerTranscriberNotSetUp,
+    }),
     Seen.layerMemory,
     StatusHistory.layerMemory,
-  );
+    ServerLifecycle.layer({ port: settings.port, canRestart }),
+    LocalAccess.layerFile({ folder: settingsDir }),
+  ).pipe(Layer.provideMerge(LiveSettings.layer(home)));
 };
 
 /** The logbook in its database, or not set up without one (ADR 0024). */
@@ -227,6 +297,19 @@ export const logbookLayer = (database: Option.Option<Redacted.Redacted<string>>)
 export const herdrReadiness = MultiplexerOutbound.use(
   (herdrOutbound) => herdrOutbound.snapshot,
 ).pipe(Effect.asVoid);
+
+/** A memory core on the mission bot takes the new token or Gitea URL once the forge is rebuilt. */
+const memoryCoreFollowsForge = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const liveSettings = yield* LiveSettings;
+    const memoryCoreSettingsInbound = yield* MemoryCoreSettingsInbound;
+    yield* liveSettings.rebuilt.pipe(
+      Stream.filter((name) => name === FORGE),
+      Stream.runForEach(() => memoryCoreSettingsInbound.refresh),
+      Effect.forkScoped,
+    );
+  }),
+);
 
 /** Registers the planets once, when the server starts without a registry (spec 034). */
 const seedPlanetsLayer = (excluded: ReadonlyArray<string>) =>
@@ -242,9 +325,8 @@ const seedPlanetsLayer = (excluded: ReadonlyArray<string>) =>
   );
 
 /** Every route of the server, with the use cases on the adapters. */
-export const server = ({ allowedLogin, webDist, seedExclude, ...adapters }: ServerOptions) =>
+export const server = ({ webDist, ...adapters }: ServerOptions) =>
   commsServerLayer({
-    allowedLogin,
     readiness: herdrReadiness,
     ...(webDist === undefined ? {} : { webDist }),
   }).pipe(
@@ -263,14 +345,16 @@ export const server = ({ allowedLogin, webDist, seedExclude, ...adapters }: Serv
       PlanetsInbound.layer,
       MissionsInbound.layer,
       AutopilotInbound.layer,
-      seedPlanetsLayer(seedExclude ?? []),
+      seedPlanetsLayer(adapters.settings.seedExclusions),
       FlightArchiveInbound.layer,
       TodosInbound.layer,
       MemoryInbound.layer,
-      MemoryCoreSettingsInbound.layer,
+      memoryCoreFollowsForge.pipe(Layer.provideMerge(MemoryCoreSettingsInbound.layer)),
       LogbookInbound.layer,
       ModelsInbound.layer,
       UsageInbound.layer,
+      InstanceSettingsInbound.layer,
+      AccessInbound.layer,
     ]),
     // The planets, missions and Autopilot stores, as every use case sees them, write the logbook.
     Layer.provideMerge(logbookStoresLayer),

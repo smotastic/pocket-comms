@@ -1,10 +1,10 @@
 import { fileURLToPath } from 'node:url';
-import { install, status, uninstall, upgrade } from './cli/commands.js';
+import { install, open, status, uninstall, upgrade } from './cli/commands.js';
 import { nodeSystem } from './cli/node-system.js';
 import { parseArguments, USAGE } from './cli/service.js';
 
-// The `pocket-comms` command of the release tarball (spec 044, ADR 0025); `bin/pocket-comms`
-// runs it. It installs, upgrades, shows and removes the server's service.
+// The `pocket-comms` command of the release tarball (ADR 0025); `bin/pocket-comms` runs it. It
+// installs, upgrades, shows and removes the server's service, and prints login links.
 
 /** The release this command belongs to: the folder above `dist`. */
 const release = fileURLToPath(new URL('..', import.meta.url)).replace(/\/+$/u, '');
@@ -26,7 +26,9 @@ const run = async (args: ReadonlyArray<string>): Promise<number> => {
   const system = nodeSystem(process.platform);
   switch (command._tag) {
     case 'Install':
-      return install(system, release);
+      return install(system, release, { port: command.port, login: command.login });
+    case 'Open':
+      return open(system);
     case 'Upgrade':
       return upgrade(system, command.tarball);
     case 'Status':

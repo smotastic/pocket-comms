@@ -509,4 +509,20 @@ export const problems = {
         detail: error.reason,
       }),
     ),
+  instanceSettingsUnavailable: (error: { readonly reason: string }) =>
+    Effect.fail(
+      serviceUnavailableProblem({
+        slug: 'instance-settings-unavailable',
+        title: 'The settings cannot be kept',
+        detail: error.reason,
+      }),
+    ),
+  restartUnavailable: (error: { readonly reason: string }) =>
+    Effect.fail(
+      conflictProblem({
+        slug: 'restart-unavailable',
+        title: 'The server cannot restart itself',
+        detail: error.reason,
+      }),
+    ),
 };

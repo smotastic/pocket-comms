@@ -306,10 +306,13 @@ export const makeBrainstorm = Effect.gen(function* () {
       Effect.sync(() => imagesByNumber(ownEntries(ongoing), numbers)),
   });
 
-  const ensureSetUp = Option.match(runtime.notSetUp, {
-    onSome: (reason) => Effect.fail(new BrainstormNotSetUpError({ reason })),
-    onNone: () => Effect.void,
-  });
+  // Read at each use: the owner can set the model while the server runs.
+  const ensureSetUp = Effect.suspend(() =>
+    Option.match(runtime.notSetUp, {
+      onSome: (reason) => Effect.fail(new BrainstormNotSetUpError({ reason })),
+      onNone: () => Effect.void,
+    }),
+  );
 
   const ensureIdle = Effect.suspend(() =>
     answering ? Effect.fail(new BrainstormBusyError()) : Effect.void,
