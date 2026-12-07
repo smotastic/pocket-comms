@@ -41,6 +41,8 @@ import {
   type AgentToStart,
   type ConversationView,
   type MemoryCoreSettingRequestView,
+  type InstanceSettingsView,
+  type InstanceSettingsChangeView,
   type MemoryCoreSettingsView,
   type ModelSettingsView,
   type ModelDefaultsView,
@@ -167,6 +169,9 @@ export interface FakeState {
   /** The memory core's setting and status (spec 056), and a failure for its next save. */
   memoryCoreSettings: MemoryCoreSettingsView;
   saveMemoryCoreSettingsFailure?: RequestError;
+  /** The instance's settings, and a failure for their next change. */
+  instanceSettings: InstanceSettingsView;
+  changeInstanceSettingsFailure?: RequestError;
   changeModelFailure?: RequestError;
   /** Each agent's usage by its ref; an agent without one has no conversation (404). */
   readonly agentUsage: Map<string, AgentUsageView>;
@@ -239,6 +244,49 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
       missionBotAvailable: true,
       author: undefined,
       status: { state: 'none' },
+    },
+    instanceSettings: {
+      settings: [
+        {
+          key: 'port',
+          group: 'access',
+          kind: 'port',
+          secret: false,
+          needsRestart: true,
+          envName: 'COMMS_PORT',
+          defaultValue: '4410',
+        },
+        {
+          key: 'giteaUrl',
+          group: 'forge',
+          kind: 'http-url',
+          secret: false,
+          needsRestart: false,
+          envName: 'COMMS_GITEA_URL',
+          value: 'http://localhost:3000',
+        },
+        {
+          key: 'giteaToken',
+          group: 'forge',
+          kind: 'text',
+          secret: true,
+          needsRestart: false,
+          envName: 'COMMS_GITEA_TOKEN',
+          status: 'set',
+        },
+        {
+          key: 'multiplexer',
+          group: 'machine',
+          kind: 'choice',
+          choices: ['herdr', 'hc'],
+          secret: false,
+          needsRestart: true,
+          envName: 'COMMS_MULTIPLEXER',
+          defaultValue: 'herdr',
+        },
+      ],
+      restartNeeded: false,
+      canRestart: true,
     },
     modelSettings: {
       claude: {
@@ -340,6 +388,8 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     todosDone: [] as Array<string>,
     savedModelDefaults: [] as Array<ModelDefaultsView>,
     savedMemoryCoreSettings: [] as Array<MemoryCoreSettingRequestView>,
+    changedInstanceSettings: [] as Array<InstanceSettingsChangeView>,
+    restarts: 0,
     changedModels: [] as Array<[string, string]>,
     usageSince: [] as Array<number>,
   };
@@ -657,6 +707,28 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     },
     unsubscribePush: async (endpoint) => {
       calls.unsubscribed.push(endpoint);
+    },
+    instanceSettings: async () => state.instanceSettings,
+    changeInstanceSettings: async (change) => {
+      calls.changedInstanceSettings.push(change);
+      const failure = state.changeInstanceSettingsFailure;
+      state.changeInstanceSettingsFailure = undefined;
+      if (failure !== undefined) throw failure;
+      let restartNeeded = state.instanceSettings.restartNeeded;
+      const settings = state.instanceSettings.settings.map((setting) => {
+        const value = (setting.secret ? change.secrets : change.values)?.[setting.key];
+        if (value === undefined) return setting;
+        if (setting.needsRestart) restartNeeded = true;
+        if (setting.secret)
+          return { ...setting, status: value === null ? 'not-set' : 'set' } as const;
+        const { value: _old, ...rest } = setting;
+        return value === null ? rest : { ...rest, value };
+      });
+      state.instanceSettings = { ...state.instanceSettings, settings, restartNeeded };
+      return state.instanceSettings;
+    },
+    restartServer: async () => {
+      calls.restarts += 1;
     },
     memoryCoreSettings: async () => state.memoryCoreSettings,
     saveMemoryCoreSettings: async (setting) => {
