@@ -121,7 +121,7 @@
                 "pane": {
                   "gap": 8,
                   "radius": 10,
-                  "background": "background",
+                  "background": "#0b0a24cc",
                   "lone": true,
                   "border": {
                     "width": 1,

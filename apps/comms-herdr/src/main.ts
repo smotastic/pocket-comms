@@ -1,20 +1,23 @@
 // First: the web APIs the Herdr engine lacks, before Effect's modules load (ADR 0027).
 import './platform.js';
 import type { Missions } from '@pocket-comms/comms-contract';
-import { type AsyncContext, type Context, div, type Task, View } from 'gpui-kit';
+import { type AsyncContext, type Context, div, image, type Task, View } from 'gpui-kit';
 import { h_flex, InputState, TextareaState, v_flex } from 'gpui-base';
 import {
   agents,
   appHome,
   checking,
   closeOverlay,
+  layout,
   openOverlay,
   props,
   readTextFile,
   run,
   window as appWindow,
+  shared,
   writeTextFile,
 } from 'herdr';
+import { type Scene, SCENES, sceneOf, withScene } from './scenes.js';
 import { mergeKeys } from './keys-merge.js';
 import {
   appendOlder,
@@ -51,6 +54,10 @@ import { issueKey, type MissionsScreen, missionsTab } from './ui/missions-tab.js
 import { button, label, noticeLine } from './ui/parts.js';
 
 type Tab = 'brainstorm' | 'planets' | 'missions' | 'log';
+
+/** The layout the mod ships, and where the mod keeps the chosen scene. */
+const LAYOUT = 'pocket-comms';
+const SCENE_KEY = 'pocket-comms.scene';
 
 /** How often the PLANETS tab reads each planet's preflight; the server reuses one for 60 s. */
 const PREFLIGHT_MS = 60_000;
@@ -120,6 +127,8 @@ export default class PocketComms extends View {
   /** The dialog's planet: its whole preflight and the agents overview. */
   private preflight: typeof Preflight.Type | undefined;
   private overview: typeof Overview.Type | undefined;
+  /** The scene row under the header is open. */
+  private scenesOpen = false;
   /** The rows whose action is on its way. */
   private readonly busy = new Set<string>();
   /** The issue whose start panel is open, and its notes. */
@@ -143,8 +152,9 @@ export default class PocketComms extends View {
     if (checking()) return;
     this.comms = makeComms(this.server, herdrFetchOf(globalThis), tokenOf(props()));
     this.tick(cx, true);
-    // The column, not a planet dialog, adds the key once.
+    // The column, not a planet dialog, adds the key once and brings back the kept scene.
     if (this.planetMode === undefined) {
+      this.keepScene();
       cx.spawn(async () => {
         await this.mergeKey();
       });
@@ -327,6 +337,74 @@ export default class PocketComms extends View {
     level: (typeof Preflight.Type)['autonomy']['chosen'],
   ) {
     this.act(cx, 'autonomy', (comms) => comms.chooseAutonomy(planet, level));
+  }
+
+  /**
+   * Sets the scene as the background of the pocket-comms layout and keeps the choice (spec 064).
+   * Only while that layout shows, so another layout's background stays as it is.
+   */
+  private chooseScene(scene: Scene) {
+    try {
+      localStorage.setItem(SCENE_KEY, scene.id);
+    } catch {
+      // Without storage the choice holds until the next install.
+    }
+    if (shared('layout') !== LAYOUT) return;
+    const next = withScene(layout(), scene);
+    if (next !== undefined) run('layout.set', { layout: next });
+  }
+
+  /** At start: the kept scene again, when the layout shows another one (such as after an install). */
+  private keepScene() {
+    let kept: string | null = null;
+    try {
+      kept = localStorage.getItem(SCENE_KEY);
+    } catch {
+      return;
+    }
+    const scene = SCENES.find((one) => one.id === kept);
+    if (scene === undefined || shared('layout') !== LAYOUT || sceneOf(layout())?.id === scene.id)
+      return;
+    this.chooseScene(scene);
+  }
+
+  /** The row of scenes under the header: each picture with its name; the shown one is marked. */
+  private sceneRow() {
+    const shown = sceneOf(layout())?.id;
+    return h_flex()
+      .gap(8)
+      .px(10)
+      .py(8)
+      .border_b_1()
+      .border_color(NEON.border)
+      .children(
+        SCENES.map((scene) =>
+          v_flex()
+            .id(`scene-${scene.id}`)
+            .gap(4)
+            .cursor_pointer()
+            .hover((el) => el.opacity(0.85))
+            .on_click((_event, cx) => {
+              this.chooseScene(scene);
+              cx.notify();
+            })
+            .child(
+              image(scene.image)
+                .w(120)
+                .h(75)
+                .rounded(4)
+                .border_1()
+                .border_color(scene.id === shown ? NEON.accent : NEON.border),
+            )
+            .child(
+              div()
+                .text_size(11)
+                .font_bold()
+                .text_color(scene.id === shown ? NEON.accent : NEON.muted)
+                .child(scene.name.toUpperCase()),
+            ),
+        ),
+      );
   }
 
   /** Asks to confirm a Mission Control action, or takes the question back. */
@@ -623,6 +701,12 @@ export default class PocketComms extends View {
           .items_center()
           .child(neonSign('POCKET COMMS'))
           .child(div().flex_1())
+          .child(
+            button('scene', 'Scene', 'quiet', (cx) => {
+              this.scenesOpen = !this.scenesOpen;
+              cx.notify();
+            }),
+          )
           .child(button('hide', 'Hide', 'quiet', () => this.hide())),
       )
       .child(
@@ -633,7 +717,8 @@ export default class PocketComms extends View {
           .child(this.tabButton('planets', 'Planets'))
           .child(this.tabButton('missions', 'Missions'))
           .child(this.tabButton('log', 'Log')),
-      );
+      )
+      .when(this.scenesOpen, (el) => el.child(this.sceneRow()));
     return (
       this.sizes
         .track('column', root)
