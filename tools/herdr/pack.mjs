@@ -3,7 +3,15 @@
 // stdout. Run it from the repository's root as `pnpm --silent herdr:pack`; on the MacBook:
 //   ssh <host> "zsh -lc 'cd <checkout> && pnpm --silent herdr:pack'" | tar -xz -C ~/.config/herdr-app
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serverAddress, withServer } from './address.mjs';
@@ -50,7 +58,11 @@ try {
   const layout = JSON.parse(readFileSync(layoutFile, 'utf8'));
   // COMMS_TOKEN: the local access token of a server without Tailscale (ADR 0029).
   const token = process.env['COMMS_TOKEN']?.trim() || undefined;
-  writeFileSync(layoutFile, `${JSON.stringify(withServer(layout, server, token), null, 2)}\n`);
+  // A layout with the token is for its owner only; the tar keeps the mode.
+  writeFileSync(layoutFile, `${JSON.stringify(withServer(layout, server, token), null, 2)}\n`, {
+    mode: token === undefined ? 0o644 : 0o600,
+  });
+  if (token !== undefined) chmodSync(layoutFile, 0o600);
   // Only the folders, not the stage itself, so extracting leaves the home folder's own mode alone;
   // no macOS metadata files either.
   execFileSync('tar', ['-cz', '-C', stage, 'mods', 'layouts', 'themes', 'backgrounds'], {

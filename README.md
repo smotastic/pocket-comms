@@ -29,8 +29,8 @@ fills once with the allowed login `smotastic@` and the local Gitea `http://local
 listen on `127.0.0.1` only. The server refuses every request without access with `403`: the
 allowed `Tailscale-User-Login` header, a login cookie, or the local access token (ADR 0029). Open
 the production server through `tailscale serve` (below), or on the machine itself with a login link
-(`pocket-comms open`). The development web server adds the login header itself, as
-`tailscale serve` would, so `http://127.0.0.1:4200` works in a local browser.
+(`pocket-comms open`). The development web server passes each request on with the development
+server's local access token, so `http://127.0.0.1:4200` works in a local browser.
 
 The settings live in the **settings folder**, `~/.config/pocket-comms` or the folder
 `COMMS_SETTINGS_DIR` names, and the owner sets them in the app under **Settings** (ADR 0028). Its

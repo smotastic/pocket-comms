@@ -134,13 +134,14 @@ export const reloading = <A, ROut, E, RIn>({
         Stream.filter((next) => JSON.stringify(next) !== JSON.stringify(selected)),
         Stream.runForEach((next) =>
           Effect.gen(function* () {
-            selected = next;
             const rebuilt = yield* buildIn(next);
             if (Exit.isFailure(rebuilt.exit)) {
               return yield* Effect.logError(
                 `The ${name} could not be built with the new settings`,
               ).pipe(Effect.annotateLogs({ cause: String(rebuilt.exit.cause) }));
             }
+            // Kept only after a build works, so the same settings saved again try once more.
+            selected = next;
             const old = current;
             current = { context: rebuilt.exit.value, scope: rebuilt.scope };
             yield* Scope.close(old.scope, Exit.void);

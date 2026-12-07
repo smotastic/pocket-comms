@@ -4094,6 +4094,19 @@ export const InstanceSettingView = Schema.Struct({
 export const InstanceSettingsView = Schema.Struct({
   settings: Schema.Array(InstanceSettingView).annotate({
     description: 'Every setting, in the order of the Settings screen.',
+    examples: [
+      [
+        {
+          key: 'giteaToken',
+          group: 'forge',
+          kind: 'text',
+          secret: true,
+          needsRestart: false,
+          envName: 'COMMS_GITEA_TOKEN',
+          status: 'set',
+        },
+      ],
+    ],
   }),
   restartNeeded: Schema.Boolean.annotate({
     description: 'A setting that needs a restart was changed since the server started.',

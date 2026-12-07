@@ -14,6 +14,8 @@ export interface AccessRequest {
   readonly login: string | undefined;
   readonly host: string | undefined;
   readonly origin: string | undefined;
+  /** The request came through a proxy, such as `tailscale serve` without a login, or Funnel. */
+  readonly proxied: boolean;
   readonly cookie: string | undefined;
   readonly bearer: string | undefined;
 }

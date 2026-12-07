@@ -20,6 +20,10 @@ const requestOf = (request: HttpServerRequest.HttpServerRequest): AccessRequest 
     login: request.headers[LOGIN_HEADER],
     host: request.headers['host'],
     origin: request.headers['origin'],
+    // `tailscale serve` adds these; a request from the machine itself has none.
+    proxied:
+      request.headers['x-forwarded-for'] !== undefined ||
+      request.headers['tailscale-funnel-request'] !== undefined,
     cookie: request.cookies[SESSION_COOKIE],
     bearer,
   };

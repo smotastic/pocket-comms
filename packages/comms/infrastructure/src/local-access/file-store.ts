@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
+import * as Semaphore from 'effect/Semaphore';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -79,27 +80,31 @@ export const layerFile = ({ folder }: FileStoreOptions) =>
         }),
       );
       const loginTokens = new Map<string, number>();
+      // One write of the sessions at a time, so a later write never lands before an earlier one.
+      const writes = yield* Semaphore.make(1);
 
       const keepSessions = (now: number) =>
-        Effect.tryPromise(async () => {
-          for (const [hash, expiresAt] of sessions) if (expiresAt <= now) sessions.delete(hash);
-          const file = {
-            version: 1,
-            sessions: [...sessions].map(([hash, expiresAt]) => ({ hash, expiresAt })),
-          };
-          const temporary = `${sessionsPath}.${randomUUID()}.tmp`;
-          try {
-            await writeFile(temporary, JSON.stringify(file), { encoding: 'utf-8', mode: 0o600 });
-            await rename(temporary, sessionsPath);
-          } catch (error) {
-            await rm(temporary, { force: true });
-            throw error;
-          }
-        }).pipe(
-          // A session that is not kept on disk still works until the next restart.
-          Effect.catch((error) =>
-            Effect.logWarning('The login sessions cannot be kept').pipe(
-              Effect.annotateLogs({ reason: String(codeOf(error.cause)) }),
+        writes.withPermits(1)(
+          Effect.tryPromise(async () => {
+            for (const [hash, expiresAt] of sessions) if (expiresAt <= now) sessions.delete(hash);
+            const file = {
+              version: 1,
+              sessions: [...sessions].map(([hash, expiresAt]) => ({ hash, expiresAt })),
+            };
+            const temporary = `${sessionsPath}.${randomUUID()}.tmp`;
+            try {
+              await writeFile(temporary, JSON.stringify(file), { encoding: 'utf-8', mode: 0o600 });
+              await rename(temporary, sessionsPath);
+            } catch (error) {
+              await rm(temporary, { force: true });
+              throw error;
+            }
+          }).pipe(
+            // A session that is not kept on disk still works until the next restart.
+            Effect.catch((error) =>
+              Effect.logWarning('The login sessions cannot be kept').pipe(
+                Effect.annotateLogs({ reason: String(codeOf(error.cause)) }),
+              ),
             ),
           ),
         );

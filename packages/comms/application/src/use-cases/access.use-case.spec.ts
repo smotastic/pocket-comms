@@ -47,6 +47,7 @@ const request = {
   login: undefined,
   host: '127.0.0.1:4410',
   origin: undefined,
+  proxied: false,
   cookie: undefined,
   bearer: undefined,
 };
@@ -58,7 +59,9 @@ describe('AccessInbound', () => {
       expect(yield* access.decide({ ...request, cookie: 'cookie' })).toBe('cookie');
       expect(yield* access.decide({ ...request, bearer: 'access' })).toBe('token');
       expect(yield* access.decide({ ...request, bearer: 'wrong' })).toBe('refused');
-      expect(yield* access.decide({ ...request, login: 'smotastic@github' })).toBe('tailscale');
+      expect(
+        yield* access.decide({ ...request, host: 'mini.tail.ts.net', login: 'smotastic@github' }),
+      ).toBe('tailscale');
     }).pipe(Effect.provide(setup('smotastic@').layer)),
   );
 
@@ -78,6 +81,7 @@ describe('AccessInbound', () => {
         login: 'smotastic@github',
         host: 'mini.tail.ts.net',
         origin: undefined,
+        proxied: true,
       });
       expect(Option.isNone(through)).toBe(true);
       expect(redeemed).toEqual([]);
@@ -85,6 +89,7 @@ describe('AccessInbound', () => {
         login: undefined,
         host: 'localhost:4410',
         origin: undefined,
+        proxied: false,
       });
       expect(Option.getOrUndefined(local)).toBe('cookie');
     }).pipe(Effect.provide(layer));

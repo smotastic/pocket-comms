@@ -81,9 +81,13 @@ const serve = (
   dispose = web.dispose;
   return (path: string, init: RequestInit = {}) =>
     web.handler(
-      new Request(`http://localhost${path}`, {
+      new Request(`https://mini.tail5e6d.ts.net${path}`, {
         ...init,
-        headers: { ...init.headers, 'tailscale-user-login': 'smotastic@github' },
+        headers: {
+          ...init.headers,
+          host: 'mini.tail5e6d.ts.net',
+          'tailscale-user-login': 'smotastic@github',
+        },
       }),
     );
 };

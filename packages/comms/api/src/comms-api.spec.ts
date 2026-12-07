@@ -256,10 +256,10 @@ const serve = (
   ) => {
     const headers = new Headers(init.headers);
     if (init.login !== null) headers.set('tailscale-user-login', init.login ?? 'smotastic@github');
-    if (init.host !== undefined) headers.set('host', init.host);
-    return app.handler(
-      new Request(`http://${init.host ?? 'localhost'}${path}`, { ...init, headers }),
-    );
+    // `tailscale serve` keeps the machine's tailnet name as the host.
+    const host = init.host ?? (init.login === null ? 'localhost' : 'mini.tail5e6d.ts.net');
+    headers.set('host', host);
+    return app.handler(new Request(`http://${host}${path}`, { ...init, headers }));
   };
 };
 
@@ -356,6 +356,21 @@ describe('access on the machine itself', () => {
       headers: { cookie, origin: 'http://evil.test' },
     });
     expect(foreign.status).toBe(403);
+  });
+
+  it('refuses the local access token on a request that came through a proxy', async () => {
+    const call = serve({ overview: Effect.succeed(overview) });
+    const proxied = await call('/api/v1/agents', {
+      ...local,
+      headers: { authorization: 'Bearer access-token', 'x-forwarded-for': '100.64.0.7' },
+    });
+    expect(proxied.status).toBe(403);
+  });
+
+  it('refuses a Tailscale header on another host name (DNS rebinding)', async () => {
+    const call = serve({ overview: Effect.succeed(overview) });
+    expect((await call('/api/v1/agents', { host: 'evil.test:4410' })).status).toBe(403);
+    expect((await call('/api/v1/agents', { host: '127.0.0.1:4410' })).status).toBe(403);
   });
 
   it('opens no login link through Tailscale', async () => {

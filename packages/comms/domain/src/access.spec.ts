@@ -39,9 +39,11 @@ describe('decideAccess', () => {
     login: undefined,
     host: '127.0.0.1:4410',
     origin: undefined,
+    proxied: false,
     validCookie: false,
     validToken: false,
   };
+  const tailnet = { ...local, host: 'mini.tail5e6d.ts.net' };
 
   it('lets the allowed Tailscale login in, and no other', () => {
     expect(
@@ -54,14 +56,36 @@ describe('decideAccess', () => {
 
   it('refuses every Tailscale login without an allowed login', () => {
     expect(
-      decideAccess({ ...local, login: 'smotastic@github' }, { ...rules, allowedLogin: undefined }),
+      decideAccess(
+        { ...tailnet, login: 'smotastic@github' },
+        { ...rules, allowedLogin: undefined },
+      ),
     ).toBe('refused');
+  });
+
+  it('takes the Tailscale header only on the tailnet name, from a page of that name', () => {
+    const login = 'smotastic@github';
+    expect(decideAccess({ ...tailnet, login, host: 'mini.tail5e6d.ts.net:443' }, rules)).toBe(
+      'tailscale',
+    );
+    expect(decideAccess({ ...tailnet, login, origin: 'https://mini.tail5e6d.ts.net' }, rules)).toBe(
+      'tailscale',
+    );
+    // A page that rebinds its own name to this machine and sets the header itself.
+    expect(decideAccess({ ...local, login, host: 'evil.test:4410' }, rules)).toBe('refused');
+    expect(decideAccess({ ...local, login }, rules)).toBe('refused');
+    expect(decideAccess({ ...tailnet, login, origin: 'https://evil.test' }, rules)).toBe('refused');
   });
 
   it('never takes a cookie or a token on a request through Tailscale', () => {
     expect(
       decideAccess({ ...local, login: 'other@github', validCookie: true, validToken: true }, rules),
     ).toBe('refused');
+  });
+
+  it('never takes a cookie or a token on a request that came through a proxy', () => {
+    expect(decideAccess({ ...local, proxied: true, validToken: true }, rules)).toBe('refused');
+    expect(decideAccess({ ...local, proxied: true, validCookie: true }, rules)).toBe('refused');
   });
 
   it('takes the local access token and the login cookie on the machine itself', () => {

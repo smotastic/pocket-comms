@@ -2425,6 +2425,19 @@
           },
           "settings": {
             "description": "Every setting, in the order of the Settings screen.",
+            "examples": [
+              [
+                {
+                  "envName": "COMMS_GITEA_TOKEN",
+                  "group": "forge",
+                  "key": "giteaToken",
+                  "kind": "text",
+                  "needsRestart": false,
+                  "secret": true,
+                  "status": "set"
+                }
+              ]
+            ],
             "items": {
               "$ref": "#/components/schemas/InstanceSettingView"
             },
