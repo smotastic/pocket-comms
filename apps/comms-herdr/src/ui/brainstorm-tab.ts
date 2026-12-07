@@ -5,7 +5,8 @@ import type { Proposal } from '../comms.js';
 import { laneLabel } from '../missions-model.js';
 import type { Notice } from '../notice.js';
 import { NEON } from '../theme.js';
-import { badge, button, card, label, noticeLine } from './parts.js';
+import { cutButton, cutCard, type Sizes } from './neon.js';
+import { badge, button, label, noticeLine } from './parts.js';
 
 /** What the Brainstorm tab shows and does. */
 export interface BrainstormScreen {
@@ -24,6 +25,7 @@ export interface BrainstormScreen {
   ) => void;
   readonly askReset: (asking: boolean, cx: Context) => void;
   readonly reset: (cx: Context) => void;
+  readonly sizes: Sizes;
 }
 
 const decidedLabel = (proposal: Proposal): string | undefined => {
@@ -45,67 +47,68 @@ const proposalCard = (screen: BrainstormScreen, proposal: Proposal): Element => 
   const sendsAs = lane === undefined || lane === 'none' ? undefined : laneLabel(lane);
   const notice = screen.notices.get(proposal.id);
   const kind = proposal.kind === 'issue' ? 'Issue proposal' : `Edit proposal · #${proposal.number}`;
-  return card()
-    .border_color(decided === undefined ? NEON.accent : NEON.border)
-    .child(
-      v_flex()
-        .gap(6)
-        .child(
+  return cutCard(
+    screen.sizes,
+    `proposal-${proposal.id}`,
+    { edge: decided === undefined ? NEON.accent : '#f0529c55', pulse: decided === undefined },
+    v_flex()
+      .gap(6)
+      .child(
+        h_flex()
+          .justify_between()
+          .child(label(`${kind} · ${proposal.planet}`))
+          .when(decided !== undefined, (el) =>
+            el.child(badge(decided ?? '', decided === 'Discarded' ? NEON.muted : NEON.success)),
+          ),
+      )
+      .child(
+        div()
+          .text_size(13.5)
+          .font_bold()
+          .text_color(NEON.text)
+          .whitespace_normal()
+          .child(proposal.title),
+      )
+      .child(TextView.markdown(`body-${proposal.id}`, proposal.body))
+      .when(decided === undefined, (el) =>
+        el.child(
           h_flex()
-            .justify_between()
-            .child(label(`${kind} · ${proposal.planet}`))
-            .when(decided !== undefined, (el) =>
-              el.child(badge(decided ?? '', decided === 'Discarded' ? NEON.muted : NEON.success)),
-            ),
-        )
-        .child(
-          div()
-            .text_size(13.5)
-            .font_bold()
-            .text_color(NEON.text)
-            .whitespace_normal()
-            .child(proposal.title),
-        )
-        .child(TextView.markdown(`body-${proposal.id}`, proposal.body))
-        .when(decided === undefined, (el) =>
-          el.child(
-            h_flex()
-              .gap(8)
-              .pt(4)
-              .when(sendsAs !== undefined, (row) =>
-                row.child(
-                  button(`send-${proposal.id}`, `Accept · ${sendsAs ?? ''}`, 'primary', (cx) =>
-                    screen.decide(proposal, 'send', cx),
-                  ),
-                ),
-              )
-              .child(
-                button(
-                  `accept-${proposal.id}`,
-                  'Accept',
-                  sendsAs === undefined ? 'primary' : 'secondary',
-                  (cx) => screen.decide(proposal, 'accept', cx),
-                ),
-              )
-              .child(
-                button(`discard-${proposal.id}`, 'Discard', 'quiet', (cx) =>
-                  screen.decide(proposal, 'discard', cx),
+            .gap(8)
+            .pt(4)
+            .when(sendsAs !== undefined, (row) =>
+              row.child(
+                cutButton(screen.sizes, `send-${proposal.id}`, `Accept · ${sendsAs ?? ''}`, (cx) =>
+                  screen.decide(proposal, 'send', cx),
                 ),
               ),
-          ),
-        )
-        .when(proposal.mission !== undefined, (el) =>
-          el.child(
-            div()
-              .text_size(11.5)
-              .text_color(NEON.link)
-              .child(proposal.mission ?? ''),
-          ),
-        )
-        .when(notice !== undefined, (el) =>
-          el.child(noticeLine(notice ?? { kind: 'refused', text: '' })),
+            )
+            .child(
+              button(
+                `accept-${proposal.id}`,
+                'Accept',
+                sendsAs === undefined ? 'primary' : 'secondary',
+                (cx) => screen.decide(proposal, 'accept', cx),
+              ),
+            )
+            .child(
+              button(`discard-${proposal.id}`, 'Discard', 'quiet', (cx) =>
+                screen.decide(proposal, 'discard', cx),
+              ),
+            ),
         ),
-    );
+      )
+      .when(proposal.mission !== undefined, (el) =>
+        el.child(
+          div()
+            .text_size(11.5)
+            .text_color(NEON.link)
+            .child(proposal.mission ?? ''),
+        ),
+      )
+      .when(notice !== undefined, (el) =>
+        el.child(noticeLine(notice ?? { kind: 'refused', text: '' })),
+      ),
+  );
 };
 
 const rowElement = (screen: BrainstormScreen, row: Row): Element => {
@@ -174,7 +177,7 @@ const composer = (screen: BrainstormScreen): Element => {
               .text_size(12.5)
               .text_color(NEON.text),
           )
-          .child(button('send', 'Send', 'primary', screen.send)),
+          .child(cutButton(screen.sizes, 'send', 'Send', screen.send)),
       ),
     )
     .when(notice !== undefined, (el) =>

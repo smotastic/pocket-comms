@@ -36,6 +36,19 @@
           }
         },
         {
+          "id": "comms-hero",
+          "type": "block",
+          "size": {
+            "px": 118
+          },
+          "content": {
+            "mod": "pocket-comms",
+            "props": {
+              "mode": "hero"
+            }
+          }
+        },
+        {
           "id": "sidebar-lists",
           "type": "column",
           "children": [

@@ -10,8 +10,16 @@ tabs:
   suggested lane), and start a new brainstorm. While Pi answers, the tab says so; each of Pi's
   messages shows once it is stored.
 - **Missions:** the registered planets as a list. Click a planet to open it and see its open
-  issues; send one on a mission as a hop or a full flight. An issue on the running mission or in
-  the mission queue shows that mission instead. Click the planet again to collapse it.
+  issues; click it again to collapse it. Click an issue to open its start panel: type notes and
+  choose **Start Claude now** (a new worktree on the issue's branch, Claude starts at once with the
+  notes), or **Queue as hop** / **Queue as full flight** (the mission waits for Mission Control;
+  notes go only with Start now). An issue on the running mission or in the queue shows that
+  mission instead.
+
+The layout also puts a hero in the sidebar, under Herdr's bar: the Relay Station antenna and the
+web app's "Agents · N running" and "N need you". Each working agent lights one magenta beacon and
+each agent that needs you a yellow one, up to five; with no agents the station rests. The hero
+reads Herdr's own agent list, so it needs no server.
 
 The column reads Pocket Comms every 2 seconds while Pi answers and every 15 seconds otherwise,
 and not while the Herdr window is hidden. A call that takes longer than 20 seconds shows that

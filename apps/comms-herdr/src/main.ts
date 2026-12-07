@@ -2,8 +2,11 @@
 import './platform.js';
 import type { Missions } from '@pocket-comms/comms-contract';
 import { type AsyncContext, type Context, div, type Task, View } from 'gpui-kit';
-import { h_flex, InputState, v_flex } from 'gpui-base';
-import { checking, props, run, window } from 'herdr';
+import { h_flex, InputState, TextareaState, v_flex } from 'gpui-base';
+import { agents, checking, props, run, window as appWindow } from 'herdr';
+import { heroOf } from './hero-model.js';
+import { heroView } from './ui/hero.js';
+import { gradientBar, neonSign, scanlines, Sizes } from './ui/neon.js';
 import {
   type BrainstormView,
   decisionFor,
@@ -68,8 +71,19 @@ export default class PocketComms extends View {
   private readonly issues = new Map<string, ReadonlyArray<OpenIssue> | string>();
   /** What is typed in the input, kept from its change events as Herdr's own prompt does. */
   private text = '';
+  /** The hero (props.mode "hero") draws the sidebar's Relay Station; the column is the rest. */
+  private hero = false;
+  private readonly sizes = new Sizes();
+  /** The rows whose action is on its way. */
+  private readonly busy = new Set<string>();
+  /** The issue whose start panel is open, and its notes. */
+  private startKey: string | undefined;
+  private notes: TextareaState | undefined;
 
   override init(_props: unknown, cx: AsyncContext) {
+    // The hero reads only Herdr's live agents: no server, no reads.
+    this.hero = propOf(props(), 'mode') === 'hero';
+    if (this.hero) return;
     this.server = serverOf(props()) ?? (checking() ? CHECK_SERVER : undefined);
     if (this.server === undefined) return;
     this.input = InputState.new({ placeholder: 'Tell Pi an idea…' });
@@ -87,6 +101,7 @@ export default class PocketComms extends View {
     this.closed = true;
     this.timer?.cancel();
     this.input?.release();
+    this.notes?.release();
     await this.comms?.dispose();
   }
 
@@ -101,7 +116,7 @@ export default class PocketComms extends View {
       }
       if (this.closed) return;
       cx.notify();
-      const next = nextTick({ visible: window()?.visible ?? false, answering: this.answering });
+      const next = nextTick({ visible: appWindow()?.visible ?? false, answering: this.answering });
       this.timer = cx.timer.after(next.delay, (cx) => this.tick(cx, next.read));
     });
   }
@@ -142,7 +157,9 @@ export default class PocketComms extends View {
     after: (outcome: Outcome<A>, comms: Comms) => Promise<void> | void = () => undefined,
   ) {
     const comms = this.comms;
-    if (comms === undefined) return;
+    // One action per row at a time: a second click while the first runs does nothing.
+    if (comms === undefined || this.busy.has(key)) return;
+    this.busy.add(key);
     this.notices.delete(key);
     // Show at once that the action is on its way.
     cx.notify();
@@ -165,6 +182,7 @@ export default class PocketComms extends View {
         await after({ ok: false, notice: { kind: 'refused', text: misunderstood(error) } }, comms);
       } finally {
         timer?.cancel();
+        this.busy.delete(key);
         cx.notify();
       }
     });
@@ -211,7 +229,11 @@ export default class PocketComms extends View {
     else if (outcome.value._tag === 'Listed') {
       this.issues.set(
         planet,
-        outcome.value.issues.map((issue) => ({ number: issue.number, title: issue.title })),
+        outcome.value.issues.map((issue) => ({
+          number: issue.number,
+          title: issue.title,
+          branch: issue.branch,
+        })),
       );
     } else this.issues.set(planet, `${planet} has no Gitea repository the app can read.`);
   }
@@ -232,18 +254,56 @@ export default class PocketComms extends View {
     });
   }
 
-  private sendOnMission(cx: Context, planet: string, number: number, lane: Lane) {
+  /** Opens the start panel of an issue, or closes it; one panel is open at a time. */
+  private toggleStart(cx: Context, planet: string, number: number) {
+    const key = issueKey(planet, number);
+    this.notes?.release();
+    this.notes = undefined;
+    if (this.startKey === key) {
+      this.startKey = undefined;
+    } else {
+      this.startKey = key;
+      this.notes = TextareaState.new({ placeholder: 'Notes for the agent…', rows: 3 });
+    }
+    cx.notify();
+  }
+
+  /** After an action that worked: close the panel and read the planet's issues and the missions. */
+  private started = async (
+    planet: string,
+    number: number,
+    outcome: Outcome<unknown>,
+    comms: Comms,
+  ) => {
+    if (!outcome.ok) return;
     this.missionsReadAt = 0;
+    // Only this issue's panel: the owner may have opened another one meanwhile.
+    if (this.startKey === issueKey(planet, number)) {
+      this.notes?.release();
+      this.notes = undefined;
+      this.startKey = undefined;
+    }
+    await this.readIssues(comms, planet);
+  };
+
+  /** Starts Claude on the issue now, with the notes (spec 059, requirement 9). */
+  private startNow(cx: Context, planet: string, number: number, branch: string) {
+    const notes = this.notes?.value() ?? '';
+    this.act(
+      cx,
+      issueKey(planet, number),
+      (comms) => comms.implement(planet, number, branch, notes),
+      (outcome, comms) => this.started(planet, number, outcome, comms),
+    );
+  }
+
+  /** Queues the issue as a mission in the lane; notes do not go with it (requirement 10). */
+  private sendOnMission(cx: Context, planet: string, number: number, lane: Lane) {
     this.act(
       cx,
       issueKey(planet, number),
       (comms) => comms.sendOnMission(planet, number, lane),
-      // The issue is on a mission now: read the planet's issues again.
-      async (outcome, comms) => {
-        // Read the missions too, so the issue shows its mission and offers no second send.
-        this.missionsReadAt = 0;
-        if (outcome.ok) await this.readIssues(comms, planet);
-      },
+      (outcome, comms) => this.started(planet, number, outcome, comms),
     );
   }
 
@@ -271,7 +331,8 @@ export default class PocketComms extends View {
   }
 
   override render() {
-    const root = v_flex().size_full().bg(NEON.veil).text_color(NEON.text);
+    if (this.hero) return heroView(heroOf(agents().map((agent) => agent.status)));
+    const root = v_flex().size_full().relative().bg(NEON.veil).text_color(NEON.text);
     if (this.server === undefined || this.input === undefined) {
       return root
         .p(12)
@@ -285,65 +346,75 @@ export default class PocketComms extends View {
         );
     }
     const input = this.input;
-    return root
-      .child(
-        h_flex()
-          .px(8)
-          .gap(4)
-          .items_center()
-          .border_b_1()
-          .border_color(NEON.border)
-          .child(
-            div().px(4).text_size(12).font_bold().text_color(NEON.accent).child('POCKET COMMS'),
-          )
-          .child(this.tabButton('brainstorm', 'Brainstorm'))
-          .child(this.tabButton('missions', 'Missions'))
-          .child(div().flex_1())
-          .child(button('hide', 'Hide', 'quiet', () => this.hide())),
-      )
-      .when(this.notice !== undefined, (el) =>
-        el.child(
-          div()
-            .p(8)
-            .child(noticeLine(this.notice ?? { kind: 'refused', text: '' })),
-        ),
-      )
-      .when(this.tab === 'brainstorm', (el) =>
-        el.child(
-          brainstormTab({
-            notSetUp: this.notSetUp,
-            answering: this.answering,
-            rows: rowsOf(this.brainstorm),
-            input,
-            confirmingReset: this.confirmingReset,
-            notices: this.notices,
-            send: (cx) => this.send(cx),
-            decide: (proposal, choice, cx) => this.decide(cx, proposal, choice),
-            askReset: (asking, cx) => {
-              this.confirmingReset = asking;
-              cx.notify();
-            },
-            reset: (cx) => this.reset(cx),
-          }),
-        ),
-      )
-      .when(this.tab === 'missions', (el) =>
-        el.child(
-          missionsTab({
-            planets:
-              this.planets === undefined
-                ? undefined
-                : planetRows({
-                    planets: this.planets,
-                    open: this.open,
-                    issues: this.issues,
-                    missions: this.missions,
-                  }),
-            notices: this.notices,
-            togglePlanet: (planet, cx) => this.togglePlanet(cx, planet),
-            send: (planet, number, lane, cx) => this.sendOnMission(cx, planet, number, lane),
-          }),
-        ),
-      );
+    const bar = h_flex()
+      .relative()
+      .px(8)
+      .gap(4)
+      .items_center()
+      .border_b_1()
+      .border_color(NEON.border)
+      .children(gradientBar(this.sizes.get('bar')))
+      .child(neonSign('POCKET COMMS'))
+      .child(this.tabButton('brainstorm', 'Brainstorm'))
+      .child(this.tabButton('missions', 'Missions'))
+      .child(div().flex_1())
+      .child(button('hide', 'Hide', 'quiet', () => this.hide()));
+    return (
+      this.sizes
+        .track('column', root)
+        // Under everything, so the lines show on the night and never catch a click.
+        .children(scanlines(this.sizes.get('column')))
+        .child(this.sizes.track('bar', bar))
+        .when(this.notice !== undefined, (el) =>
+          el.child(
+            div()
+              .p(8)
+              .child(noticeLine(this.notice ?? { kind: 'refused', text: '' })),
+          ),
+        )
+        .when(this.tab === 'brainstorm', (el) =>
+          el.child(
+            brainstormTab({
+              notSetUp: this.notSetUp,
+              answering: this.answering,
+              rows: rowsOf(this.brainstorm),
+              input,
+              confirmingReset: this.confirmingReset,
+              notices: this.notices,
+              send: (cx) => this.send(cx),
+              decide: (proposal, choice, cx) => this.decide(cx, proposal, choice),
+              askReset: (asking, cx) => {
+                this.confirmingReset = asking;
+                cx.notify();
+              },
+              reset: (cx) => this.reset(cx),
+              sizes: this.sizes,
+            }),
+          ),
+        )
+        .when(this.tab === 'missions', (el) =>
+          el.child(
+            missionsTab({
+              planets:
+                this.planets === undefined
+                  ? undefined
+                  : planetRows({
+                      planets: this.planets,
+                      open: this.open,
+                      issues: this.issues,
+                      missions: this.missions,
+                    }),
+              notices: this.notices,
+              togglePlanet: (planet, cx) => this.togglePlanet(cx, planet),
+              startKey: this.startKey,
+              notes: this.notes,
+              toggleStart: (planet, number, cx) => this.toggleStart(cx, planet, number),
+              startNow: (planet, number, branch, cx) => this.startNow(cx, planet, number, branch),
+              send: (planet, number, lane, cx) => this.sendOnMission(cx, planet, number, lane),
+              sizes: this.sizes,
+            }),
+          ),
+        )
+    );
   }
 }

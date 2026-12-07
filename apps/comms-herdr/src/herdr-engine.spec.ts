@@ -49,6 +49,10 @@ const answers: Record<string, { status: number; body?: unknown }> = {
   'POST /api/v1/brainstorm/messages': { status: 204 },
   'POST /api/v1/brainstorm/proposals/p-1/decision': { status: 204 },
   'POST /api/v1/brainstorm/reset': { status: 204 },
+  'POST /api/v1/planets/pocket-home/issues/12/implement': {
+    status: 201,
+    body: { workspace: 'wK', branch: 'feat/12', path: '/w/feat-12' },
+  },
 };
 
 const fetch: HerdrFetch = async (url, options) => {
@@ -73,5 +77,8 @@ describe('the client in the Herdr engine', () => {
     expect(await comms.send('hi')).toEqual({ ok: true, value: undefined });
     expect(await comms.decide('p-1', { _tag: 'Discard' })).toEqual({ ok: true, value: undefined });
     expect(await comms.reset()).toEqual({ ok: true, value: undefined });
+    expect(await comms.implement('pocket-home', 12, 'feat/12', 'Notes.')).toMatchObject({
+      ok: true,
+    });
   });
 });

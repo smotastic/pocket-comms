@@ -19,3 +19,11 @@ declare class URL {
   readonly search: string;
   toString(): string;
 }
+
+/** The window the mod draws into: it paints a path, filled or stroked, as an element. */
+declare const window: {
+  paint_path(
+    path: import('gpui-kit').Path,
+    background: import('gpui-kit').Background | string,
+  ): import('gpui-kit').Element;
+};

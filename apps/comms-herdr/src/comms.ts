@@ -86,6 +86,16 @@ export const makeComms = (baseUrl: string, herdrFetch: HerdrFetch, token?: strin
       call((api) =>
         api.issues.sendOnMission({ params: { planet, number: String(number) }, payload: { lane } }),
       ),
+    /** Starts Claude on the issue now, in a new worktree on `branch`, with the notes if any. */
+    implement: (planet: string, number: number, branch: string, notes: string) => {
+      const additionalInformation = notes.trim();
+      return call((api) =>
+        api.issues.implement({
+          params: { planet, number: String(number) },
+          payload: { branch, ...(additionalInformation === '' ? {} : { additionalInformation }) },
+        }),
+      );
+    },
     missions: (): Promise<Outcome<typeof Missions.Type>> => call((api) => api.missions.list()),
     dispose: () => runtime.dispose(),
   };

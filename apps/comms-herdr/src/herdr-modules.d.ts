@@ -50,6 +50,7 @@ declare module 'gpui-kit' {
     py(value: number): this;
     pt(value: number): this;
     pl(value: number): this;
+    pr(value: number): this;
     pb(value: number): this;
     items_center(): this;
     items_start(): this;
@@ -73,7 +74,65 @@ declare module 'gpui-kit' {
     rounded(value: number): this;
     cursor_pointer(): this;
     opacity(value: number): this;
+    absolute(): this;
+    rounded_full(): this;
+    relative(): this;
+    overflow_hidden(): this;
+    top(value: number): this;
+    left(value: number): this;
+    right(value: number): this;
+    bottom(value: number): this;
+    size(value: number): this;
+    h_full(): this;
+    font_weight(value: number): this;
+    on_size_change(handler: (size: { width: number; height: number }, cx: Context) => void): this;
+    loop(
+      property: 'opacity' | 'width' | 'height' | 'left' | 'top',
+      policy: {
+        from: number;
+        to: number;
+        period?: number;
+        easing?: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out';
+      },
+    ): this;
   }
+
+  /** A built path, opaque to the mod. */
+  export interface Path {
+    readonly __herdrPath: never;
+  }
+
+  export interface PathBuilder {
+    move_to(x: number, y: number): PathBuilder;
+    line_to(x: number, y: number): PathBuilder;
+    add_polygon(points: ReadonlyArray<readonly [number, number]>, closed?: boolean): PathBuilder;
+    close(): PathBuilder;
+    build(): Path;
+  }
+
+  export const PathBuilder: {
+    fill(): PathBuilder;
+    stroke(width: number): PathBuilder;
+  };
+
+  /** A gradient stop, opaque to the mod. */
+  export interface BackgroundStop {
+    readonly __herdrStop: never;
+  }
+
+  /** A painted background, such as a gradient, opaque to the mod. */
+  export interface Background {
+    readonly __herdrBackground: never;
+  }
+
+  export const Background: {
+    stop(color: string, percentage: number): BackgroundStop;
+    linear_gradient(
+      angle: number,
+      from: string | BackgroundStop,
+      to: string | BackgroundStop,
+    ): Background;
+  };
 
   export abstract class View {
     init?(props: unknown, cx: AsyncContext): void;
@@ -108,6 +167,18 @@ declare module 'gpui-base' {
 
   export const Input: { new: (state: InputState) => Element };
 
+  export interface TextareaState {
+    value(): string;
+    set_value(value: string): void;
+    release(): boolean;
+  }
+
+  export const TextareaState: {
+    new: (options?: { placeholder?: string; value?: string; rows?: number }) => TextareaState;
+  };
+
+  export const Textarea: { new: (state: TextareaState) => Element };
+
   export const TextView: {
     markdown(id: string, markdown: string): Element;
   };
@@ -121,6 +192,12 @@ declare module 'herdr' {
   /** Every color of the layout's theme, by name. */
   export function theme(): Record<string, string>;
   export function props(): unknown;
+  /** The agents Herdr runs, with their status. Live: a change renders the view again. */
+  export function agents(): ReadonlyArray<{
+    readonly status: 'working' | 'blocked' | 'done' | 'idle';
+  }>;
+  /** The person's settings; `zoom` scales window pixels. */
+  export function settings(): { readonly zoom?: number };
   /** Runs an app command, such as `layout.hide`. */
   export function run(name: string, args?: Record<string, unknown>): null;
 }
