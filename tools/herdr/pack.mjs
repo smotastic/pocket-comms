@@ -43,6 +43,9 @@ if (server === undefined)
 const stage = mkdtempSync(join(tmpdir(), 'herdr-pack-'));
 try {
   cpSync(built, stage, { recursive: true });
+  // `herdr-app check` writes a jsconfig.json for editors into the mod it checks; Herdr writes its
+  // own on the Mac.
+  rmSync(join(stage, 'mods/pocket-comms/jsconfig.json'), { force: true });
   const layoutFile = join(stage, 'layouts/pocket-comms.json');
   const layout = JSON.parse(readFileSync(layoutFile, 'utf8'));
   writeFileSync(layoutFile, `${JSON.stringify(withServer(layout, server), null, 2)}\n`);
