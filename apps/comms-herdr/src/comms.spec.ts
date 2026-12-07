@@ -120,6 +120,56 @@ describe('comms through the typed client over Herdr', () => {
     expect(JSON.parse(bodyText(calls[1]?.options) ?? '')).toEqual({ branch: 'feat/12-dark-mode' });
   });
 
+  it('acts on a mission and on a paused planet', async () => {
+    const id = MISSION.id;
+    const { fetch, calls } = herdr({
+      [`/api/v1/missions/${id}`]: { status: 204 },
+      [`/api/v1/missions/${id}/abort`]: { status: 204 },
+      [`/api/v1/missions/${id}/resume`]: { status: 204 },
+      [`/api/v1/missions/${id}/deploy`]: { status: 204 },
+      '/api/v1/planets/pocket-home/resume': { status: 204 },
+    });
+    const comms = makeComms(BASE, fetch);
+
+    expect(await comms.remove(id)).toEqual({ ok: true, value: undefined });
+    expect(await comms.abort(id)).toEqual({ ok: true, value: undefined });
+    expect(await comms.resume(id)).toEqual({ ok: true, value: undefined });
+    expect(await comms.deploy(id)).toEqual({ ok: true, value: undefined });
+    expect(await comms.resumePlanet('pocket-home')).toEqual({ ok: true, value: undefined });
+    expect(calls.map((call) => call.options?.method)).toEqual([
+      'DELETE',
+      'POST',
+      'POST',
+      'POST',
+      'POST',
+    ]);
+  });
+
+  it('reads a page of the logbook with its filter', async () => {
+    const page = {
+      setUp: true,
+      entries: [
+        {
+          id: 'e1',
+          seq: 3,
+          at: 1,
+          kind: 'missions',
+          type: 'sent',
+          planet: 'pocket-home',
+          text: 'Sent #7.',
+        },
+      ],
+      next: 2,
+    };
+    const { fetch } = herdr({
+      '/api/v1/logbook?planet=pocket-home&kind=missions&before=12': { status: 200, body: page },
+    });
+
+    expect(
+      await makeComms(BASE, fetch).logbook({ planet: 'pocket-home', kind: 'missions', before: 12 }),
+    ).toEqual({ ok: true, value: page });
+  });
+
   it('says where comms cannot be reached', async () => {
     const { fetch } = herdr({ '/api/v1/missions': new Error('connection refused') });
 

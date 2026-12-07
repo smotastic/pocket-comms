@@ -51,9 +51,11 @@ if (server === undefined)
 const stage = mkdtempSync(join(tmpdir(), 'herdr-pack-'));
 try {
   cpSync(built, stage, { recursive: true });
-  // `herdr-app check` writes a jsconfig.json for editors into the mod it checks; Herdr writes its
-  // own on the Mac.
-  rmSync(join(stage, 'mods/pocket-comms/jsconfig.json'), { force: true });
+  // `herdr-app check` writes editor files (jsconfig.json, gpui-kit.d.ts) into the mod it checks;
+  // Herdr writes its own on the Mac.
+  for (const file of ['jsconfig.json', 'gpui-kit.d.ts']) {
+    rmSync(join(stage, 'mods/pocket-comms', file), { force: true });
+  }
   const layoutFile = join(stage, 'layouts/pocket-comms.json');
   const layout = JSON.parse(readFileSync(layoutFile, 'utf8'));
   // COMMS_TOKEN: the local access token of a server without Tailscale (ADR 0029).

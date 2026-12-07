@@ -2,19 +2,24 @@
 
 Pocket Comms shows inside the Herdr desktop app as a column next to its terminals (spec 057,
 ADR 0027). It is a second client of the comms API, next to the phone app, built from
-`apps/comms-herdr`. Herdr mods cannot show a web view, so it is a native Herdr mod. It has two
-tabs:
+`apps/comms-herdr`. Herdr mods cannot show a web view, so it is a native Herdr mod. Its header has
+two rows: the neon sign and Hide, then the tabs BRAINSTORM, PLANETS, MISSIONS and LOG.
 
 - **Brainstorm:** Pi's messages, your messages, the tools Pi used and the proposals. Send a
   message, accept or discard a proposal (or accept it and send the issue on a mission in Pi's
   suggested lane), and start a new brainstorm. While Pi answers, the tab says so; each of Pi's
   messages shows once it is stored.
-- **Missions:** the registered planets as a list. Click a planet to open it and see its open
+- **Planets:** the registered planets as a list. Click a planet to open it and see its open
   issues; click it again to collapse it. Click an issue to open its start panel: type notes and
   choose **Start Claude now** (a new worktree on the issue's branch, Claude starts at once with the
   notes), or **Queue as hop** / **Queue as full flight** (the mission waits for Mission Control;
   notes go only with Start now). An issue on the running mission or in the queue shows that
   mission instead.
+- **Missions:** Mission Control: the running mission, the queue in its order and the newest 10 of
+  the mission log, with Remove, Resume, Abort, Deploy and Resume planet where the web app offers
+  them. Each asks for a confirmation first.
+- **Log:** the logbook, newest first, read again every 15 seconds. Choose one kind and one planet
+  with the chips; **Older** loads the next 50.
 
 The layout also puts a hero in the sidebar, under Herdr's bar: the Relay Station antenna and the
 web app's "Agents · N running" and "N need you". Each working agent lights one magenta beacon and
@@ -57,11 +62,12 @@ To update, run the same command again. To remove it, delete those four paths in
 
 ## Hide and show the column
 
-**Hide** in the column's header hides it. The command palette's **Show or hide Pocket Comms**
-brings it back (and hides it again). For a key, add a line such as
-`"cmd-shift-c": "layout.toggle:comms"` to `~/.config/herdr-app/keys.json` on the Mac. Both name
-the layout block `comms`: in a layout of your own, give the column's block that id (the Hide
-button follows the block's `block` prop, the palette entry does not).
+**Hide** in the column's header hides it, and **Cmd+Shift+H** hides and shows it while the
+pocket-comms layout shows. The command palette's **Show or hide Pocket Comms** does the same. The
+mod adds the key to the `layout:pocket-comms` section of `~/.config/herdr-app/keys.json` when it
+first starts, only when `cmd-shift-h` is free there; it never replaces a key of yours (the binding
+is also in `mods/pocket-comms/keys.json`). All of them name the layout block `comms`: in a layout
+of your own, give the column's block that id.
 
 ## Check it
 
