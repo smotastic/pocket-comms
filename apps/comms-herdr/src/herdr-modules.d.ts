@@ -192,6 +192,16 @@ declare module 'herdr' {
   /** Every color of the layout's theme, by name. */
   export function theme(): Record<string, string>;
   export function props(): unknown;
+  /** Opens a mod as a dialog, popup or window over the layout; returns its id. */
+  export function openOverlay(spec: {
+    mod?: string;
+    props?: Record<string, unknown>;
+    kind?: 'dialog' | 'popup' | 'window';
+    width?: number;
+    height?: number;
+  }): string;
+  /** Closes an overlay; a mod closes itself with `closeOverlay(props().overlay)`. */
+  export function closeOverlay(id: string): null;
   /** The app's folder (`~/.config/herdr-app`, or `$HERDR_APP_HOME`). */
   export function appHome(): string;
   /** Reads a text file on this computer; null when it does not exist. */

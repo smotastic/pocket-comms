@@ -170,6 +170,30 @@ describe('comms through the typed client over Herdr', () => {
     ).toEqual({ ok: true, value: page });
   });
 
+  it("reads a planet's preflight and chooses its autonomy level", async () => {
+    const preflight = {
+      result: 'go',
+      checks: [{ check: 'forge', passed: true, reason: "The repository is on the app's Gitea." }],
+      autonomy: { chosen: 'manual', effective: 'manual' },
+      checkedAt: 1_795_600_000_000,
+    };
+    const { fetch, calls } = herdr({
+      '/api/v1/planets/pocket-home/preflight': { status: 200, body: preflight },
+      '/api/v1/planets/pocket-home/autonomy': { status: 204 },
+      '/api/v1/agents': { status: 200, body: { needsYou: [], groups: [] } },
+    });
+    const comms = makeComms(BASE, fetch);
+
+    expect(await comms.preflight('pocket-home')).toEqual({ ok: true, value: preflight });
+    expect(await comms.chooseAutonomy('pocket-home', 'missions')).toEqual({
+      ok: true,
+      value: undefined,
+    });
+    expect(bodyText(calls[1]?.options)).toBe('{"level":"missions"}');
+    expect(calls[1]?.options?.method).toBe('PUT');
+    expect(await comms.overview()).toEqual({ ok: true, value: { needsYou: [], groups: [] } });
+  });
+
   it('says where comms cannot be reached', async () => {
     const { fetch } = herdr({ '/api/v1/missions': new Error('connection refused') });
 

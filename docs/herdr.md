@@ -15,6 +15,10 @@ two rows: the neon sign and Hide, then the tabs BRAINSTORM, PLANETS, MISSIONS an
   notes), or **Queue as hop** / **Queue as full flight** (the mission waits for Mission Control;
   notes go only with Start now). An issue on the running mission or in the queue shows that
   mission instead.
+  Each planet's header shows a preflight dot (green go, red no-go), "N running" and "N queued", and
+  **Details**, which opens the planet dialog: preflight with each check and its reason, the
+  autonomy level with its control (manual, missions, autopilot), the deploy checks and apps, the
+  planet's missions, its agents and its open issues with the start panel. Esc or Close shuts it.
 - **Missions:** Mission Control: the running mission, the queue in its order and the newest 10 of
   the mission log, with Remove, Resume, Abort, Deploy and Resume planet where the web app offers
   them. Each asks for a confirmation first.

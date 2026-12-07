@@ -7,6 +7,8 @@ import {
   agents,
   appHome,
   checking,
+  closeOverlay,
+  openOverlay,
   props,
   readTextFile,
   run,
@@ -23,6 +25,9 @@ import {
   queryOf,
 } from './logbook-model.js';
 import { controlOf, type MissionAction } from './mission-control-model.js';
+import { agentsOf, missionsOf } from './planet-model.js';
+import { planetDialog } from './ui/planet-dialog.js';
+import type { Overview, Preflight } from '@pocket-comms/comms-contract';
 import { controlTab } from './ui/control-tab.js';
 import { logTab } from './ui/log-tab.js';
 import { heroOf } from './hero-model.js';
@@ -42,10 +47,13 @@ import { CALL_TIMEOUT_MS, misunderstood, type Notice, type Outcome, timedOut } f
 import { IDLE_MS, nextTick } from './poll.js';
 import { NEON } from './theme.js';
 import { brainstormTab } from './ui/brainstorm-tab.js';
-import { issueKey, missionsTab } from './ui/missions-tab.js';
+import { issueKey, type MissionsScreen, missionsTab } from './ui/missions-tab.js';
 import { button, label, noticeLine } from './ui/parts.js';
 
 type Tab = 'brainstorm' | 'planets' | 'missions' | 'log';
+
+/** How often the PLANETS tab reads each planet's preflight; the server reuses one for 60 s. */
+const PREFLIGHT_MS = 60_000;
 
 /** The address a check renders with: it reads nothing, but draws the whole column. */
 const CHECK_SERVER = 'https://comms.invalid';
@@ -104,6 +112,14 @@ export default class PocketComms extends View {
   private logNotice: Notice | undefined;
   private logFilter: LogFilter = { kind: undefined, planet: undefined };
   private logReadAt = 0;
+  /** The planet this view shows as a dialog (props.mode "planet"), else none. */
+  private planetMode: string | undefined;
+  /** Each planet's preflight result for the PLANETS badges, read once a minute. */
+  private readonly preflights = new Map<string, 'go' | 'no-go'>();
+  private preflightsReadAt = 0;
+  /** The dialog's planet: its whole preflight and the agents overview. */
+  private preflight: typeof Preflight.Type | undefined;
+  private overview: typeof Overview.Type | undefined;
   /** The rows whose action is on its way. */
   private readonly busy = new Set<string>();
   /** The issue whose start panel is open, and its notes. */
@@ -114,6 +130,8 @@ export default class PocketComms extends View {
     // The hero reads only Herdr's live agents: no server, no reads.
     this.hero = propOf(props(), 'mode') === 'hero';
     if (this.hero) return;
+    const planet = propOf(props(), 'planet');
+    if (propOf(props(), 'mode') === 'planet' && planet !== undefined) this.planetMode = planet;
     this.server = serverOf(props()) ?? (checking() ? CHECK_SERVER : undefined);
     if (this.server === undefined) return;
     this.input = InputState.new({ placeholder: 'Tell Pi an idea…' });
@@ -125,9 +143,12 @@ export default class PocketComms extends View {
     if (checking()) return;
     this.comms = makeComms(this.server, herdrFetchOf(globalThis), tokenOf(props()));
     this.tick(cx, true);
-    cx.spawn(async () => {
-      await this.mergeKey();
-    });
+    // The column, not a planet dialog, adds the key once.
+    if (this.planetMode === undefined) {
+      cx.spawn(async () => {
+        await this.mergeKey();
+      });
+    }
   }
 
   override async close() {
@@ -157,6 +178,10 @@ export default class PocketComms extends View {
   private async read() {
     const comms = this.comms;
     if (comms === undefined || this.closed) return;
+    if (this.planetMode !== undefined) {
+      await this.readPlanet(comms, this.planetMode);
+      return;
+    }
     let notice: Notice | undefined;
     const settle = <A>(outcome: Outcome<A>): A | undefined => {
       if (outcome.ok) return outcome.value;
@@ -179,6 +204,13 @@ export default class PocketComms extends View {
       for (const planet of this.open) await this.readIssues(comms, planet);
     }
     if (this.tab === 'log' && Date.now() - this.logReadAt >= IDLE_MS) await this.readLog(comms);
+    if (this.tab === 'planets' && Date.now() - this.preflightsReadAt >= PREFLIGHT_MS) {
+      this.preflightsReadAt = Date.now();
+      for (const planet of this.planets ?? []) {
+        const outcome = await comms.preflight(planet);
+        if (outcome.ok) this.preflights.set(planet, outcome.value.result);
+      }
+    }
     // Set once, after the read, so a failure that lasts does not blink.
     this.notice = notice;
   }
@@ -251,6 +283,50 @@ export default class PocketComms extends View {
       } else this.logNotice = outcome.notice;
       cx.notify();
     });
+  }
+
+  /** The dialog's reads: preflight, Mission Control, the agents and the planet's issues. */
+  private async readPlanet(comms: Comms, planet: string) {
+    let notice: Notice | undefined;
+    const settle = <A>(outcome: Outcome<A>): A | undefined => {
+      if (outcome.ok) return outcome.value;
+      notice ??= outcome.notice;
+      return undefined;
+    };
+    const preflight = settle(await comms.preflight(planet));
+    if (preflight !== undefined) this.preflight = preflight;
+    const missions = settle(await comms.missions());
+    if (missions !== undefined) this.missions = missions;
+    const overview = settle(await comms.overview());
+    if (overview !== undefined) this.overview = overview;
+    await this.readIssues(comms, planet);
+    this.notice = notice;
+  }
+
+  /** Opens a planet's dialog over the window (spec 063). */
+  private openPlanet(planet: string) {
+    const token = tokenOf(props());
+    openOverlay({
+      mod: 'pocket-comms',
+      kind: 'dialog',
+      width: 640,
+      height: 0.85,
+      props: {
+        mode: 'planet',
+        planet,
+        server: this.server,
+        ...(token === undefined ? {} : { token }),
+      },
+    });
+  }
+
+  /** Chooses the planet's autonomy level, then reads preflight again. */
+  private chooseLevel(
+    cx: Context,
+    planet: string,
+    level: (typeof Preflight.Type)['autonomy']['chosen'],
+  ) {
+    this.act(cx, 'autonomy', (comms) => comms.chooseAutonomy(planet, level));
   }
 
   /** Asks to confirm a Mission Control action, or takes the question back. */
@@ -442,6 +518,56 @@ export default class PocketComms extends View {
     run('layout.hide', { id: propOf(props(), 'block') ?? BLOCK });
   }
 
+  /** What the PLANETS tab shows and does; the planet dialog draws its issue rows with it too. */
+  private planetsScreen(): MissionsScreen {
+    return {
+      planets:
+        this.planets === undefined
+          ? undefined
+          : planetRows({
+              planets: this.planets,
+              open: this.open,
+              issues: this.issues,
+              missions: this.missions,
+              preflights: this.preflights,
+            }),
+      notices: this.notices,
+      togglePlanet: (planet, cx) => this.togglePlanet(cx, planet),
+      openPlanet: (planet) => this.openPlanet(planet),
+      startKey: this.startKey,
+      notes: this.notes,
+      toggleStart: (planet, number, cx) => this.toggleStart(cx, planet, number),
+      startNow: (planet, number, branch, cx) => this.startNow(cx, planet, number, branch),
+      send: (planet, number, lane, cx) => this.sendOnMission(cx, planet, number, lane),
+      sizes: this.sizes,
+    };
+  }
+
+  private renderPlanet(planet: string) {
+    const issues = planetRows({
+      planets: [planet],
+      open: new Set([planet]),
+      issues: this.issues,
+      missions: this.missions,
+    })[0]?.issues;
+    const rows = this.planetsScreen();
+    return planetDialog({
+      planet,
+      preflight: this.preflight,
+      missions: missionsOf(this.missions, planet),
+      agents: agentsOf(this.overview, planet),
+      issues,
+      notice: this.notice,
+      notices: this.notices,
+      choose: (level, cx) => this.chooseLevel(cx, planet, level),
+      close: () => {
+        const overlay = propOf(props(), 'overlay');
+        if (overlay !== undefined) closeOverlay(overlay);
+      },
+      rows,
+    });
+  }
+
   private tabButton(tab: Tab, text: string) {
     const selected = this.tab === tab;
     return div()
@@ -469,6 +595,7 @@ export default class PocketComms extends View {
 
   override render() {
     if (this.hero) return heroView(heroOf(agents().map((agent) => agent.status)));
+    if (this.planetMode !== undefined) return this.renderPlanet(this.planetMode);
     const root = v_flex().size_full().relative().bg(NEON.veil).text_color(NEON.text);
     if (this.server === undefined || this.input === undefined) {
       return root
@@ -571,29 +698,7 @@ export default class PocketComms extends View {
             }),
           ),
         )
-        .when(this.tab === 'planets', (el) =>
-          el.child(
-            missionsTab({
-              planets:
-                this.planets === undefined
-                  ? undefined
-                  : planetRows({
-                      planets: this.planets,
-                      open: this.open,
-                      issues: this.issues,
-                      missions: this.missions,
-                    }),
-              notices: this.notices,
-              togglePlanet: (planet, cx) => this.togglePlanet(cx, planet),
-              startKey: this.startKey,
-              notes: this.notes,
-              toggleStart: (planet, number, cx) => this.toggleStart(cx, planet, number),
-              startNow: (planet, number, branch, cx) => this.startNow(cx, planet, number, branch),
-              send: (planet, number, lane, cx) => this.sendOnMission(cx, planet, number, lane),
-              sizes: this.sizes,
-            }),
-          ),
-        )
+        .when(this.tab === 'planets', (el) => el.child(missionsTab(this.planetsScreen())))
     );
   }
 }
