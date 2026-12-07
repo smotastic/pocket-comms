@@ -45,9 +45,12 @@ const headersOf = (input: object | undefined): Record<string, string> =>
     ),
   );
 
-const bodyOf = (input: unknown): string | Uint8Array | undefined => {
+// Every body the mod sends is JSON, so it goes to Herdr as text: the one body form Herdr's
+// fetch is sure to send as it is.
+const bodyOf = (input: unknown): string | undefined => {
   if (input === undefined || input === null) return undefined;
-  if (typeof input === 'string' || input instanceof Uint8Array) return input;
+  if (typeof input === 'string') return input;
+  if (input instanceof Uint8Array) return new TextDecoder().decode(input);
   throw new Error('Herdr can only send text or bytes.');
 };
 

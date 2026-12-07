@@ -11,7 +11,7 @@ const answering = (status: number, text: string) => {
 };
 
 describe("Herdr's fetch for the Effect client", () => {
-  it('passes the method, the string headers and the body', async () => {
+  it('passes the method, the string headers and the body as text', async () => {
     const { fetch, calls } = answering(204, '');
     const body = new TextEncoder().encode('{"text":"Hi"}');
 
@@ -24,7 +24,11 @@ describe("Herdr's fetch for the Effect client", () => {
     expect(calls).toEqual([
       {
         url: 'https://comms.example/api/v1/brainstorm/messages',
-        options: { method: 'POST', headers: { 'content-type': 'application/json' }, body },
+        options: {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: '{"text":"Hi"}',
+        },
       },
     ]);
   });

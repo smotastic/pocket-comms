@@ -173,7 +173,8 @@
               "content": {
                 "mod": "pocket-comms",
                 "props": {
-                  "server": "https://comms.example"
+                  "server": "https://comms.example",
+                  "block": "comms"
                 }
               }
             }

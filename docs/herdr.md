@@ -9,11 +9,13 @@ tabs:
   message, accept or discard a proposal (or accept it and send the issue on a mission in Pi's
   suggested lane), and start a new brainstorm. While Pi answers, the tab says so; each of Pi's
   messages shows once it is stored.
-- **Missions:** the running mission, the mission queue and the newest of the mission log. Pick a
-  planet to list its open issues and send one on a mission as a hop or a full flight.
+- **Missions:** the registered planets as a list. Click a planet to open it and see its open
+  issues; send one on a mission as a hop or a full flight. An issue on the running mission or in
+  the mission queue shows that mission instead. Click the planet again to collapse it.
 
 The column reads Pocket Comms every 2 seconds while Pi answers and every 15 seconds otherwise,
-and not while the Herdr window is hidden.
+and not while the Herdr window is hidden. A call that takes longer than 20 seconds shows that
+Pocket Comms did not answer in time.
 
 ## Install it on your Mac
 
@@ -41,6 +43,14 @@ Herdr's `main` layout.
 
 To update, run the same command again. To remove it, delete those four paths in
 `~/.config/herdr-app`.
+
+## Hide and show the column
+
+**Hide** in the column's header hides it. The command palette's **Show or hide Pocket Comms**
+brings it back (and hides it again). For a key, add a line such as
+`"cmd-shift-c": "layout.toggle:comms"` to `~/.config/herdr-app/keys.json` on the Mac. Both name
+the layout block `comms`: in a layout of your own, give the column's block that id (the Hide
+button follows the block's `block` prop, the palette entry does not).
 
 ## Check it
 

@@ -1,28 +1,58 @@
 import type { Missions } from '@pocket-comms/comms-contract';
 import type { Mission } from './comms.js';
 
-export interface MissionGroup {
-  readonly title: 'Running' | 'Queue' | 'Log';
-  readonly missions: ReadonlyArray<Mission>;
+/** An open issue as the Missions tab lists it. */
+export interface OpenIssue {
+  readonly number: number;
+  readonly title: string;
 }
 
-/** How many missions of the log the column shows: the newest ones. */
-export const LOG_SHOWN = 10;
+/** An open issue of a planet, with the mission it is on, if any. */
+export interface PlanetIssue extends OpenIssue {
+  readonly mission?: { readonly state: Mission['state']; readonly lane: Mission['lane'] };
+}
+
+/** A registered planet as the Missions tab shows it: collapsed, or open with its issues. */
+export interface PlanetRow {
+  readonly name: string;
+  readonly open: boolean;
+  /** The open issues, why there are none to list, or none read yet. */
+  readonly issues: ReadonlyArray<PlanetIssue> | string | undefined;
+}
 
 /**
- * The missions as the column groups them (spec 057, requirement 12): the running mission, the
- * mission queue in its order, then the newest of the mission log. An empty group is left out.
+ * The Missions tab (spec 057, changed by the owner on 2026-12-07): each registered planet, and
+ * under an open one its open issues, the work it can send on missions. An issue that is on the
+ * running mission or in the mission queue shows that mission instead of the send buttons.
  */
-export const groupMissions = (missions: typeof Missions.Type): ReadonlyArray<MissionGroup> => {
-  const groups: Array<MissionGroup> = [
-    { title: 'Running', missions: missions.running === undefined ? [] : [missions.running] },
-    { title: 'Queue', missions: missions.queue },
-    {
-      title: 'Log',
-      missions: [...missions.log].sort((a, b) => b.sentAt - a.sentAt).slice(0, LOG_SHOWN),
-    },
+export const planetRows = (options: {
+  readonly planets: ReadonlyArray<string>;
+  readonly open: ReadonlySet<string>;
+  readonly issues: ReadonlyMap<string, ReadonlyArray<OpenIssue> | string>;
+  readonly missions: typeof Missions.Type | undefined;
+}): ReadonlyArray<PlanetRow> => {
+  const active = [
+    ...(options.missions?.running === undefined ? [] : [options.missions.running]),
+    ...(options.missions?.queue ?? []),
   ];
-  return groups.filter((group) => group.missions.length > 0);
+  return options.planets.map((name) => {
+    const issues = options.issues.get(name);
+    return {
+      name,
+      open: options.open.has(name),
+      issues:
+        issues === undefined || typeof issues === 'string'
+          ? issues
+          : issues.map((issue) => {
+              const mission = active.find(
+                (one) => one.planet === name && one.issue.number === issue.number,
+              );
+              return mission === undefined
+                ? issue
+                : { ...issue, mission: { state: mission.state, lane: mission.lane } };
+            }),
+    };
+  });
 };
 
 /** A mission's state in words, as its badge shows it. */

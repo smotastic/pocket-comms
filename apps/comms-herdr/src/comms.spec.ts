@@ -95,6 +95,18 @@ describe('comms through the typed client over Herdr', () => {
     });
   });
 
+  it('gives up on a call that does not answer in time', async () => {
+    const silent: HerdrFetch = () => new Promise(() => undefined);
+
+    expect(await makeComms(BASE, silent, { timeoutMs: 20 }).send('hi')).toEqual({
+      ok: false,
+      notice: {
+        kind: 'timeout',
+        text: `Pocket Comms did not answer in time at ${BASE}; the action may still arrive.`,
+      },
+    });
+  });
+
   it('asks for the tailnet login on a 403', async () => {
     const { fetch } = herdr({
       '/api/v1/missions': { status: 403, body: problem(403, 'forbidden', 'Forbidden') },
