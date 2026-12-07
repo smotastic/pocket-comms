@@ -6,7 +6,15 @@ import {
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Redacted from 'effect/Redacted';
-import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { layerFile } from './file-store.js';
@@ -42,13 +50,9 @@ describe('the memory core setting file store', () => {
         token: 'ghp_secret',
       });
       const file = join(path, 'memory-core.json');
-      expect(JSON.parse(readFileSync(file, 'utf-8'))).toEqual({
-        version: 1,
-        host: 'github',
-        url: 'https://github.com/a/b.git',
-        access: 'token',
-        token: 'ghp_secret',
-      });
+      const text = readFileSync(file, 'utf-8');
+      expect(text).not.toContain('ghp_secret');
+      expect(JSON.parse(text)).toMatchObject({ version: 2, host: 'github', access: 'token' });
       expect(statSync(file).mode & 0o777).toBe(0o600);
     }),
   );
@@ -64,6 +68,46 @@ describe('the memory core setting file store', () => {
       yield* (yield* store(path)).save(setting);
 
       expect(Option.getOrThrow(yield* (yield* store(path)).load)).toEqual(setting);
+    }),
+  );
+
+  it.effect('moves an older file of the state folder here, with its token sealed', () =>
+    Effect.gen(function* () {
+      const path = folder();
+      const old = folder();
+      mkdirSync(old, { recursive: true });
+      const older = {
+        version: 1,
+        host: 'github',
+        url: 'https://github.com/a/b.git',
+        access: 'token',
+        token: 'ghp_old',
+      };
+      writeFileSync(join(old, 'memory-core.json'), JSON.stringify(older));
+
+      const settings = yield* MemoryCoreSettingsOutbound.pipe(
+        Effect.provide(layerFile({ folder: path, oldFolder: old })),
+      );
+      const setting = Option.getOrThrow(yield* settings.load);
+      expect(setting.token && Redacted.value(setting.token)).toBe('ghp_old');
+      expect(existsSync(join(old, 'memory-core.json'))).toBe(false);
+      expect(readFileSync(join(path, 'memory-core.json'), 'utf-8')).not.toContain('ghp_old');
+    }),
+  );
+
+  it.effect('reports a token that does not open with the settings key', () =>
+    Effect.gen(function* () {
+      const path = folder();
+      yield* (yield* store(path)).save({
+        host: 'github',
+        url: 'https://github.com/a/b.git',
+        access: 'token',
+        token: Redacted.make('ghp_secret'),
+      });
+      rmSync(join(path, 'settings.key'));
+
+      const error = yield* (yield* store(path)).load.pipe(Effect.flip);
+      expect(error.reason).toContain('settings key');
     }),
   );
 
