@@ -3015,43 +3015,69 @@ const MemoryCoreAccessName = Schema.Literals(['token', 'mission-bot']).annotate(
   examples: ['token'],
 });
 
+const MemoryCoreSettingSchema = Schema.Struct({
+  host: GitHostName,
+  url: Schema.String.annotate({
+    description: "The repository's clone URL.",
+    examples: ['https://github.com/smotastic/memory-core.git'],
+  }),
+  access: MemoryCoreAccessName,
+  tokenSet: Schema.Boolean.annotate({
+    description: 'A token is kept for the setting. The token itself is never answered.',
+    examples: [true],
+  }),
+});
+
+const CommitAuthorSchema = Schema.Struct({
+  name: Schema.String.annotate({ description: "The author's name.", examples: ['smotastic'] }),
+  email: Schema.String.annotate({
+    description: "The author's email, or the git host's no-reply address.",
+    examples: ['1234+smotastic@users.noreply.github.com'],
+  }),
+});
+
 export const MemoryCoreSettings = Schema.Struct({
-  setting: Schema.optional(
-    Schema.Struct({
-      host: GitHostName,
-      url: Schema.String.annotate({
-        description: "The repository's clone URL.",
-        examples: ['https://github.com/smotastic/memory-core.git'],
-      }),
-      access: MemoryCoreAccessName,
-      tokenSet: Schema.Boolean.annotate({
-        description: 'A token is kept for the setting. The token itself is never answered.',
-      }),
-    }).annotate({ description: 'The saved setting; none when no memory core is set.' }),
-  ),
+  setting: optional(MemoryCoreSettingSchema, {
+    description: 'The saved setting; none when no memory core is set.',
+    examples: [
+      {
+        host: 'github',
+        url: 'https://github.com/smotastic/memory-core.git',
+        access: 'token',
+        tokenSet: true,
+      },
+    ],
+  }),
   missionBotAvailable: Schema.Boolean.annotate({
     description:
       'The instance has a mission bot and its own Gitea, so the mission bot can be chosen.',
+    examples: [true],
   }),
-  author: Schema.optional(
-    Schema.Struct({ name: Schema.String, email: Schema.String }).annotate({
-      description: "Who the memory core's commits are by, once the token's user is known.",
-    }),
-  ),
+  author: optional(CommitAuthorSchema, {
+    description: "Who the memory core's commits are by, once the token's user is known.",
+    examples: [{ name: 'smotastic', email: '1234+smotastic@users.noreply.github.com' }],
+  }),
   status: Schema.Struct({
     state: Schema.Literals(['none', 'unchecked', 'connected', 'failing']).annotate({
       description:
         '`none`: no memory core; `unchecked`: not reached since the start; `connected`: the last check, pull or push worked; `failing`: the last pull or push failed.',
+      examples: ['connected'],
     }),
-    user: Schema.optional(
-      Schema.String.annotate({ description: 'The user the memory core is connected as.' }),
-    ),
-    reason: Schema.optional(
-      Schema.String.annotate({ description: 'Why the memory core fails, or why there is none.' }),
-    ),
-    at: Schema.optional(
-      Schema.String.annotate({ description: 'When the status was found, as an ISO time.' }),
-    ),
+    user: optional(Schema.String, {
+      description: 'The user the memory core is connected as.',
+      examples: ['smotastic'],
+    }),
+    reason: optional(Schema.String, {
+      description: 'Why the memory core fails, or why there is none.',
+      examples: ['GitHub refused the token.'],
+    }),
+    at: optional(Schema.String, {
+      description: 'When the status was found, as an ISO time.',
+      examples: ['2026-12-07T10:00:00.000Z'],
+    }),
+  }).annotate({
+    description: "The memory core's status.",
+    examples: [{ state: 'connected', user: 'smotastic', at: '2026-12-07T10:00:00.000Z' }],
   }),
 }).annotate({
   identifier: 'MemoryCoreSettings',
@@ -3075,6 +3101,7 @@ export const MemoryCoreSettingRequest = Schema.Struct({
     Schema.String.check(Schema.isMaxLength(500)).annotate({
       description:
         'The token, for the access `token`. Leave it out to keep the saved token for the same host and server.',
+      examples: ['github_pat_…'],
     }),
   ),
 }).annotate({
@@ -3180,6 +3207,7 @@ const memory = HttpApiGroup.make('memory')
     ),
     HttpApiEndpoint.get('settings', '/memory/settings', {
       success: MemoryCoreSettings,
+      error: Problems.ServiceUnavailable,
     }).annotateMerge(
       OpenApi.annotations({
         summary: "Read the memory core's setting",

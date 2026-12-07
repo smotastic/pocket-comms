@@ -2814,6 +2814,7 @@
           },
           "token": {
             "description": "The token, for the access `token`. Leave it out to keep the saved token for the same host and server.",
+            "examples": ["github_pat_…"],
             "maxLength": 500,
             "type": "string"
           },
@@ -2835,12 +2836,15 @@
             "anyOf": [
               {
                 "additionalProperties": false,
-                "description": "Who the memory core's commits are by, once the token's user is known.",
                 "properties": {
                   "email": {
+                    "description": "The author's email, or the git host's no-reply address.",
+                    "examples": ["1234+smotastic@users.noreply.github.com"],
                     "type": "string"
                   },
                   "name": {
+                    "description": "The author's name.",
+                    "examples": ["smotastic"],
                     "type": "string"
                   }
                 },
@@ -2850,17 +2854,24 @@
               {
                 "type": "null"
               }
+            ],
+            "description": "Who the memory core's commits are by, once the token's user is known.",
+            "examples": [
+              {
+                "email": "1234+smotastic@users.noreply.github.com",
+                "name": "smotastic"
+              }
             ]
           },
           "missionBotAvailable": {
             "description": "The instance has a mission bot and its own Gitea, so the mission bot can be chosen.",
+            "examples": [true],
             "type": "boolean"
           },
           "setting": {
             "anyOf": [
               {
                 "additionalProperties": false,
-                "description": "The saved setting; none when no memory core is set.",
                 "properties": {
                   "access": {
                     "description": "How Pocket Comms reaches the repository: a token, or the mission bot (only on the app's Gitea).",
@@ -2876,6 +2887,7 @@
                   },
                   "tokenSet": {
                     "description": "A token is kept for the setting. The token itself is never answered.",
+                    "examples": [true],
                     "type": "boolean"
                   },
                   "url": {
@@ -2890,48 +2902,69 @@
               {
                 "type": "null"
               }
+            ],
+            "description": "The saved setting; none when no memory core is set.",
+            "examples": [
+              {
+                "access": "token",
+                "host": "github",
+                "tokenSet": true,
+                "url": "https://github.com/smotastic/memory-core.git"
+              }
             ]
           },
           "status": {
             "additionalProperties": false,
+            "description": "The memory core's status.",
+            "examples": [
+              {
+                "at": "2026-12-07T10:00:00.000Z",
+                "state": "connected",
+                "user": "smotastic"
+              }
+            ],
             "properties": {
               "at": {
                 "anyOf": [
                   {
-                    "description": "When the status was found, as an ISO time.",
                     "type": "string"
                   },
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "When the status was found, as an ISO time.",
+                "examples": ["2026-12-07T10:00:00.000Z"]
               },
               "reason": {
                 "anyOf": [
                   {
-                    "description": "Why the memory core fails, or why there is none.",
                     "type": "string"
                   },
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "Why the memory core fails, or why there is none.",
+                "examples": ["GitHub refused the token."]
               },
               "state": {
                 "description": "`none`: no memory core; `unchecked`: not reached since the start; `connected`: the last check, pull or push worked; `failing`: the last pull or push failed.",
                 "enum": ["none", "unchecked", "connected", "failing"],
+                "examples": ["connected"],
                 "type": "string"
               },
               "user": {
                 "anyOf": [
                   {
-                    "description": "The user the memory core is connected as.",
                     "type": "string"
                   },
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "The user the memory core is connected as.",
+                "examples": ["smotastic"]
               }
             },
             "required": ["state"],
@@ -9787,6 +9820,16 @@
               }
             },
             "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
           }
         },
         "security": [],
