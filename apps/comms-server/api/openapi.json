@@ -2947,6 +2947,19 @@
         "required": ["setUp", "entries"],
         "type": "object"
       },
+      "LoginLink": {
+        "additionalProperties": false,
+        "description": "A login link (ADR 0029).",
+        "properties": {
+          "url": {
+            "description": "A one-time link, valid for 10 minutes, for a browser on the machine itself.",
+            "examples": ["http://127.0.0.1:4410/login?token=…"],
+            "type": "string"
+          }
+        },
+        "required": ["url"],
+        "type": "object"
+      },
       "MemoryChange": {
         "additionalProperties": false,
         "description": "One entry a commit changed.",
@@ -6179,6 +6192,38 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/access/login-links": {
+      "post": {
+        "description": "A one-time link that lets a browser on the machine itself use the app without Tailscale; `pocket-comms open` asks for one with the local access token.",
+        "operationId": "access.loginLink",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginLink"
+                }
+              }
+            },
+            "description": "A login link (ADR 0029)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          }
+        },
+        "security": [],
+        "summary": "Make a login link",
+        "tags": ["Access"]
+      }
+    },
     "/api/v1/activity": {
       "get": {
         "description": "What happened across the agents: new and gone agents, status changes, and the prompts and keys sent from the app.",
@@ -12817,6 +12862,10 @@
     {
       "description": "The instance's settings, set in the app and kept in the settings folder.",
       "name": "Settings"
+    },
+    {
+      "description": "Login links for the machine itself (ADR 0029).",
+      "name": "Access"
     }
   ]
 }

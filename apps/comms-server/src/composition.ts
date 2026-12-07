@@ -24,6 +24,7 @@ import {
   LogbookInbound,
   TasksInbound,
   InstanceSettingsInbound,
+  AccessInbound,
   logbookStoresLayer,
 } from '@pocket-comms/comms-application';
 import {
@@ -53,6 +54,7 @@ import {
   StatusHistory,
   Conversation,
   ServerLifecycle,
+  LocalAccess,
 } from '@pocket-comms/comms-infrastructure';
 import { speechSettings } from './config.js';
 import { LiveSettings, reloading } from './live-settings.js';
@@ -279,7 +281,8 @@ export const services = ({
     }),
     Seen.layerMemory,
     StatusHistory.layerMemory,
-    ServerLifecycle.layer({ canRestart }),
+    ServerLifecycle.layer({ port: settings.port, canRestart }),
+    LocalAccess.layerFile({ folder: settingsDir }),
   ).pipe(Layer.provideMerge(LiveSettings.layer(home)));
 };
 
@@ -323,17 +326,10 @@ const seedPlanetsLayer = (excluded: ReadonlyArray<string>) =>
 
 /** Every route of the server, with the use cases on the adapters. */
 export const server = ({ webDist, ...adapters }: ServerOptions) =>
-  Layer.unwrap(
-    LiveSettings.use((liveSettings) =>
-      Effect.succeed(
-        commsServerLayer({
-          allowedLogin: () => liveSettings.current().allowedLogin,
-          readiness: herdrReadiness,
-          ...(webDist === undefined ? {} : { webDist }),
-        }),
-      ),
-    ),
-  ).pipe(
+  commsServerLayer({
+    readiness: herdrReadiness,
+    ...(webDist === undefined ? {} : { webDist }),
+  }).pipe(
     Layer.provide([
       AgentsInbound.layer,
       TasksInbound.layer,
@@ -358,6 +354,7 @@ export const server = ({ webDist, ...adapters }: ServerOptions) =>
       ModelsInbound.layer,
       UsageInbound.layer,
       InstanceSettingsInbound.layer,
+      AccessInbound.layer,
     ]),
     // The planets, missions and Autopilot stores, as every use case sees them, write the logbook.
     Layer.provideMerge(logbookStoresLayer),

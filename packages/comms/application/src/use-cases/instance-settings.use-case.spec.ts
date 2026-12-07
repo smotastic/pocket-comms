@@ -50,6 +50,7 @@ const setup = (
       }),
   });
   const lifecycle = Layer.succeed(ServerLifecycleOutbound, {
+    port: 4410,
     canRestart,
     restart: Effect.sync(() => void restarts.push(true)),
   });

@@ -29,6 +29,10 @@ import {
   MemoryCoreSettingsStoreError,
   MemoryCoreSettingsInbound,
   InstanceSettingsInbound,
+  AccessInbound,
+  InstanceSettingsOutbound,
+  LocalAccessOutbound,
+  ServerLifecycleOutbound,
   RestartUnavailableError,
   MemoryInbound,
   InvestigationExistsError,
@@ -85,6 +89,7 @@ import { TranscriberNotSetUp, TranscriberUnavailable } from '@smotastic/pocket-a
 import { PushKeys, PushStoreError, PushSubscriptions } from '@smotastic/pocket-push';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
 import * as Stream from 'effect/Stream';
 import { HttpRouter, HttpServer } from 'effect/http';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -133,6 +138,48 @@ afterEach(async () => {
   dispose = undefined;
 });
 
+/**
+ * Access as the server decides it, on fake stores: the allowed login `smotastic@`, the port 4410,
+ * the local access token `access-token`, and the login token `login-token`, which opens once.
+ */
+const accessLayer = AccessInbound.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      Layer.succeed(InstanceSettingsOutbound, {
+        home: '/home/me',
+        current: Effect.succeed({
+          values: { allowedLogin: 'smotastic@' },
+          secrets: {},
+          unreadable: [],
+          problem: undefined,
+        }),
+        changes: Stream.empty,
+        save: () => Effect.die('not used'),
+      }),
+      Layer.effect(
+        LocalAccessOutbound,
+        Effect.sync(() => {
+          const unused = new Set(['login-token']);
+          return LocalAccessOutbound.of({
+            newLoginToken: Effect.succeed('login-token'),
+            redeem: (token) =>
+              Effect.sync(() =>
+                unused.delete(token) ? Option.some('session-cookie') : Option.none(),
+              ),
+            hasSession: (cookie) => Effect.succeed(cookie === 'session-cookie'),
+            isAccessToken: (token) => Effect.succeed(token === 'access-token'),
+          });
+        }),
+      ),
+      Layer.succeed(ServerLifecycleOutbound, {
+        port: 4410,
+        canRestart: false,
+        restart: Effect.void,
+      }),
+    ),
+  ),
+);
+
 /** The whole server on a mock of the use cases; `call` sends the allowed login unless told not to. */
 const serve = (
   inbound: Partial<AgentsInbound['Service']>,
@@ -165,7 +212,6 @@ const serve = (
 ) => {
   const app = HttpRouter.toWebHandler(
     commsServerLayer({
-      allowedLogin: () => 'smotastic@',
       readiness: Effect.void,
       ...(web === undefined ? {} : { webDist: web }),
     }).pipe(
@@ -198,15 +244,22 @@ const serve = (
           Layer.mock(InstanceSettingsInbound, instanceSettings),
         ),
       ),
+      Layer.provide(accessLayer),
       Layer.provide(HttpServer.layerServices),
     ),
     { disableLogger: true },
   );
   dispose = app.dispose;
-  return (path: string, init: RequestInit & { readonly login?: string | null } = {}) => {
+  return (
+    path: string,
+    init: RequestInit & { readonly login?: string | null; readonly host?: string } = {},
+  ) => {
     const headers = new Headers(init.headers);
     if (init.login !== null) headers.set('tailscale-user-login', init.login ?? 'smotastic@github');
-    return app.handler(new Request(`http://localhost${path}`, { ...init, headers }));
+    if (init.host !== undefined) headers.set('host', init.host);
+    return app.handler(
+      new Request(`http://${init.host ?? 'localhost'}${path}`, { ...init, headers }),
+    );
   };
 };
 
@@ -252,6 +305,73 @@ describe('the Tailscale identity check', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(overview);
+  });
+});
+
+describe('access on the machine itself', () => {
+  const local = { login: null, host: '127.0.0.1:4410' } as const;
+
+  it('lets a program in with the local access token, and no other token', async () => {
+    const call = serve({ overview: Effect.succeed(overview) });
+    const withToken = (token: string) =>
+      call('/api/v1/agents', { ...local, headers: { authorization: `Bearer ${token}` } });
+    expect((await withToken('access-token')).status).toBe(200);
+    expect((await withToken('wrong')).status).toBe(403);
+  });
+
+  it('refuses a request with neither a cookie nor a token', async () => {
+    const call = serve({ overview: Effect.succeed(overview) });
+    expect((await call('/api/v1/agents', local)).status).toBe(403);
+  });
+
+  it('turns a login link into a cookie once, and the cookie lets the browser in', async () => {
+    const call = serve({ overview: Effect.succeed(overview) });
+    const opened = await call('/login?token=login-token', local);
+    expect(opened.status).toBe(303);
+    expect(opened.headers.get('location')).toBe('/');
+    const cookie = opened.headers.get('set-cookie') ?? '';
+    expect(cookie).toContain('comms_session=session-cookie');
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('SameSite=Strict');
+
+    const again = await call('/login?token=login-token', local);
+    expect(again.status).toBe(403);
+    expect(await again.text()).toContain('pocket-comms open');
+
+    const withCookie = { ...local, headers: { cookie: 'comms_session=session-cookie' } };
+    expect((await call('/api/v1/agents', withCookie)).status).toBe(200);
+  });
+
+  it('refuses the cookie on another host name or from another origin (DNS rebinding)', async () => {
+    const call = serve({ overview: Effect.succeed(overview) });
+    const cookie = 'comms_session=session-cookie';
+    const rebound = await call('/api/v1/agents', {
+      login: null,
+      host: 'evil.test:4410',
+      headers: { cookie },
+    });
+    expect(rebound.status).toBe(403);
+    const foreign = await call('/api/v1/agents', {
+      ...local,
+      headers: { cookie, origin: 'http://evil.test' },
+    });
+    expect(foreign.status).toBe(403);
+  });
+
+  it('opens no login link through Tailscale', async () => {
+    const call = serve({});
+    expect((await call('/login?token=login-token', { host: 'mini.tail.ts.net' })).status).toBe(403);
+  });
+
+  it('makes a login link for a program with the local access token', async () => {
+    const call = serve({});
+    const response = await call('/api/v1/access/login-links', {
+      ...local,
+      method: 'POST',
+      headers: { authorization: 'Bearer access-token' },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ url: 'http://127.0.0.1:4410/login?token=login-token' });
   });
 });
 
