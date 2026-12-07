@@ -6,7 +6,9 @@ install it is in [docs/herdr.md](../../docs/herdr.md).
 - **A client like the web app.** It reaches comms only through the contract's typed client
   (`type:device`, dependency-cruiser's `no-server-code-in-device`). A new call goes through
   `src/comms.ts`; a new endpoint goes into the contract first.
-- **The Herdr engine is not a browser.** No DOM, no Node, no `setTimeout`, no streams.
+- **The Herdr engine is not a browser.** No DOM, no Node, no streams. `setTimeout` exists but
+  throws, so never use an Effect timer (`Effect.timeout`, `Effect.sleep`, `Schedule`); time with
+  `cx.timer` in the view (`comms.spec.ts` proves the client works with a throwing `setTimeout`).
   `src/platform.ts` adds UTF-8 text encoding and an `AbortController`; `main.ts` imports it first.
   Herdr's `fetch` answers without headers: each endpoint the mod calls must answer one content
   type per status. It cannot follow server-sent events: read endpoints answer once.

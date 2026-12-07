@@ -27,15 +27,9 @@ export type Decision = typeof ProposalDecisionRequest.Type;
  * Pocket Comms for the Herdr mod: the contract's typed client over Herdr's `fetch` (ADR 0027).
  * Every call answers with its value or the notice the column shows.
  */
-/** How long a call may take before the column says comms did not answer. */
-export const CALL_TIMEOUT_MS = 20_000;
-
-export const makeComms = (
-  baseUrl: string,
-  herdrFetch: HerdrFetch,
-  options: { readonly timeoutMs?: number } = {},
-) => {
-  const timeoutMs = options.timeoutMs ?? CALL_TIMEOUT_MS;
+// No Effect timer here (`Effect.timeout`, `Effect.sleep`): they call `setTimeout`, which throws
+// in the Herdr engine. The view limits a call's time with Herdr's own `cx.timer`.
+export const makeComms = (baseUrl: string, herdrFetch: HerdrFetch) => {
   const runtime = ManagedRuntime.make(
     FetchHttpClient.layer.pipe(
       Layer.provide(Layer.succeed(FetchHttpClient.Fetch, toFetch(herdrFetch))),
@@ -50,17 +44,6 @@ export const makeComms = (
       client.pipe(
         Effect.flatMap(request),
         Effect.map((value): Outcome<A> => ({ ok: true, value })),
-        Effect.timeoutOrElse({
-          duration: timeoutMs,
-          orElse: () =>
-            Effect.succeed<Outcome<A>>({
-              ok: false,
-              notice: {
-                kind: 'timeout',
-                text: `Pocket Comms did not answer in time at ${baseUrl}; the action may still arrive.`,
-              },
-            }),
-        }),
         Effect.catch((error) =>
           Effect.succeed<Outcome<A>>({ ok: false, notice: noticeOf(baseUrl, error) }),
         ),

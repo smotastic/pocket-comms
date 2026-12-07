@@ -14,7 +14,7 @@ import {
 import { type Comms, type Lane, makeComms, type Proposal } from './comms.js';
 import { herdrFetchOf } from './herdr-fetch.js';
 import { type OpenIssue, planetRows } from './missions-model.js';
-import type { Notice, Outcome } from './notice.js';
+import { CALL_TIMEOUT_MS, misunderstood, type Notice, type Outcome, timedOut } from './notice.js';
 import { IDLE_MS, nextTick } from './poll.js';
 import { NEON } from './theme.js';
 import { brainstormTab } from './ui/brainstorm-tab.js';
@@ -93,11 +93,8 @@ export default class PocketComms extends View {
     cx.spawn(async (cx) => {
       try {
         if (read) await this.read();
-      } catch {
-        this.notice = {
-          kind: 'refused',
-          text: 'Pocket Comms answered something this mod does not understand.',
-        };
+      } catch (error) {
+        this.notice = { kind: 'refused', text: misunderstood(error) };
       }
       if (this.closed) return;
       cx.notify();
@@ -146,13 +143,25 @@ export default class PocketComms extends View {
     this.notices.delete(key);
     // Show at once that the action is on its way.
     cx.notify();
+    const server = this.server ?? '';
     cx.spawn(async (cx) => {
+      // A call with no answer in time ends as a timeout, by Herdr's timer (Effect's would throw).
+      let timer: Task | undefined;
+      const late = new Promise<Outcome<A>>((resolve) => {
+        timer = cx.timer.after(CALL_TIMEOUT_MS, () =>
+          resolve({ ok: false, notice: timedOut(server) }),
+        );
+      });
       try {
-        const outcome = await action(comms);
+        const outcome = await Promise.race([action(comms), late]);
         if (!outcome.ok) this.notices.set(key, outcome.notice);
         await after(outcome, comms);
         await this.read();
+      } catch (error) {
+        this.notices.set(key, { kind: 'refused', text: misunderstood(error) });
+        await after({ ok: false, notice: { kind: 'refused', text: misunderstood(error) } }, comms);
       } finally {
+        timer?.cancel();
         cx.notify();
       }
     });
