@@ -48,8 +48,9 @@ export interface SocketOptions {
    */
   readonly shellWait?: Duration.Input;
   /**
-   * The pause between two keys of one `sendKeys`. Claude's dialog reads keys that arrive together
-   * as one input and ignores it, so each key goes alone. Default 50 ms.
+   * The pause between two keys of one `sendKeys`, and after typed text. Claude's dialog reads keys
+   * that arrive together as one input and ignores it, and loses a key that arrives with typed
+   * text, so each key and each text goes alone. Default 50 ms.
    */
   readonly keyGap?: Duration.Input;
 }
@@ -445,7 +446,7 @@ export const layerSocket = ({
           Effect.andThen(
             request('pane.send_text', { pane_id: paneId, text }, Schema.Unknown, paneId),
           ),
-          Effect.asVoid,
+          Effect.andThen(Effect.sleep(keyGap)),
           Effect.withSpan('Herdr.typeText'),
         ),
       sendKeys: (paneId, keys) =>

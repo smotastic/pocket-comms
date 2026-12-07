@@ -46,7 +46,10 @@ export interface SocketOptions {
   readonly relistInterval?: Duration.Input;
   /** Extra arguments for every agent the app starts (`COMMS_AGENT_ARGS`). Default none. */
   readonly agentArgs?: ReadonlyArray<string>;
-  /** The pause between two keys of one `sendKeys`. Default 50 ms. */
+  /**
+   * The pause between two keys of one `sendKeys`, and after typed text: Claude's dialog loses a
+   * key that arrives with the text before it. Default 50 ms.
+   */
   readonly keyGap?: Duration.Input;
   /** The protocol generation the adapter speaks. Default 1, hc 0.1's. */
   readonly generation?: number;
@@ -652,7 +655,11 @@ export const layerSocket = ({
         ),
       readAgent,
       prompt,
-      typeText: (paneId, text) => input(paneId, [text]).pipe(Effect.withSpan('Hc.typeText')),
+      typeText: (paneId, text) =>
+        input(paneId, [text]).pipe(
+          Effect.andThen(Effect.sleep(keyGap)),
+          Effect.withSpan('Hc.typeText'),
+        ),
       sendKeys: (paneId, keys) =>
         input(
           paneId,

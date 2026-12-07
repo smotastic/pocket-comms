@@ -118,6 +118,8 @@ The older files still name a planet `project`, the word from before spec 034.
   `answerSteps`, `chatKeys` and their tests together; never widen the keys API for it (`5`, `6`
   and `tab` are server-only dialog keys). The dialog ignores keys that reach it together as
   one input, so `sendKeys` sends each key in a request of its own, a pause (`keyGap`) apart.
+  It also loses a key that reaches it with typed text (#214), so `typeText` waits `keyGap`
+  after the text too.
 - Claude Code writes a waiting `AskUserQuestion` call to its session file only once it is
   answered, so the waiting call comes from the server's Claude hook
   (`apps/comms-server/src/claude-hook.ts`, its work in `claude-questions.ts`), which keeps it in
