@@ -37,9 +37,19 @@ List the notes for your planet (this also lists the notes for every planet), rea
 and read the bodies that matter for your work:
 
 ```sh
-base="${COMMS_URL:-https://$(tailscale status --json | jq -r '.Self.DNSName | rtrimstr(".")')}"
+# The server: COMMS_URL, else this machine's own with the local access token, else Tailscale.
+settings="${COMMS_SETTINGS_DIR:-$HOME/.config/pocket-comms}"
+auth=()
+if [ -n "${COMMS_URL:-}" ]; then
+  base="$COMMS_URL"
+elif [ -r "$settings/access-token" ]; then
+  base="http://127.0.0.1:$(jq -r '.values.port // "4410"' "$settings/settings.json" 2>/dev/null || echo 4410)"
+  auth=(-H "Authorization: Bearer $(cat "$settings/access-token")")
+else
+  base="https://$(tailscale status --json | jq -r '.Self.DNSName | rtrimstr(".")')"
+fi
 planet="$(basename "$(git remote get-url origin 2>/dev/null)" .git)"
-curl -sS -G "$base/api/v1/memory/notes" --data-urlencode "planet=$planet" \
+curl -sS "${auth[@]}" -G "$base/api/v1/memory/notes" --data-urlencode "planet=$planet" \
   | jq -r '.notes[] | "\(.id)\t\(.planet // "all")\t\(.summary)"'
 ```
 
@@ -47,7 +57,7 @@ Narrow the list with `--data-urlencode "tag=<tag>"` or search the title, summary
 with `--data-urlencode "q=<text>"`. Read one note:
 
 ```sh
-curl -sS "$base/api/v1/memory/notes/<id>" | jq -r '.body'
+curl -sS "${auth[@]}" "$base/api/v1/memory/notes/<id>" | jq -r '.body'
 ```
 
 When a note you read is wrong or out of date, fix it (replace) or delete it in the same task.
@@ -65,7 +75,7 @@ When a note you read is wrong or out of date, fix it (replace) or delete it in t
 
 ```sh
 id='<id>'
-answer="$(curl -sS -w '\n%{http_code}' -X POST "$base/api/v1/memory/notes" \
+answer="$(curl -sS "${auth[@]}" -w '\n%{http_code}' -X POST "$base/api/v1/memory/notes" \
   -H 'content-type: application/json' \
   -d "$(jq -n --arg id "$id" --arg summary '<one line>' --arg planet "$planet" \
     --rawfile body note.md \
@@ -79,7 +89,7 @@ Use `planet: null` (`--argjson planet null`) for a note about every planet or no
 Replace a note as a whole (its `created` stays) with the same body shape, without `id`:
 
 ```sh
-curl -sS -w '\n%{http_code}' -X PUT "$base/api/v1/memory/notes/$id" \
+curl -sS "${auth[@]}" -w '\n%{http_code}' -X PUT "$base/api/v1/memory/notes/$id" \
   -H 'content-type: application/json' \
   -d "$(jq -n --arg summary '<one line>' --arg planet "$planet" --rawfile body note.md \
     '{summary: $summary, planet: $planet, tags: ["<tag>"], body: $body}')"
@@ -88,7 +98,7 @@ curl -sS -w '\n%{http_code}' -X PUT "$base/api/v1/memory/notes/$id" \
 Delete one:
 
 ```sh
-curl -sS -w '\n%{http_code}' -X DELETE "$base/api/v1/memory/notes/$id"
+curl -sS "${auth[@]}" -w '\n%{http_code}' -X DELETE "$base/api/v1/memory/notes/$id"
 ```
 
 ## Read the answer
@@ -116,6 +126,7 @@ that nothing is worth a note. Say in one line which notes you wrote, changed or 
 
 ## Notes
 
-- `COMMS_URL` overrides the server's address, such as `https://host.tailnet.ts.net`. Without it
+- `COMMS_URL` overrides the server's address, such as `https://host.tailnet.ts.net`. Without it, on the server's own machine the skill uses `127.0.0.1` with the local access token of the settings folder (`COMMS_SETTINGS_DIR`, default `~/.config/pocket-comms`); elsewhere
   the address is this machine's tailnet name.
-- The request carries no token: the owner's Tailscale login is the only access check.
+- Through Tailscale the request carries no token: the owner's Tailscale login is the access
+  check. On the server's own machine it sends the local access token instead.

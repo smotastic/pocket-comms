@@ -21,8 +21,18 @@ block.
 worktree="$(git rev-parse --show-toplevel)"
 planet="$(basename "$(git remote get-url origin)" .git)"
 archive="$worktree.flight-archive"
-base="${COMMS_URL:-https://$(tailscale status --json | jq -r '.Self.DNSName | rtrimstr(".")')}"
-archive_url="$(curl -fsS "$base/api/v1/flight-archive" | jq -r '.url // empty')"
+# The server: COMMS_URL, else this machine's own with the local access token, else Tailscale.
+settings="${COMMS_SETTINGS_DIR:-$HOME/.config/pocket-comms}"
+auth=()
+if [ -n "${COMMS_URL:-}" ]; then
+  base="$COMMS_URL"
+elif [ -r "$settings/access-token" ]; then
+  base="http://127.0.0.1:$(jq -r '.values.port // "4410"' "$settings/settings.json" 2>/dev/null || echo 4410)"
+  auth=(-H "Authorization: Bearer $(cat "$settings/access-token")")
+else
+  base="https://$(tailscale status --json | jq -r '.Self.DNSName | rtrimstr(".")')"
+fi
+archive_url="$(curl -fsS "${auth[@]}" "$base/api/v1/flight-archive" | jq -r '.url // empty')"
 ```
 
 When `archive_url` is empty (the instance names no flight archive, or Pocket Comms did not
