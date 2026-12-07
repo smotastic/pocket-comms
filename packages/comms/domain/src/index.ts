@@ -6,7 +6,13 @@ export {
   type Agent,
   type ConversationFormat,
 } from './agent.js';
-export { isAllowedLogin } from './access.js';
+export {
+  decideAccess,
+  isAllowedLogin,
+  type AccessDecision,
+  type AccessFacts,
+  type AccessRules,
+} from './access.js';
 export {
   defaultOf,
   INSTANCE_SETTINGS,

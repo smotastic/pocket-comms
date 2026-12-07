@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@effect/vitest';
-import { isAllowedLogin } from './access.js';
+import { decideAccess, isAllowedLogin } from './access.js';
 
 describe('isAllowedLogin', () => {
   it.each(['smotastic@github', 'smotastic@passkey'])(
@@ -30,5 +30,64 @@ describe('isAllowedLogin', () => {
   it('lets nobody in when the allowed login is empty or only a provider', () => {
     expect(isAllowedLogin('@github', '@')).toBe(false);
     expect(isAllowedLogin('anyone@github', '')).toBe(false);
+  });
+});
+
+describe('decideAccess', () => {
+  const rules = { allowedLogin: 'smotastic@' as string | undefined, port: 4410 };
+  const local = {
+    login: undefined,
+    host: '127.0.0.1:4410',
+    origin: undefined,
+    validCookie: false,
+    validToken: false,
+  };
+
+  it('lets the allowed Tailscale login in, and no other', () => {
+    expect(
+      decideAccess({ ...local, host: 'mini.tail.ts.net', login: 'smotastic@github' }, rules),
+    ).toBe('tailscale');
+    expect(decideAccess({ ...local, host: 'mini.tail.ts.net', login: 'other@github' }, rules)).toBe(
+      'refused',
+    );
+  });
+
+  it('refuses every Tailscale login without an allowed login', () => {
+    expect(
+      decideAccess({ ...local, login: 'smotastic@github' }, { ...rules, allowedLogin: undefined }),
+    ).toBe('refused');
+  });
+
+  it('never takes a cookie or a token on a request through Tailscale', () => {
+    expect(
+      decideAccess({ ...local, login: 'other@github', validCookie: true, validToken: true }, rules),
+    ).toBe('refused');
+  });
+
+  it('takes the local access token and the login cookie on the machine itself', () => {
+    expect(decideAccess({ ...local, validToken: true }, rules)).toBe('token');
+    expect(decideAccess({ ...local, host: 'localhost:4410', validCookie: true }, rules)).toBe(
+      'cookie',
+    );
+    expect(
+      decideAccess({ ...local, validCookie: true, origin: 'http://127.0.0.1:4410' }, rules),
+    ).toBe('cookie');
+  });
+
+  it('refuses a cookie from a page on another origin, and any other host name', () => {
+    expect(decideAccess({ ...local, validCookie: true, origin: 'http://evil.test' }, rules)).toBe(
+      'refused',
+    );
+    expect(decideAccess({ ...local, host: 'evil.test:4410', validCookie: true }, rules)).toBe(
+      'refused',
+    );
+    expect(decideAccess({ ...local, host: '127.0.0.1:9999', validToken: true }, rules)).toBe(
+      'refused',
+    );
+    expect(decideAccess({ ...local, host: undefined, validToken: true }, rules)).toBe('refused');
+  });
+
+  it('refuses a local request with neither', () => {
+    expect(decideAccess(local, rules)).toBe('refused');
   });
 });
