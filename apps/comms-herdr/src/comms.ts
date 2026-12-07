@@ -56,8 +56,8 @@ export const makeComms = (
             Effect.succeed<Outcome<A>>({
               ok: false,
               notice: {
-                kind: 'unreachable',
-                text: `Pocket Comms did not answer in time at ${baseUrl}.`,
+                kind: 'timeout',
+                text: `Pocket Comms did not answer in time at ${baseUrl}; the action may still arrive.`,
               },
             }),
         }),
