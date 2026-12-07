@@ -14,7 +14,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { serverAddress, withServer } from './address.mjs';
+import { pathToFileURL } from 'node:url';
 
 const root = process.cwd();
 const built = join(root, 'apps/comms-herdr/dist/herdr-app');
@@ -37,16 +37,34 @@ const tailnetName = () => {
 
 if (process.stdout.isTTY) fail('the tar goes to stdout: pipe it into `tar -xz`.');
 
-// The build's own output goes to stderr, so stdout carries only the tar.
-execFileSync('pnpm', ['exec', 'nx', 'run', 'comms-herdr:build'], {
-  cwd: root,
-  stdio: ['ignore', process.stderr, process.stderr],
-});
+// The build's own output goes to stderr, so stdout carries only the tar. The server's build gives
+// the address rules the released `pocket-comms herdr` uses too.
+execFileSync(
+  'pnpm',
+  ['exec', 'nx', 'run-many', '-t', 'build', '-p', 'comms-herdr', 'comms-server'],
+  {
+    cwd: root,
+    stdio: ['ignore', process.stderr, process.stderr],
+  },
+);
 if (!existsSync(built)) fail(`the build wrote no ${built}.`);
 
-const server = serverAddress({ commsUrl: process.env['COMMS_URL'], tailnetName: tailnetName() });
-if (server === undefined)
-  fail('no server address: set COMMS_URL or log this host in to Tailscale.');
+const { herdrServer, withServer } = await import(
+  pathToFileURL(join(root, 'apps/comms-server/dist/cli/herdr.js')).href
+);
+// COMMS_TOKEN: the local access token of a server without Tailscale (ADR 0029).
+const token = process.env['COMMS_TOKEN']?.trim() || undefined;
+const found = herdrServer({
+  server: process.env['COMMS_URL'],
+  tailnetName: tailnetName(),
+  tailscaleLogin: true,
+  port: 4410,
+  token: undefined,
+  local: false,
+});
+if (found === undefined) fail('no server address: set COMMS_URL or log this host in to Tailscale.');
+const target = token === undefined ? found : { ...found, token };
+const server = target.server;
 
 const stage = mkdtempSync(join(tmpdir(), 'herdr-pack-'));
 try {
@@ -56,10 +74,8 @@ try {
   rmSync(join(stage, 'mods/pocket-comms/jsconfig.json'), { force: true });
   const layoutFile = join(stage, 'layouts/pocket-comms.json');
   const layout = JSON.parse(readFileSync(layoutFile, 'utf8'));
-  // COMMS_TOKEN: the local access token of a server without Tailscale (ADR 0029).
-  const token = process.env['COMMS_TOKEN']?.trim() || undefined;
   // A layout with the token is for its owner only; the tar keeps the mode.
-  writeFileSync(layoutFile, `${JSON.stringify(withServer(layout, server, token), null, 2)}\n`, {
+  writeFileSync(layoutFile, `${JSON.stringify(withServer(layout, target), null, 2)}\n`, {
     mode: token === undefined ? 0o644 : 0o600,
   });
   if (token !== undefined) chmodSync(layoutFile, 0o600);
