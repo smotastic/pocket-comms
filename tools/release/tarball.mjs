@@ -99,7 +99,6 @@ for (const required of [
   'skills',
   'mission/claude-settings.json',
   'node_modules/effect',
-  'comms.env.example',
 ]) {
   if (!existsSync(join(stage, required))) throw new Error(`The release has no ${required}.`);
 }

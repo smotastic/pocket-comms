@@ -1,5 +1,6 @@
+import { validateSetting } from '@pocket-comms/comms-domain';
+import * as Result from 'effect/Result';
 import { basename, dirname, join } from 'node:path';
-import { configFilePath, parseConfigFile } from '../config-file.js';
 import {
   installPaths,
   MINIMUM_NODE,
@@ -14,8 +15,30 @@ import {
   systemdUnit,
 } from './service.js';
 
-// The flows of the `pocket-comms` command (spec 044, ADR 0025). Every side effect goes through
-// `System`, so the tests run each flow on a fake machine.
+// The flows of the `pocket-comms` command (ADR 0025, ADR 0028, ADR 0029). Every side effect goes
+// through `System`, so the tests run each flow on a fake machine.
+
+/** The settings folder as the command sees it. */
+export interface OpenedSettings {
+  readonly folder: string;
+  /** The folder had no settings file before: the one-time import ran. */
+  readonly fresh: boolean;
+  /** The environment names the import copied. */
+  readonly imported: ReadonlyArray<string>;
+  readonly port: number;
+  readonly allowedLogin: string | undefined;
+}
+
+/** The settings folder: opened with the one-time import, read, and written. */
+export interface SettingsFolder {
+  /** Opens it, with the one-time import of the environment and `comms.env` when it is new. */
+  readonly open: () => Promise<OpenedSettings>;
+  /** Reads it without changing anything; undefined when it has no settings file. */
+  readonly peek: () => OpenedSettings | undefined;
+  readonly save: (values: Readonly<Record<string, string>>) => Promise<void>;
+  /** The local access token the server made, or undefined before its first start. */
+  readonly accessToken: () => string | undefined;
+}
 
 /** What the command does to the machine. */
 export interface System {
@@ -57,10 +80,21 @@ export interface System {
   readonly linkSkills: (from: string) => void;
   /** A new empty folder inside `parent`. */
   readonly tempFolder: (parent: string) => string;
+  readonly settings: SettingsFolder;
+  /** Asks the owner on the terminal; undefined without a terminal. */
+  readonly ask: (question: string) => Promise<string | undefined>;
+  /** A new login link of the server on `port`, asked with the local access token. */
+  readonly loginLink: (port: number, token: string) => Promise<string | undefined>;
+}
+
+/** The options of `install`. */
+export interface InstallOptions {
+  readonly port?: string | undefined;
+  readonly login?: string | undefined;
 }
 
 const DEFAULT_PORT = 4410;
-/** The server answers 403 to a request without the Tailscale login: it is up and checks it. */
+/** The server answers 403 to a request without access: it is up and checks it. */
 const UP = 403;
 const PROBES = 120;
 const PROBE_INTERVAL = 500;
@@ -69,36 +103,76 @@ const BOOTOUT_CHECKS = 20;
 export const UNPACK_PREFIX = '.unpack-';
 const PARTIAL_SUFFIX = '.partial';
 
-interface Settings {
-  readonly config: string;
-  readonly port: number;
-}
-
-/** Reads the configuration file and checks what the command needs before it changes anything. */
-const prerequisites = (system: System): Settings | string => {
+/** Checks what the command needs before it changes anything. */
+const prerequisites = (system: System): string | undefined => {
   if (!nodeVersionSupported(system.node.version)) {
     return `Pocket Comms needs Node.js ${MINIMUM_NODE} or newer; this is ${system.node.version}.`;
   }
   if (system.run('git', ['--version']).code !== 0) return 'git is not installed.';
-  const { path } = configFilePath(system.env, system.home);
-  const text = system.readText(path);
-  if (text === undefined) {
-    return `The configuration file ${path} does not exist. Copy comms.env.example there and fill it in.`;
+  return undefined;
+};
+
+/** A value for a setting: the flag, else the owner's answer, else the default. */
+const chosen = async (
+  system: System,
+  key: 'port' | 'allowedLogin',
+  flag: string | undefined,
+  question: string,
+  fallback: string,
+): Promise<string | { readonly problem: string }> => {
+  const raw = flag ?? (await system.ask(question)) ?? '';
+  if (raw.trim() === '') return fallback;
+  const result = validateSetting(key, raw);
+  return Result.isSuccess(result)
+    ? result.success
+    : { problem: result.failure.issues.map((issue) => issue.message).join(' ') };
+};
+
+/**
+ * Opens the settings folder; a new one gets the port and the Tailscale login the import did not
+ * set, from the flags or the owner's answers. An existing settings file is kept as it is.
+ */
+const settingsFor = async (
+  system: System,
+  options: InstallOptions,
+): Promise<OpenedSettings | string> => {
+  const opened = await system.settings.open();
+  if (!opened.fresh) {
+    if (options.port !== undefined || options.login !== undefined) {
+      system.out(`The settings in ${opened.folder} are kept; change them in the app.`);
+    }
+    return opened;
   }
-  const parsed = parseConfigFile(text);
-  if (parsed._tag === 'BadLine') {
-    return `Line ${parsed.line} of the configuration file ${path} is not KEY=value.`;
+  const values: Record<string, string> = {};
+  if (!opened.imported.includes('COMMS_PORT')) {
+    const port = await chosen(
+      system,
+      'port',
+      options.port,
+      `Port of the server [${DEFAULT_PORT}]: `,
+      String(DEFAULT_PORT),
+    );
+    if (typeof port !== 'string') return `The port: ${port.problem}`;
+    if (port !== String(DEFAULT_PORT)) values['port'] = port;
   }
-  if ((parsed.values['COMMS_ALLOWED_LOGIN'] ?? '').trim() === '') {
-    return `Set COMMS_ALLOWED_LOGIN in ${path}: the Tailscale login that may use the app.`;
+  if (!opened.imported.includes('COMMS_ALLOWED_LOGIN')) {
+    const login = await chosen(
+      system,
+      'allowedLogin',
+      options.login,
+      'Tailscale login that may use the app, such as you@github (empty: this machine only): ',
+      '',
+    );
+    if (typeof login !== 'string') return `The Tailscale login: ${login.problem}`;
+    if (login !== '') values['allowedLogin'] = login;
   }
-  // The service sees the file, not this shell, so the port comes from the file.
-  const portText = parsed.values['COMMS_PORT'] ?? '';
-  const port = portText.trim() === '' ? DEFAULT_PORT : Number(portText);
-  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
-    return `COMMS_PORT is not a port number: ${portText}.`;
-  }
-  return { config: path, port };
+  if (Object.keys(values).length === 0) return opened;
+  await system.settings.save(values);
+  return {
+    ...opened,
+    port: values['port'] === undefined ? opened.port : Number(values['port']),
+    allowedLogin: values['allowedLogin'] ?? opened.allowedLogin,
+  };
 };
 
 /** The release's version, from its `VERSION` file. */
@@ -142,11 +216,12 @@ const place = (
   return { release, added: true };
 };
 
-/** Runs the release's migration step (ADR 0024); it does nothing without a database. */
-const migrate = (system: System, release: string, settings: Settings) => {
-  const { code, output } = system.run(system.node.path, [join(release, 'dist', 'migrate.js')], {
-    COMMS_CONFIG: settings.config,
-  });
+/**
+ * Runs the release's migration step (ADR 0024) with the database URL of the settings folder; it
+ * does nothing without a database.
+ */
+const migrate = (system: System, release: string) => {
+  const { code, output } = system.run(system.node.path, [join(release, 'dist', 'migrate.js')]);
   if (output.trim() !== '') system.out(output.trimEnd());
   return code === 0;
 };
@@ -164,14 +239,18 @@ const startService = async (
   system: System,
   service: Service,
   paths: InstallPaths,
-  settings: Settings,
 ): Promise<string | undefined> => {
   const serviceSettings = {
     node: system.node.path,
     current: paths.current,
-    config: settings.config,
     path: [dirname(system.node.path), system.env['PATH'] ?? '/usr/bin:/bin'].join(':'),
     log: service.log,
+    // The service keeps the folders the command used.
+    folders: Object.fromEntries(
+      ['COMMS_SETTINGS_DIR', 'COMMS_STATE_DIR']
+        .map((name): [string, string] => [name, system.env[name]?.trim() ?? ''])
+        .filter(([, value]) => value !== ''),
+    ),
   };
   system.ensureFolder(dirname(service.log));
   if (service.kind === 'launchd') {
@@ -211,26 +290,46 @@ const switchAndStart = async (
   system: System,
   paths: InstallPaths,
   release: string,
-  settings: Settings,
+  port: number,
 ): Promise<string | undefined> => {
   const service = serviceOf(system.platform, system.home);
   system.pointLink(paths.current, release);
   system.linkSkills(join(paths.current, 'skills'));
-  const failed = await startService(system, service, paths, settings);
+  const failed = await startService(system, service, paths);
   if (failed !== undefined) return failed;
-  return (await serverAnswers(system, settings.port))
+  return (await serverAnswers(system, port))
     ? undefined
-    : `The server does not answer 403 on 127.0.0.1:${settings.port}; see ${service.log}.`;
+    : `The server does not answer 403 on 127.0.0.1:${port}; see ${service.log}.`;
+};
+
+/** Prints a login link for a browser on this machine, when the server gives one. */
+const printLoginLink = async (system: System, port: number) => {
+  const token = system.settings.accessToken();
+  const link = token === undefined ? undefined : await system.loginLink(port, token);
+  system.out(
+    link === undefined
+      ? 'Run pocket-comms open for a login link once the server runs.'
+      : `Open Pocket Comms on this machine (the link works once, for 10 minutes): ${link}`,
+  );
 };
 
 /** `install`, run from an unpacked tarball whose folder is `source`. */
-export const install = async (system: System, source: string): Promise<number> => {
+export const install = async (
+  system: System,
+  source: string,
+  options: InstallOptions = {},
+): Promise<number> => {
   const version = versionOf(system, source);
   if (version === undefined || version === '') {
     system.err(`${source} is not an unpacked release tarball: it has no VERSION file.`);
     return 1;
   }
-  const settings = prerequisites(system);
+  const missing = prerequisites(system);
+  if (missing !== undefined) {
+    system.err(missing);
+    return 1;
+  }
+  const settings = await settingsFor(system, options);
   if (typeof settings === 'string') {
     system.err(settings);
     return 1;
@@ -238,32 +337,52 @@ export const install = async (system: System, source: string): Promise<number> =
   const paths = installPaths(system.env, system.home);
   sweep(system, paths);
   const { release, added } = place(system, paths, source, version, 'copy');
-  if (!migrate(system, release, settings)) {
+  if (!migrate(system, release)) {
     // A release whose migration failed is no rollback target.
     if (added) system.remove(release);
     system.err('The migration failed; the service is unchanged.');
     return 1;
   }
-  const failed = await switchAndStart(system, paths, release, settings);
+  const failed = await switchAndStart(system, paths, release, settings.port);
   if (failed !== undefined) {
     system.err(failed);
     return 1;
   }
   system.out(`Pocket Comms ${version} runs on 127.0.0.1:${settings.port}.`);
-  system.out(`Expose it once with: tailscale serve --bg ${settings.port}`);
+  await printLoginLink(system, settings.port);
+  if (settings.allowedLogin !== undefined) {
+    system.out(`Expose it on your tailnet once with: tailscale serve --bg ${settings.port}`);
+  }
   if (system.platform === 'linux') {
     system.out('To keep it running without a login, run once: loginctl enable-linger $USER');
   }
   return 0;
 };
 
-/** `upgrade <tarball>`: installs another release, and rolls back when its server does not answer. */
-export const upgrade = async (system: System, tarball: string): Promise<number> => {
-  const settings = prerequisites(system);
-  if (typeof settings === 'string') {
-    system.err(settings);
+/** `open`: prints a new login link of the running server. */
+export const open = async (system: System): Promise<number> => {
+  const settings = system.settings.peek();
+  const token = system.settings.accessToken();
+  const port = settings?.port ?? DEFAULT_PORT;
+  const link = token === undefined ? undefined : await system.loginLink(port, token);
+  if (link === undefined) {
+    system.err(
+      `The server on 127.0.0.1:${port} gives no login link; is it running? See pocket-comms status.`,
+    );
     return 1;
   }
+  system.out(link);
+  return 0;
+};
+
+/** `upgrade <tarball>`: installs another release, and rolls back when its server does not answer. */
+export const upgrade = async (system: System, tarball: string): Promise<number> => {
+  const missing = prerequisites(system);
+  if (missing !== undefined) {
+    system.err(missing);
+    return 1;
+  }
+  const settings = await system.settings.open();
   const paths = installPaths(system.env, system.home);
   sweep(system, paths);
   const unpacked = system.tempFolder(paths.root);
@@ -283,7 +402,7 @@ export const upgrade = async (system: System, tarball: string): Promise<number> 
     const previous = system.linkTarget(paths.current);
     const previousVersion = previous === undefined ? undefined : versionOf(system, previous);
     const { release, added } = place(system, paths, source, version, 'move');
-    if (!migrate(system, release, settings)) {
+    if (!migrate(system, release)) {
       // A release whose migration failed is no rollback target.
       if (added) system.remove(release);
       system.err(
@@ -293,11 +412,11 @@ export const upgrade = async (system: System, tarball: string): Promise<number> 
       );
       return 1;
     }
-    const failed = await switchAndStart(system, paths, release, settings);
+    const failed = await switchAndStart(system, paths, release, settings.port);
     if (failed !== undefined) {
       system.err(failed);
       if (previous !== undefined && previous !== release) {
-        const back = await switchAndStart(system, paths, previous, settings);
+        const back = await switchAndStart(system, paths, previous, settings.port);
         system.err(
           back === undefined
             ? `Rolled back to ${previousVersion ?? previous}, which answers again. It runs on ${version}'s database schema.`
@@ -330,10 +449,10 @@ export const uninstall = (system: System): Promise<number> => {
     system.remove(service.file);
     system.run('systemctl', ['--user', 'daemon-reload']);
   }
-  const { path } = configFilePath(system.env, system.home);
+  const folder = system.settings.peek()?.folder ?? 'settings folder';
   system.out(`Removed the service ${service.file}.`);
   system.out(
-    `The releases in ${paths.root}, the configuration file ${path}, the state folder and the database are kept.`,
+    `The releases in ${paths.root}, the settings in ${folder}, the state folder and the database are kept.`,
   );
   return Promise.resolve(0);
 };
@@ -342,11 +461,8 @@ export const uninstall = (system: System): Promise<number> => {
 export const status = async (system: System): Promise<number> => {
   const paths = installPaths(system.env, system.home);
   const service = serviceOf(system.platform, system.home);
-  const { path } = configFilePath(system.env, system.home);
-  const text = system.readText(path);
-  const parsed = text === undefined ? undefined : parseConfigFile(text);
-  const portText = (parsed?._tag === 'Read' ? parsed.values['COMMS_PORT'] : undefined) ?? '';
-  const port = portText.trim() === '' ? DEFAULT_PORT : Number(portText);
+  const settings = system.settings.peek();
+  const port = settings?.port ?? DEFAULT_PORT;
 
   system.out(`Version: ${versionOf(system, paths.current) ?? 'not installed'}`);
   system.out(`Service: ${isLoaded(system, service) ? 'loaded' : 'not loaded'} (${service.file})`);
@@ -358,7 +474,14 @@ export const status = async (system: System): Promise<number> => {
         ? `Server: not answering on 127.0.0.1:${port}`
         : `Server: answered ${code} instead of 403 on 127.0.0.1:${port}`,
   );
-  system.out(`Configuration: ${path}${text === undefined ? ' (missing)' : ''}`);
+  system.out(
+    settings === undefined
+      ? 'Settings: none yet (the first start makes them)'
+      : `Settings: ${settings.folder}`,
+  );
+  system.out(
+    `Tailscale: ${settings?.allowedLogin === undefined ? 'off (this machine only)' : `for ${settings.allowedLogin}`}`,
+  );
   system.out(`Log: ${service.log}`);
   const tailscale = system.run('tailscale', ['serve', 'status']);
   if (tailscale.code !== -1) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dirname, join } from 'node:path';
-import { install, status, uninstall, upgrade, type System } from './commands.js';
+import { install, open, status, uninstall, upgrade, type System } from './commands.js';
 import type { Platform } from './service.js';
 
 /**
@@ -22,10 +22,16 @@ interface FakeMachine {
   probes: Array<number>;
   /** The release a probe sees: what `current` points at when the probe runs. */
   readonly probedReleases: Array<string | undefined>;
+  /** The settings folder: whether it has a settings file, its values and the access token. */
+  readonly settings: { exists: boolean; values: Record<string, string>; token?: string };
+  /** The owner's answers, in order; none left means no terminal. */
+  replies: Array<string>;
+  readonly asked: Array<string>;
 }
 
 const HOME = '/home/owner';
 const CONFIG = `${HOME}/.config/pocket-comms/comms.env`;
+const SETTINGS = `${HOME}/.config/pocket-comms`;
 const INSTALL = `${HOME}/.local/share/pocket-comms`;
 
 const fakeMachine = (platform: Platform, nodeVersion = '26.1.0'): FakeMachine => {
@@ -38,7 +44,17 @@ const fakeMachine = (platform: Platform, nodeVersion = '26.1.0'): FakeMachine =>
   const skills: Array<string> = [];
   const answers = new Map<string, { code: number; output: string }>();
   const probedReleases: Array<string | undefined> = [];
+  const settings: FakeMachine['settings'] = { exists: false, values: {} };
+  const asked: Array<string> = [];
   let clock = 0;
+  const KEYS = { COMMS_PORT: 'port', COMMS_ALLOWED_LOGIN: 'allowedLogin' } as const;
+  const opened = (fresh: boolean, imported: ReadonlyArray<string>) => ({
+    folder: SETTINGS,
+    fresh,
+    imported,
+    port: Number(settings.values['port'] ?? '4410'),
+    allowedLogin: settings.values['allowedLogin'],
+  });
 
   const resolve = (path: string): string => {
     for (const [link, target] of links) {
@@ -73,6 +89,9 @@ const fakeMachine = (platform: Platform, nodeVersion = '26.1.0'): FakeMachine =>
     answers,
     probes: [403],
     probedReleases,
+    settings,
+    replies: [],
+    asked,
     system: {
       platform,
       home: HOME,
@@ -120,6 +139,36 @@ const fakeMachine = (platform: Platform, nodeVersion = '26.1.0'): FakeMachine =>
         folders.set(folder, clock);
         return folder;
       },
+      settings: {
+        // The one-time import: the environment, else the configuration file.
+        open: async () => {
+          if (settings.exists) return opened(false, []);
+          const file = Object.fromEntries(
+            (files.get(CONFIG) ?? '')
+              .split('\n')
+              .map((line) => line.split('='))
+              .filter((parts): parts is [string, string] => parts.length === 2),
+          );
+          const imported: Array<string> = [];
+          for (const [name, key] of Object.entries(KEYS)) {
+            const value = machine.system.env[name] ?? file[name];
+            if (value === undefined || value === '') continue;
+            settings.values[key] = value;
+            imported.push(name);
+          }
+          settings.exists = true;
+          return opened(true, imported);
+        },
+        peek: () => (settings.exists ? opened(false, []) : undefined),
+        save: async (values) => void Object.assign(settings.values, values),
+        accessToken: () => settings.token,
+      },
+      ask: async (question) => {
+        asked.push(question);
+        return machine.replies.shift();
+      },
+      loginLink: async (port, token) =>
+        token === 'access' ? `http://127.0.0.1:${port}/login?token=one-time` : undefined,
     },
   };
   return machine;
@@ -137,7 +186,7 @@ const SOURCE = '/tmp/pocket-comms-0.12.0';
 const CURRENT = `${INSTALL}/current`;
 const RELEASES = `${INSTALL}/releases`;
 
-/** A machine with an unpacked 0.12.0 and a configuration file. */
+/** A machine with an unpacked 0.12.0 and an older configuration file to import. */
 const ready = (platform: Platform, config = 'COMMS_ALLOWED_LOGIN=someone@\nCOMMS_PORT=4500\n') => {
   const machine = fakeMachine(platform);
   unpackedRelease(machine, SOURCE, '0.12.0');
@@ -161,12 +210,14 @@ describe.each(['darwin', 'linux'] as const)('install on %s', (platform) => {
     expect(machine.err).toEqual([]);
   });
 
-  it('takes the port from the file, which is what the service sees', async () => {
+  it('imports the environment before the configuration file, once', async () => {
     const machine = ready(platform);
     (machine.system as { env: System['env'] }).env = { PATH: '/usr/bin:/bin', COMMS_PORT: '5000' };
 
     expect(await install(machine.system, SOURCE)).toBe(0);
-    expect(machine.out).toContain('Pocket Comms 0.12.0 runs on 127.0.0.1:4500.');
+    expect(machine.out).toContain('Pocket Comms 0.12.0 runs on 127.0.0.1:5000.');
+    expect(machine.asked).toEqual([]);
+    expect(machine.settings.values).toEqual({ port: '5000', allowedLogin: 'someone@' });
   });
 
   it('migrates before it switches current', async () => {
@@ -204,21 +255,53 @@ describe.each(['darwin', 'linux'] as const)('install on %s', (platform) => {
     expect(machine.files.get(`${RELEASES}/0.12.0/marker`)).toBe('kept');
   });
 
-  it.each([
-    ['no configuration file', undefined, /comms\.env does not exist/u],
-    ['no allowed login', 'COMMS_PORT=4500\n', /Set COMMS_ALLOWED_LOGIN in .*comms\.env/u],
-    ['a bad line', 'COMMS_ALLOWED_LOGIN=a@\nnonsense\n', /Line 2 of the configuration file/u],
-    ['a bad port', 'COMMS_ALLOWED_LOGIN=a@\nCOMMS_PORT=web\n', /COMMS_PORT is not a port number/u],
-  ])('stops before it changes anything with %s', async (_, config, message) => {
-    const machine = ready(platform);
-    if (config === undefined) machine.files.delete(CONFIG);
-    else machine.files.set(CONFIG, config);
+  it('asks a new install for the port and the Tailscale login the import did not set', async () => {
+    const machine = fakeMachine(platform);
+    unpackedRelease(machine, SOURCE, '0.12.0');
+    machine.settings.token = 'access';
+    machine.replies = ['4600', 'me@github'];
 
-    expect(await install(machine.system, SOURCE)).toBe(1);
+    expect(await install(machine.system, SOURCE)).toBe(0);
 
-    expect(machine.err[0]).toMatch(message);
+    expect(machine.asked).toHaveLength(2);
+    expect(machine.settings.values).toEqual({ port: '4600', allowedLogin: 'me@github' });
+    expect(machine.out).toContain('Pocket Comms 0.12.0 runs on 127.0.0.1:4600.');
+    expect(machine.out).toContain(
+      'Open Pocket Comms on this machine (the link works once, for 10 minutes): http://127.0.0.1:4600/login?token=one-time',
+    );
+    expect(machine.out).toContain('Expose it on your tailnet once with: tailscale serve --bg 4600');
+  });
+
+  it('takes the flags, and the defaults without a terminal: no Tailscale then', async () => {
+    const machine = fakeMachine(platform);
+    unpackedRelease(machine, SOURCE, '0.12.0');
+
+    expect(await install(machine.system, SOURCE, { port: '4700' })).toBe(0);
+
+    expect(machine.settings.values).toEqual({ port: '4700' });
+    expect(machine.out.some((line) => line.includes('tailscale serve'))).toBe(false);
+  });
+
+  it('refuses a bad answer before it changes anything', async () => {
+    const machine = fakeMachine(platform);
+    unpackedRelease(machine, SOURCE, '0.12.0');
+
+    expect(await install(machine.system, SOURCE, { port: 'web' })).toBe(1);
+    expect(machine.err[0]).toBe('The port: Give a port number from 1 to 65535.');
     expect(machine.folders.has(RELEASES)).toBe(false);
-    expect(machine.links.size).toBe(0);
+  });
+
+  it('keeps an existing settings file and asks nothing', async () => {
+    const machine = fakeMachine(platform);
+    unpackedRelease(machine, SOURCE, '0.12.0');
+    machine.settings.exists = true;
+    machine.settings.values['port'] = '4800';
+
+    expect(await install(machine.system, SOURCE, { port: '4900' })).toBe(0);
+
+    expect(machine.asked).toEqual([]);
+    expect(machine.settings.values).toEqual({ port: '4800' });
+    expect(machine.out).toContain(`The settings in ${SETTINGS} are kept; change them in the app.`);
   });
 
   it('removes what an interrupted install or upgrade left behind', async () => {
@@ -235,7 +318,6 @@ describe.each(['darwin', 'linux'] as const)('install on %s', (platform) => {
   it('stops on an old Node.js and without git', async () => {
     const old = fakeMachine(platform, '24.1.0');
     unpackedRelease(old, SOURCE, '0.12.0');
-    old.files.set(CONFIG, 'COMMS_ALLOWED_LOGIN=a@\n');
     expect(await install(old.system, SOURCE)).toBe(1);
     expect(old.err).toEqual(['Pocket Comms needs Node.js 26 or newer; this is 24.1.0.']);
 
@@ -284,7 +366,8 @@ describe('install writes the service', () => {
 
     const plist = machine.files.get(`${HOME}/Library/LaunchAgents/dev.pocket-comms.server.plist`);
     expect(plist).toContain(`<string>${CURRENT}/dist/main.js</string>`);
-    expect(plist).toContain(`<string>${CONFIG}</string>`);
+    expect(plist).toContain('<key>COMMS_SERVICE</key>\n\t\t<string>1</string>');
+    expect(plist).not.toContain('COMMS_CONFIG');
     expect(plist).toContain('<string>/usr/local/bin:/usr/bin:/bin</string>');
     expect(machine.ran.filter((line) => line.startsWith('launchctl'))).toEqual([
       'launchctl print gui/501/dev.pocket-comms.server',
@@ -306,7 +389,8 @@ describe('install writes the service', () => {
 
     const unit = machine.files.get(`${HOME}/.config/systemd/user/pocket-comms.service`);
     expect(unit).toContain(`"${CURRENT}/dist/main.js"`);
-    expect(unit).toContain(`Environment="COMMS_CONFIG=${CONFIG}"`);
+    expect(unit).toContain('Environment="COMMS_SERVICE=1"');
+    expect(unit).not.toContain('COMMS_CONFIG');
     expect(machine.ran.filter((line) => line.startsWith('systemctl'))).toEqual([
       'systemctl --user daemon-reload',
       'systemctl --user enable pocket-comms.service',
@@ -359,7 +443,8 @@ describe('status', () => {
       'Version: 0.12.0',
       `Service: loaded (${HOME}/.config/systemd/user/pocket-comms.service)`,
       'Server: up on 127.0.0.1:4500',
-      `Configuration: ${CONFIG}`,
+      `Settings: ${SETTINGS}`,
+      'Tailscale: for someone@',
       `Log: ${HOME}/.local/state/pocket-comms/server.log`,
       'tailscale serve:',
       '  https://box.tailnet.ts.net (tailnet only)',
@@ -379,7 +464,8 @@ describe('status', () => {
       'Version: not installed',
       `Service: not loaded (${HOME}/Library/LaunchAgents/dev.pocket-comms.server.plist)`,
       'Server: not answering on 127.0.0.1:4410',
-      `Configuration: ${CONFIG} (missing)`,
+      'Settings: none yet (the first start makes them)',
+      'Tailscale: off (this machine only)',
       `Log: ${HOME}/Library/Logs/pocket-comms/server.log`,
     ]);
   });
@@ -492,6 +578,25 @@ describe.each(['darwin', 'linux'] as const)('upgrade on %s', (platform) => {
 
     expect(await upgrade(machine.system, '/tmp/broken.tar.gz')).toBe(1);
     expect(machine.err).toEqual(['/tmp/broken.tar.gz cannot be unpacked: not in gzip format']);
+  });
+});
+
+describe('open', () => {
+  it('prints a new login link of the running server', async () => {
+    const machine = ready('darwin');
+    await install(machine.system, SOURCE);
+    machine.settings.token = 'access';
+    machine.out.length = 0;
+
+    expect(await open(machine.system)).toBe(0);
+    expect(machine.out).toEqual(['http://127.0.0.1:4500/login?token=one-time']);
+  });
+
+  it('says so when the server gives no link', async () => {
+    const machine = fakeMachine('linux');
+
+    expect(await open(machine.system)).toBe(1);
+    expect(machine.err[0]).toContain('gives no login link');
   });
 });
 

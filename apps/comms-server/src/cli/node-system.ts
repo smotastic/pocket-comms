@@ -13,9 +13,18 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline/promises';
+import { instanceSettingsOf } from '@pocket-comms/comms-domain';
+import * as Effect from 'effect/Effect';
+import { openSettings } from '../settings.js';
 import { linkSkills } from '../skills.js';
-import { UNPACK_PREFIX, type System } from './commands.js';
+import {
+  UNPACK_PREFIX,
+  type OpenedSettings,
+  type SettingsFolder,
+  type System,
+} from './commands.js';
 import type { Platform } from './service.js';
 
 // The `pocket-comms` command's machine: the real file system, programs and network.
@@ -129,4 +138,96 @@ export const nodeSystem = (platform: Platform): System => ({
     mkdirSync(parent, { recursive: true });
     return mkdtempSync(join(parent, UNPACK_PREFIX));
   },
+  settings: settingsFolder(),
+  ask: async (question) => {
+    if (process.stdin.isTTY !== true) return undefined;
+    const prompt = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      return await prompt.question(question);
+    } finally {
+      prompt.close();
+    }
+  },
+  loginLink: async (port, token) => {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/api/v1/access/login-links`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(PROBE_TIMEOUT),
+      });
+      if (!response.ok) return undefined;
+      const body: unknown = await response.json();
+      return typeof body === 'object' &&
+        body !== null &&
+        'url' in body &&
+        typeof body.url === 'string'
+        ? body.url
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  },
 });
+
+/** The settings folder the environment names, through the server's own store. */
+const settingsFolder = (): SettingsFolder => {
+  const folderOf = () => {
+    const named = process.env['COMMS_SETTINGS_DIR']?.trim() ?? '';
+    return named === '' ? join(homedir(), '.config', 'pocket-comms') : resolve(named);
+  };
+  const facts = (
+    folder: string,
+    values: Readonly<Partial<Record<string, string>>>,
+    fresh: boolean,
+    imported: ReadonlyArray<string>,
+  ): OpenedSettings => {
+    const settings = instanceSettingsOf(values, {}, homedir());
+    return { folder, fresh, imported, port: settings.port, allowedLogin: settings.allowedLogin };
+  };
+  return {
+    open: () =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const { boot, opened } = yield* openSettings(process.env, homedir());
+          const current = yield* opened.settings.current;
+          return facts(boot.settingsDir, current.values, opened.fresh, opened.imported);
+        }),
+      ),
+    peek: () => {
+      const folder = folderOf();
+      try {
+        const file: unknown = JSON.parse(readFileSync(join(folder, 'settings.json'), 'utf8'));
+        const values =
+          typeof file === 'object' &&
+          file !== null &&
+          'values' in file &&
+          typeof file.values === 'object' &&
+          file.values !== null
+            ? Object.fromEntries(
+                Object.entries(file.values).filter(
+                  (entry): entry is [string, string] => typeof entry[1] === 'string',
+                ),
+              )
+            : {};
+        return facts(folder, values, false, []);
+      } catch {
+        return undefined;
+      }
+    },
+    save: (values) =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const { opened } = yield* openSettings(process.env, homedir());
+          yield* opened.settings.save({ values });
+        }),
+      ),
+    accessToken: () => {
+      try {
+        const token = readFileSync(join(folderOf(), 'access-token'), 'utf8').trim();
+        return token === '' ? undefined : token;
+      } catch {
+        return undefined;
+      }
+    },
+  };
+};
