@@ -1,30 +1,17 @@
-import {
-  InstanceSettingsOutbound,
-  type StoredInstanceSettings,
-} from '@pocket-comms/comms-application';
-import { instanceSettingsOf, type InstanceSettings } from '@pocket-comms/comms-domain';
+import { InstanceSettingsOutbound } from '@pocket-comms/comms-application';
+import { InstanceSettings as Store } from '@pocket-comms/comms-infrastructure';
+import type { InstanceSettings } from '@pocket-comms/comms-domain';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
 import * as PubSub from 'effect/PubSub';
-import * as Redacted from 'effect/Redacted';
 import * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
 
 // The settings as the adapters read them while the server runs (ADR 0028): `LiveSettings` for a
 // value read at each call, and `reloading` for an adapter that is built from its settings and is
 // built again when they change.
-
-/** The typed settings of the kept ones, with the defaults below `home`. */
-export const typedSettings = (stored: StoredInstanceSettings, home: string): InstanceSettings =>
-  instanceSettingsOf(
-    stored.values,
-    Object.fromEntries(
-      Object.entries(stored.secrets).map(([name, value]) => [name, Redacted.value(value)]),
-    ),
-    home,
-  );
 
 /**
  * The current settings, read without an effect, such as a folder at each call; and the names of
@@ -44,11 +31,11 @@ export class LiveSettings extends Context.Service<
       Effect.gen(function* () {
         const settings = yield* InstanceSettingsOutbound;
         const rebuilds = yield* PubSub.unbounded<string>();
-        let latest = typedSettings(yield* settings.current, home);
+        let latest = Store.typedSettings(yield* settings.current, home);
         yield* settings.changes.pipe(
           Stream.runForEach((stored) =>
             Effect.sync(() => {
-              latest = typedSettings(stored, home);
+              latest = Store.typedSettings(stored, home);
             }),
           ),
           Effect.forkScoped,
@@ -135,7 +122,7 @@ export const reloading = <A, ROut, E, RIn>({
           return { exit, scope };
         });
 
-      let selected = select(typedSettings(yield* settings.current, home));
+      let selected = select(Store.typedSettings(yield* settings.current, home));
       const first = yield* buildIn(selected);
       if (Exit.isFailure(first.exit)) return yield* Effect.failCause(first.exit.cause);
       const firstContext = first.exit.value;
@@ -143,7 +130,7 @@ export const reloading = <A, ROut, E, RIn>({
       yield* Effect.addFinalizer(() => Scope.close(current.scope, Exit.void));
 
       yield* settings.changes.pipe(
-        Stream.map((stored) => select(typedSettings(stored, home))),
+        Stream.map((stored) => select(Store.typedSettings(stored, home))),
         Stream.filter((next) => JSON.stringify(next) !== JSON.stringify(selected)),
         Stream.runForEach((next) =>
           Effect.gen(function* () {

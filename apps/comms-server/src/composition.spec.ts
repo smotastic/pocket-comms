@@ -150,6 +150,42 @@ describe('the composed server', () => {
     expect(await response.json()).toEqual({ _tag: 'NoGiteaRemote' });
   });
 
+  it('reads the issues on a Gitea the owner sets while the server runs, without a restart', async () => {
+    const stateDir = mkdtempSync(join(tmpdir(), 'state-'));
+    writeFileSync(
+      join(stateDir, 'planets.json'),
+      JSON.stringify({
+        version: 1,
+        appsSeeded: true,
+        planets: [{ name: 'app', autonomy: 'manual', apps: [] }],
+      }),
+    );
+    const call = serve(repositoriesRoot(), stateDir, undefined, 'herdr', [], Option.none());
+    expect(await (await call('/api/v1/planets/app/issues')).json()).toEqual({
+      _tag: 'NoGiteaRemote',
+    });
+
+    const saved = await call('/api/v1/settings', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ values: { giteaUrl: 'http://127.0.0.1:9' } }),
+    });
+    expect(saved.status).toBe(200);
+    // The forge is built again in the background.
+    let issues: unknown;
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      issues = await (await call('/api/v1/planets/app/issues')).json();
+      if (JSON.stringify(issues) !== JSON.stringify({ _tag: 'NoGiteaRemote' })) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(issues).toEqual({ _tag: 'NotConfigured' });
+  });
+
+  it('refuses a restart when no service manager runs it', async () => {
+    const response = await serve()('/api/v1/settings/restart', { method: 'POST' });
+    expect(response.status).toBe(409);
+  });
+
   it('answers 404 for the issues of an unknown planet', async () => {
     expect((await serve()('/api/v1/planets/nope/issues')).status).toBe(404);
   });

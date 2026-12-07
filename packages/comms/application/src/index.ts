@@ -73,6 +73,7 @@ export {
   MemoryCoreMoveRefusedError,
   MemoryCoreSettingsStoreError,
   InstanceSettingsStoreError,
+  RestartUnavailableError,
   AgentBusyError,
   RepositoryNotFoundError,
   MultiplexerRejectedError,
@@ -245,3 +246,10 @@ export {
   type InstanceSettingsChange,
   type StoredInstanceSettings,
 } from './ports/instance-settings.outbound.port.js';
+export { InstanceSettingsInbound } from './ports/instance-settings.inbound.port.js';
+export { ServerLifecycleOutbound } from './ports/server-lifecycle.outbound.port.js';
+export type {
+  InstanceSettingDto,
+  InstanceSettingsChangeDto,
+  InstanceSettingsDto,
+} from './dto/instance-settings.dto.js';

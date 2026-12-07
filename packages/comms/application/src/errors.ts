@@ -310,3 +310,8 @@ export class MemoryCoreSettingsStoreError extends Data.TaggedError('MemoryCoreSe
 export class InstanceSettingsStoreError extends Data.TaggedError('InstanceSettingsStoreError')<{
   readonly reason: string;
 }> {}
+
+/** The server cannot restart itself: no service manager runs it. */
+export class RestartUnavailableError extends Data.TaggedError('RestartUnavailableError')<{
+  readonly reason: string;
+}> {}

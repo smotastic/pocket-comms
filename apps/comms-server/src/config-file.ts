@@ -101,4 +101,3 @@ export const readConfigFile = (
     }
     return { path, values: parsed.values };
   });
-

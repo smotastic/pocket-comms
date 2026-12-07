@@ -27,6 +27,8 @@ export interface InstanceSettingsChange {
 export class InstanceSettingsOutbound extends Context.Service<
   InstanceSettingsOutbound,
   {
+    /** The home folder the settings' defaults are below. */
+    readonly home: string;
     readonly current: Effect.Effect<StoredInstanceSettings>;
     /** The current settings first, then each saved one. */
     readonly changes: Stream.Stream<StoredInstanceSettings>;

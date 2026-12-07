@@ -65,6 +65,7 @@ const main = Layer.unwrap(
           fileURLToPath(new URL('./mission-statusline.js', import.meta.url)),
         ],
         stateDir: boot.stateDir,
+        canRestart: boot.service,
         ...(process.env['PI_CODING_AGENT_DIR'] === undefined
           ? {}
           : { piAgentDir: process.env['PI_CODING_AGENT_DIR'] }),

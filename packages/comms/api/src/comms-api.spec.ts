@@ -28,6 +28,8 @@ import {
   MemoryCoreMoveRefusedError,
   MemoryCoreSettingsStoreError,
   MemoryCoreSettingsInbound,
+  InstanceSettingsInbound,
+  RestartUnavailableError,
   MemoryInbound,
   InvestigationExistsError,
   TodosInbound,
@@ -159,6 +161,7 @@ const serve = (
   todos: Partial<TodosInbound['Service']> = {},
   memory: Partial<MemoryInbound['Service']> = {},
   memoryCoreSettings: Partial<MemoryCoreSettingsInbound['Service']> = {},
+  instanceSettings: Partial<InstanceSettingsInbound['Service']> = {},
 ) => {
   const app = HttpRouter.toWebHandler(
     commsServerLayer({
@@ -192,6 +195,7 @@ const serve = (
           Layer.mock(TodosInbound, todos),
           Layer.mock(MemoryInbound, memory),
           Layer.mock(MemoryCoreSettingsInbound, memoryCoreSettings),
+          Layer.mock(InstanceSettingsInbound, instanceSettings),
         ),
       ),
       Layer.provide(HttpServer.layerServices),
@@ -2967,5 +2971,91 @@ describe('the memory core setting API (spec 056)', () => {
     expect(await response.json()).toMatchObject({
       errors: [{ field: 'access', message: 'This instance has no mission bot.' }],
     });
+  });
+});
+
+describe('the settings endpoints', () => {
+  const view = {
+    settings: [
+      {
+        key: 'giteaToken',
+        group: 'forge',
+        kind: 'text',
+        secret: true,
+        needsRestart: false,
+        envName: 'COMMS_GITEA_TOKEN',
+        status: 'set' as const,
+      },
+    ],
+    restartNeeded: false,
+    canRestart: true,
+  };
+  const withSettings = (instanceSettings: Partial<InstanceSettingsInbound['Service']>) =>
+    serve(
+      {},
+      undefined,
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      instanceSettings,
+    );
+
+  it('answers the settings with a secret only by its status', async () => {
+    const response = await withSettings({ read: Effect.succeed(view) })('/api/v1/settings');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(view);
+  });
+
+  it('names each setting that fails its check', async () => {
+    const call = withSettings({
+      change: () =>
+        Effect.fail(
+          new InvalidInputError({
+            issues: [{ field: 'port', message: 'Give a port number from 1 to 65535.' }],
+          }),
+        ),
+    });
+    const response = await call('/api/v1/settings', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ values: { port: 'abc' } }),
+    });
+    expect(response.status).toBe(422);
+    expect(JSON.stringify(await response.json())).toContain('port');
+  });
+
+  it('restarts, or answers 409 without a service manager', async () => {
+    expect(
+      (await withSettings({ restart: Effect.void })('/api/v1/settings/restart', { method: 'POST' }))
+        .status,
+    ).toBe(204);
+    const refused = withSettings({
+      restart: Effect.fail(new RestartUnavailableError({ reason: 'No service manager.' })),
+    });
+    expect((await refused('/api/v1/settings/restart', { method: 'POST' })).status).toBe(409);
+  });
+
+  it('needs the allowed login', async () => {
+    const response = await withSettings({ read: Effect.succeed(view) })('/api/v1/settings', {
+      login: null,
+    });
+    expect(response.status).toBe(403);
   });
 });

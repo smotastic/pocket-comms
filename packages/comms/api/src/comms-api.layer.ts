@@ -22,6 +22,7 @@ import { pushHandlers, pushWatchLayer } from './push.handlers.js';
 import { quickRepliesHandlers } from './quick-replies.handlers.js';
 import { modelsHandlers } from './models.handlers.js';
 import { usageHandlers } from './usage.handlers.js';
+import { settingsHandlers } from './settings.handlers.js';
 import { speechHandlers } from './speech.handlers.js';
 import { taskStartsHandlers } from './task-starts.handlers.js';
 import { alertsHandlers, todosHandlers } from './todos.handlers.js';
@@ -62,6 +63,7 @@ export const commsApiLayer = (allowedLogin: () => string | undefined) =>
       logbookHandlers,
       modelsHandlers,
       usageHandlers,
+      settingsHandlers,
     ]),
     Layer.provide(tailscaleIdentityLayer(allowedLogin)),
     Layer.provide(validationMiddlewareLayer),

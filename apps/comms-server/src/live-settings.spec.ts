@@ -8,8 +8,8 @@ import * as Stream from 'effect/Stream';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { layerFile } from './file-store.js';
-import { LiveSettings, reloading } from './live.js';
+import { InstanceSettings } from '@pocket-comms/comms-infrastructure';
+import { LiveSettings, reloading } from './live-settings.js';
 
 class Greeter extends Context.Service<
   Greeter,
@@ -50,7 +50,7 @@ const greeterLayer = (builds: Array<string>, closed: Array<string>) =>
 const setup = (builds: Array<string>, closed: Array<string>) =>
   greeterLayer(builds, closed).pipe(
     Layer.provideMerge(LiveSettings.layer('/home/me')),
-    Layer.provideMerge(layerFile({ folder: folder() })),
+    Layer.provideMerge(InstanceSettings.layerFile({ folder: folder() })),
   );
 
 /** Waits until the change stream has rebuilt the group. */

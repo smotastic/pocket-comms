@@ -23,6 +23,7 @@ import {
   MemoryCoreSettingsInbound,
   LogbookInbound,
   TasksInbound,
+  InstanceSettingsInbound,
   logbookStoresLayer,
 } from '@pocket-comms/comms-application';
 import {
@@ -51,9 +52,10 @@ import {
   Seen,
   StatusHistory,
   Conversation,
-  InstanceSettings,
+  ServerLifecycle,
 } from '@pocket-comms/comms-infrastructure';
 import { speechSettings } from './config.js';
+import { LiveSettings, reloading } from './live-settings.js';
 import { PgClient } from '@effect/sql-pg';
 import { layerPiRuntime } from '@smotastic/pocket-agent/pi';
 import * as Push from '@smotastic/pocket-push/web-push';
@@ -108,6 +110,8 @@ export interface ServerOptions {
    * planets, missions and the attached pull requests.
    */
   readonly stateDir: string;
+  /** A service manager runs the server, so it can restart itself for a changed setting. */
+  readonly canRestart?: boolean;
   /** `PI_CODING_AGENT_DIR`, which moves Pi's folder for the brainstorm as it does for Pi. */
   readonly piAgentDir?: string;
   readonly webDist?: string;
@@ -156,8 +160,9 @@ export const services = ({
   missionStatusLine,
   stateDir,
   piAgentDir,
+  canRestart = false,
 }: Omit<ServerOptions, 'webDist'>) => {
-  const forge = InstanceSettings.reloading({
+  const forge = reloading({
     name: FORGE,
     home,
     select: forgeOf,
@@ -197,7 +202,7 @@ export const services = ({
     },
   });
   const multiplexerLayer = Layer.unwrap(
-    InstanceSettings.LiveSettings.use((liveSettings) => {
+    LiveSettings.use((liveSettings) => {
       const agentArgs = () => liveSettings.current().agentArguments;
       return Effect.succeed(
         settings.multiplexer === 'hc'
@@ -207,7 +212,7 @@ export const services = ({
     }),
   );
   const repositoriesLayer = Layer.unwrap(
-    InstanceSettings.LiveSettings.use((liveSettings) =>
+    LiveSettings.use((liveSettings) =>
       Effect.succeed(
         Repositories.layerGit({
           root: () => liveSettings.current().projectsFolder,
@@ -224,7 +229,7 @@ export const services = ({
     // The Claude hook (`claude-hook.ts`) keeps the waiting questions in the same state folder.
     Conversation.layerFiles({ home, questions: join(stateDir, 'questions') }),
     // Optional: without a model the server starts and the brainstorm says what is missing.
-    InstanceSettings.reloading({
+    reloading({
       name: 'brainstorm model',
       home,
       select: (current) => brainstormEnvironment(current, piAgentDir),
@@ -253,13 +258,13 @@ export const services = ({
     UsageLimits.layer({ stateDir }),
     Autopilot.layerFile({ folder: stateDir }),
     Deploy.layer({ script: deployScript ?? Option.none(), stateDir }),
-    InstanceSettings.reloading({
+    reloading({
       name: 'flight archive',
       home,
       select: (current) => current.flightArchive,
       build: (url) => FlightArchive.layerSetting(Option.fromNullishOr(url)),
     }),
-    InstanceSettings.reloading({
+    reloading({
       name: 'speech service',
       home,
       select: (current) =>
@@ -274,7 +279,8 @@ export const services = ({
     }),
     Seen.layerMemory,
     StatusHistory.layerMemory,
-  ).pipe(Layer.provideMerge(InstanceSettings.LiveSettings.layer(home)));
+    ServerLifecycle.layer({ canRestart }),
+  ).pipe(Layer.provideMerge(LiveSettings.layer(home)));
 };
 
 /** The logbook in its database, or not set up without one (ADR 0024). */
@@ -292,7 +298,7 @@ export const herdrReadiness = MultiplexerOutbound.use(
 /** A memory core on the mission bot takes the new token or Gitea URL once the forge is rebuilt. */
 const memoryCoreFollowsForge = Layer.effectDiscard(
   Effect.gen(function* () {
-    const liveSettings = yield* InstanceSettings.LiveSettings;
+    const liveSettings = yield* LiveSettings;
     const memoryCoreSettingsInbound = yield* MemoryCoreSettingsInbound;
     yield* liveSettings.rebuilt.pipe(
       Stream.filter((name) => name === FORGE),
@@ -318,7 +324,7 @@ const seedPlanetsLayer = (excluded: ReadonlyArray<string>) =>
 /** Every route of the server, with the use cases on the adapters. */
 export const server = ({ webDist, ...adapters }: ServerOptions) =>
   Layer.unwrap(
-    InstanceSettings.LiveSettings.use((liveSettings) =>
+    LiveSettings.use((liveSettings) =>
       Effect.succeed(
         commsServerLayer({
           allowedLogin: () => liveSettings.current().allowedLogin,
@@ -351,6 +357,7 @@ export const server = ({ webDist, ...adapters }: ServerOptions) =>
       LogbookInbound.layer,
       ModelsInbound.layer,
       UsageInbound.layer,
+      InstanceSettingsInbound.layer,
     ]),
     // The planets, missions and Autopilot stores, as every use case sees them, write the logbook.
     Layer.provideMerge(logbookStoresLayer),

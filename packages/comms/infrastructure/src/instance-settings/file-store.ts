@@ -22,6 +22,7 @@ import * as Semaphore from 'effect/Semaphore';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { randomUUID } from 'node:crypto';
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { loadOrCreateKey, openSecret, sealSecret } from './secret-box.js';
 
@@ -54,6 +55,8 @@ export interface FileStoreOptions {
   readonly folder: string;
   /** Copied once into a settings folder without a settings file. */
   readonly importFrom?: ImportSource;
+  /** The home folder the settings' defaults are below; the user's own by default. */
+  readonly home?: string;
 }
 
 const codeOf = (error: unknown) =>
@@ -160,6 +163,7 @@ const stillSetOf = (source: ImportSource | undefined) =>
 export const openInstanceSettings = Effect.fn('InstanceSettings.open')(function* ({
   folder,
   importFrom,
+  home = homedir(),
 }: FileStoreOptions) {
   const settingsPath = join(folder, SETTINGS_FILE);
   const secretsPath = join(folder, SECRETS_FILE);
@@ -266,6 +270,7 @@ export const openInstanceSettings = Effect.fn('InstanceSettings.open')(function*
       .pipe(Effect.withSpan('InstanceSettings.save'));
 
   const settings = InstanceSettingsOutbound.of({
+    home,
     current: SubscriptionRef.get(ref),
     changes: SubscriptionRef.changes(ref),
     save,

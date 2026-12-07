@@ -1,0 +1,31 @@
+import { InstanceSettingsInbound } from '@pocket-comms/comms-application';
+import { CommsApi } from '@pocket-comms/comms-contract';
+import * as Effect from 'effect/Effect';
+import { HttpApiBuilder } from 'effect/http-api';
+import { problems } from './problems.js';
+
+// The instance's settings on the Settings screen (ADR 0028): read, change and restart.
+
+export const settingsHandlers = HttpApiBuilder.group(
+  CommsApi,
+  'settings',
+  Effect.fn(function* (handlers) {
+    const instanceSettings = yield* InstanceSettingsInbound;
+
+    return handlers
+      .handle('read', () => instanceSettings.read)
+      .handle('change', ({ payload }) =>
+        instanceSettings.change(payload).pipe(
+          Effect.catchTags({
+            InvalidInputError: problems.invalidInput,
+            InstanceSettingsStoreError: problems.instanceSettingsUnavailable,
+          }),
+        ),
+      )
+      .handle('restart', () =>
+        instanceSettings.restart.pipe(
+          Effect.catchTags({ RestartUnavailableError: problems.restartUnavailable }),
+        ),
+      );
+  }),
+);

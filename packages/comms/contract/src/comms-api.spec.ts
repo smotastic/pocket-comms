@@ -50,6 +50,7 @@ const herdrOperations = () =>
           '/api/v1/speech',
           '/api/v1/flight-archive',
           '/api/v1/logbook',
+          '/api/v1/settings',
         ].some((prefix) => path.startsWith(prefix)) &&
         // Preflight reads Gitea only, and Gitea down is a no-go answer (spec 034).
         !path.endsWith('/preflight'),
@@ -131,6 +132,8 @@ describe('CommsApi', () => {
       '/api/v1/push/subscriptions',
       '/api/v1/push/subscriptions/remove',
       '/api/v1/quick-replies',
+      '/api/v1/settings',
+      '/api/v1/settings/restart',
       '/api/v1/speech',
       '/api/v1/speech/transcriptions',
       '/api/v1/tasks',
