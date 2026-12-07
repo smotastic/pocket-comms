@@ -86,6 +86,7 @@ export const serverConfig = Config.all({
   flightArchive: optionalString('COMMS_FLIGHT_ARCHIVE'),
   // The git URL of the instance's memory core on the app's Gitea (spec 051, ADR 0026); none
   // leaves the to-dos off.
+  // Read only for the one-time copy into the memory core setting (spec 056).
   memoryCore: optionalString('COMMS_MEMORY_CORE'),
   // The brainstorm's state (spec 013).
   stateDir: Config.String('COMMS_STATE_DIR').pipe(
