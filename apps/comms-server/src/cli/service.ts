@@ -4,9 +4,14 @@ import { join, resolve } from 'node:path';
 // the releases, and the text of the launchd agent and the systemd user unit it writes.
 
 export type Command =
-  | { readonly _tag: 'Install'; readonly port?: string; readonly login?: string }
+  | {
+      readonly _tag: 'Install';
+      readonly port?: string;
+      readonly login?: string;
+      readonly agentHooks?: false;
+    }
   | { readonly _tag: 'Open' }
-  | { readonly _tag: 'Upgrade'; readonly tarball: string }
+  | { readonly _tag: 'Upgrade'; readonly tarball: string; readonly agentHooks?: false }
   | { readonly _tag: 'Status' }
   | { readonly _tag: 'Uninstall' }
   | { readonly _tag: 'Help' }
@@ -14,10 +19,13 @@ export type Command =
 
 export const USAGE = `Usage: pocket-comms <command>
 
-  install [--port <port>] [--login <login>]
+  install [--port <port>] [--login <login>] [--no-agent-hooks]
                      Install this release as a service and start it (run it from the unpacked
                      tarball); a first install asks for the port and the Tailscale login
-  upgrade <tarball>  Install another release; rolls back when its server does not answer
+  upgrade <tarball> [--no-agent-hooks]
+                     Install another release; rolls back when its server does not answer
+                     Both connect Claude Code (a local plugin) and Pi (its extension) unless
+                     --no-agent-hooks is given
   open               Print a login link for a browser on this machine
   status             Show the running version, the service, the server and tailscale serve
   uninstall          Stop and remove the service; releases, settings and data are kept
@@ -30,16 +38,27 @@ const WITHOUT_ARGUMENTS = { open: 'Open', status: 'Status', uninstall: 'Uninstal
 
 /** `install` with its flags, each `--name value`. */
 const installOf = (rest: ReadonlyArray<string>): Command => {
-  const options: { port?: string; login?: string } = {};
-  for (let at = 0; at < rest.length; at += 2) {
-    const [flag, value] = [rest[at], rest[at + 1]];
+  const options: { port?: string; login?: string; agentHooks?: false } = {};
+  for (let at = 0; at < rest.length; at += 1) {
+    const flag = rest[at];
+    if (flag === NO_AGENT_HOOKS) {
+      options.agentHooks = false;
+      continue;
+    }
+    const value = rest[at + 1];
     if (value === undefined || (flag !== '--port' && flag !== '--login')) {
-      return { _tag: 'Wrong', reason: 'install takes only --port <port> and --login <login>.' };
+      return {
+        _tag: 'Wrong',
+        reason: `install takes only --port <port>, --login <login> and ${NO_AGENT_HOOKS}.`,
+      };
     }
     options[flag === '--port' ? 'port' : 'login'] = value;
+    at += 1;
   }
   return { _tag: 'Install', ...options };
 };
+
+const NO_AGENT_HOOKS = '--no-agent-hooks';
 
 export const parseArguments = (args: ReadonlyArray<string>): Command => {
   const [name, ...rest] = args;
@@ -48,11 +67,14 @@ export const parseArguments = (args: ReadonlyArray<string>): Command => {
   }
   if (name === 'install') return installOf(rest);
   if (name === 'upgrade') {
-    const [tarball] = rest;
-    if (tarball === undefined || rest.length > 1) {
+    const flags = rest.filter((arg) => arg === NO_AGENT_HOOKS);
+    const [tarball, ...others] = rest.filter((arg) => arg !== NO_AGENT_HOOKS);
+    if (tarball === undefined || others.length > 0) {
       return { _tag: 'Wrong', reason: 'upgrade needs the path of a tarball.' };
     }
-    return { _tag: 'Upgrade', tarball };
+    return flags.length > 0
+      ? { _tag: 'Upgrade', tarball, agentHooks: false }
+      : { _tag: 'Upgrade', tarball };
   }
   if (Object.hasOwn(WITHOUT_ARGUMENTS, name)) {
     if (rest.length > 0) return { _tag: 'Wrong', reason: `${name} takes no arguments.` };

@@ -55,9 +55,9 @@ export const nodeSystem = (platform: Platform): System => ({
       throw error;
     }
   },
-  writeText: (path, text) => {
+  writeText: (path, text, mode) => {
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text);
+    writeFileSync(path, text, mode === undefined ? undefined : { mode });
   },
   ensureFolder: (path) => void mkdirSync(path, { recursive: true }),
   exists: (path) => {

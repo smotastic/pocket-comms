@@ -17,6 +17,16 @@ describe('parseArguments', () => {
       port: '4500',
       login: 'me@github',
     });
+    expect(parseArguments(['install', '--no-agent-hooks', '--port', '4500'])).toEqual({
+      _tag: 'Install',
+      port: '4500',
+      agentHooks: false,
+    });
+    expect(parseArguments(['upgrade', 'a.tar.gz', '--no-agent-hooks'])).toEqual({
+      _tag: 'Upgrade',
+      tarball: 'a.tar.gz',
+      agentHooks: false,
+    });
     expect(parseArguments(['install', '--port'])._tag).toBe('Wrong');
     expect(parseArguments(['install', '--colour', 'red'])._tag).toBe('Wrong');
   });
