@@ -7,6 +7,25 @@ export {
   type ConversationFormat,
 } from './agent.js';
 export { isAllowedLogin } from './access.js';
+export {
+  defaultOf,
+  INSTANCE_SETTINGS,
+  instanceSettingsOf,
+  isInstanceSettingKey,
+  isSecretSettingKey,
+  MULTIPLEXERS,
+  SETTING_GROUPS,
+  settingOf,
+  THINKING_LEVELS,
+  validateSetting,
+  type InstanceSetting,
+  type InstanceSettingKey,
+  type InstanceSettings,
+  type PlainSettingKey,
+  type SecretSettingKey,
+  type SettingGroup,
+  type SettingKind,
+} from './instance-settings.js';
 export { Multiplexer, multiplexerName, statusOf } from './multiplexer.js';
 export {
   isStale,
