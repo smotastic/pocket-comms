@@ -16,6 +16,13 @@ install it is in [docs/herdr.md](../../docs/herdr.md).
   `src/herdr-modules.d.ts` types only the members the mod uses; add a member there, as
   Herdr's generated `~/.config/herdr-app/gpui-kit.d.ts` declares it, before you use it.
 - **Never keep a `cx`.** Every callback gets its own; pass it on, as the tabs do.
+- **`src/herdr-engine.spec.ts` runs the client as Herdr does**: without the web APIs Herdr lacks
+  and with a throwing `setTimeout`. A new API the client needs shows up there first.
+- **A live check on the host** runs a separate Herdr window with its own home, so the owner's stays
+  as it is. The home path must be short (a socket lives in it):
+  `HERDR_APP_HOME=/tmp/<short> <Herdr.app>/Contents/MacOS/Herdr &`, unpack `pnpm --silent herdr:pack`
+  there, then `HERDR_APP_HOME=… herdr-app do layout.switch --name pocket-comms` and
+  `herdr-app shot`. Stop only that process afterwards.
 - **Logic is tested in Node** (`*-model.ts`, `poll.ts`, `comms.ts` over a fake Herdr fetch). The view
   is checked with `herdr-app check` on the built mod, which CI cannot run.
 - **Look:** Vesper Neon, dusk (`src/theme.ts`, `herdr-app/themes/pocket-neon.json`). The layout in
