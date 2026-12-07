@@ -39,6 +39,13 @@ describe('parseArguments', () => {
     });
     expect(parseArguments(['status'])).toEqual({ _tag: 'Status' });
     expect(parseArguments(['open'])).toEqual({ _tag: 'Open' });
+    expect(parseArguments(['herdr'])).toEqual({ _tag: 'Herdr' });
+    expect(parseArguments(['herdr', '--to', '/h', '--server', 'https://x'])).toEqual({
+      _tag: 'Herdr',
+      to: '/h',
+      server: 'https://x',
+    });
+    expect(parseArguments(['herdr', '--colour'])._tag).toBe('Wrong');
     expect(parseArguments(['uninstall'])).toEqual({ _tag: 'Uninstall' });
     expect(parseArguments([])).toEqual({ _tag: 'Help' });
     expect(parseArguments(['help'])).toEqual({ _tag: 'Help' });

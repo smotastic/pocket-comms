@@ -139,6 +139,16 @@ export const nodeSystem = (platform: Platform): System => ({
     return mkdtempSync(join(parent, UNPACK_PREFIX));
   },
   settings: settingsFolder(),
+  isTerminal: () => process.stdout.isTTY === true,
+  copyInto: (from, to) => cpSync(from, to, { recursive: true, force: true }),
+  streamTar: (folder, entries) => {
+    const result = spawnSync('tar', ['-cz', '-C', folder, ...entries], {
+      stdio: ['ignore', 'inherit', 'inherit'],
+      // No macOS metadata files in the tar.
+      env: { ...process.env, COPYFILE_DISABLE: '1' },
+    });
+    if (result.status !== 0) throw new Error(`tar failed with ${String(result.status)}.`);
+  },
   ask: async (question) => {
     if (process.stdin.isTTY !== true) return undefined;
     const prompt = createInterface({ input: process.stdin, output: process.stdout });

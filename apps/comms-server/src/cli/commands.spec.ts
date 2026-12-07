@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dirname, join } from 'node:path';
-import { install, open, status, uninstall, upgrade, type System } from './commands.js';
+import { herdr, install, open, status, uninstall, upgrade, type System } from './commands.js';
 import type { Platform } from './service.js';
 
 /**
@@ -27,6 +27,14 @@ interface FakeMachine {
   /** The owner's answers, in order; none left means no terminal. */
   replies: Array<string>;
   readonly asked: Array<string>;
+  /** Whether stdout is a terminal. */
+  terminal: boolean;
+  /** Each tar written to stdout: its entries and the layout it carried, with its mode. */
+  readonly tars: Array<{
+    entries: ReadonlyArray<string>;
+    layout: string | undefined;
+    mode: number | undefined;
+  }>;
 }
 
 const HOME = '/home/owner';
@@ -50,6 +58,7 @@ const fakeMachine = (platform: Platform, nodeVersion = '26.1.0'): FakeMachine =>
   const probedReleases: Array<string | undefined> = [];
   const settings: FakeMachine['settings'] = { exists: false, values: {} };
   const asked: Array<string> = [];
+  const modes = new Map<string, number>();
   let clock = 0;
   const KEYS = { COMMS_PORT: 'port', COMMS_ALLOWED_LOGIN: 'allowedLogin' } as const;
   const opened = (fresh: boolean, imported: ReadonlyArray<string>) => ({
@@ -96,6 +105,8 @@ const fakeMachine = (platform: Platform, nodeVersion = '26.1.0'): FakeMachine =>
     settings,
     replies: [],
     asked,
+    terminal: false,
+    tars: [],
     system: {
       platform,
       home: HOME,
@@ -105,9 +116,11 @@ const fakeMachine = (platform: Platform, nodeVersion = '26.1.0'): FakeMachine =>
       out: (line) => out.push(line),
       err: (line) => err.push(line),
       readText: (path) => files.get(resolve(path)),
-      writeText: (path, text) => {
+      writeText: (path, text, mode) => {
         folders.set(dirname(path), ++clock);
         files.set(resolve(path), text);
+        if (mode === undefined) modes.delete(resolve(path));
+        else modes.set(resolve(path), mode);
       },
       ensureFolder: (path) => void folders.set(path, ++clock),
       exists: (path) => files.has(resolve(path)) || folders.has(resolve(path)),
@@ -171,6 +184,12 @@ const fakeMachine = (platform: Platform, nodeVersion = '26.1.0'): FakeMachine =>
       ask: async (question) => {
         asked.push(question);
         return machine.replies.shift();
+      },
+      isTerminal: () => machine.terminal,
+      copyInto: (from, to) => moveTree(from, to, true),
+      streamTar: (folder, entries) => {
+        const layout = `${folder}/layouts/pocket-comms.json`;
+        machine.tars.push({ entries, layout: files.get(layout), mode: modes.get(layout) });
       },
       loginLink: async (port, token) =>
         token === 'access' ? `http://127.0.0.1:${port}/login?token=one-time` : undefined,
@@ -739,6 +758,84 @@ describe('open', () => {
 
     expect(await open(machine.system)).toBe(1);
     expect(machine.err[0]).toContain('gives no login link');
+  });
+});
+
+describe('herdr', () => {
+  const herdrRelease = (machine: FakeMachine) => {
+    machine.files.set(`${SOURCE}/herdr-app/mods/pocket-comms/main.js`, '// mod');
+    machine.files.set(
+      `${SOURCE}/herdr-app/layouts/pocket-comms.json`,
+      JSON.stringify({ id: 'comms', content: { mod: 'pocket-comms', props: { block: 'comms' } } }),
+    );
+  };
+  const propsOf = (layout: string | undefined) => JSON.parse(layout ?? '{}').content.props;
+  const tailnet = (machine: FakeMachine) =>
+    machine.answers.set('tailscale status --json', {
+      code: 0,
+      output: JSON.stringify({ Self: { DNSName: 'mini.tail5e6d.ts.net.' } }),
+    });
+
+  it("writes a tar with this machine's tailnet name when a Tailscale login is set", () => {
+    const machine = ready('darwin');
+    herdrRelease(machine);
+    tailnet(machine);
+    machine.settings.exists = true;
+    machine.settings.values['allowedLogin'] = 'me@';
+
+    expect(herdr(machine.system, SOURCE)).toBe(0);
+
+    expect(machine.tars).toHaveLength(1);
+    expect(machine.tars[0]?.entries).toEqual(['mods', 'layouts', 'themes', 'backgrounds']);
+    expect(propsOf(machine.tars[0]?.layout)).toEqual({
+      block: 'comms',
+      server: 'https://mini.tail5e6d.ts.net',
+    });
+    expect(machine.out).toEqual([]);
+    expect([...machine.folders.keys()].some((path) => path.includes('.unpack-'))).toBe(false);
+  });
+
+  it('takes --server first', () => {
+    const machine = ready('darwin');
+    herdrRelease(machine);
+
+    expect(herdr(machine.system, SOURCE, { server: 'https://comms.example/' })).toBe(0);
+    expect(propsOf(machine.tars[0]?.layout).server).toBe('https://comms.example');
+  });
+
+  it('writes the files into a folder for this machine, with the local token, for its owner only', () => {
+    const machine = ready('darwin');
+    herdrRelease(machine);
+    machine.settings.token = 'access';
+
+    expect(herdr(machine.system, SOURCE, { to: '/home/owner/.config/herdr-app' })).toBe(0);
+
+    expect(machine.files.get('/home/owner/.config/herdr-app/mods/pocket-comms/main.js')).toBe(
+      '// mod',
+    );
+    expect(
+      propsOf(machine.files.get('/home/owner/.config/herdr-app/layouts/pocket-comms.json')),
+    ).toEqual({ block: 'comms', server: 'http://127.0.0.1:4410', token: 'access' });
+    expect(machine.tars).toEqual([]);
+  });
+
+  it('asks for --server without Tailscale, and refuses a terminal as stdout', () => {
+    const noAddress = ready('linux');
+    herdrRelease(noAddress);
+    expect(herdr(noAddress.system, SOURCE)).toBe(1);
+    expect(noAddress.err[0]).toContain('--server');
+
+    const terminal = ready('linux');
+    herdrRelease(terminal);
+    terminal.terminal = true;
+    expect(herdr(terminal.system, SOURCE, { server: 'https://x.ts.net' })).toBe(1);
+    expect(terminal.err[0]).toContain('pipe it into');
+  });
+
+  it('says so for a release without the mod', () => {
+    const machine = ready('darwin');
+    expect(herdr(machine.system, SOURCE, { server: 'https://x.ts.net' })).toBe(1);
+    expect(machine.err[0]).toContain('has no Herdr mod');
   });
 });
 
