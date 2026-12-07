@@ -32,7 +32,8 @@ Both set the allowed login `smotastic@` and the local Gitea `http://localhost:30
 
 The server reads its settings from the environment, then from the configuration file (ADR 0025);
 the environment wins. To run Pocket Comms on another machine, see
-[the standalone install](docs/standalone-install.md).
+[the standalone install](docs/standalone-install.md). To use it inside the Herdr desktop app, see
+[Pocket Comms in Herdr](docs/herdr.md).
 
 | Variable                        | Default                                          | Meaning                                                                                                                                                           |
 | ------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |

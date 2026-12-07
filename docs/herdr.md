@@ -1,0 +1,51 @@
+# Pocket Comms in Herdr
+
+Pocket Comms shows inside the Herdr desktop app as a column next to its terminals (spec 057,
+ADR 0027). It is a second client of the comms API, next to the phone app, built from
+`apps/comms-herdr`. Herdr mods cannot show a web view, so it is a native Herdr mod. It has two
+tabs:
+
+- **Brainstorm:** Pi's messages, your messages, the tools Pi used and the proposals. Send a
+  message, accept or discard a proposal (or accept it and send the issue on a mission in Pi's
+  suggested lane), and start a new brainstorm. While Pi answers, the tab says so; each of Pi's
+  messages shows once it is stored.
+- **Missions:** the running mission, the mission queue and the newest of the mission log. Pick a
+  planet to list its open issues and send one on a mission as a hop or a full flight.
+
+The column reads Pocket Comms every 2 seconds while Pi answers and every 15 seconds otherwise,
+and not while the Herdr window is hidden.
+
+## Install it on your Mac
+
+The Mac must be on the owner's tailnet: the mod calls the instance at its tailnet address, and
+your Tailscale login is the access check, as on the phone.
+
+On the Mac, with the host that runs Pocket Comms (or any checkout of this repository, such as a
+pull request's worktree) as `<host>` and `<checkout>`:
+
+```sh
+ssh <host> 'cd <checkout> && pnpm --silent herdr:pack' | tar -xz -C ~/.config/herdr-app
+```
+
+`herdr:pack` builds the mod and writes a gzipped tar to stdout: `mods/pocket-comms/`,
+`layouts/pocket-comms.json`, `themes/pocket-neon.json` and `backgrounds/pocket-comms/`. The layout's
+`server` prop is the host's tailnet address, or `COMMS_URL` when it is set
+(`COMMS_URL=https://… pnpm --silent herdr:pack`). Herdr reloads the files as they land.
+
+Then choose the **pocket-comms** layout in Herdr (the command palette's layout switch, or the
+settings). To go back, choose your own layout again; `ctrl-alt-shift-escape` always returns to
+Herdr's `main` layout.
+
+To update, run the same command again. To remove it, delete those four paths in
+`~/.config/herdr-app`.
+
+## Check it
+
+- `pnpm nx run comms-herdr:build`, then
+  `herdr-app check apps/comms-herdr/dist/herdr-app/mods/pocket-comms` on a machine with Herdr. A
+  check draws the whole column with an example address and reads nothing.
+- In the running app, `herdr-app status` shows a mod or layout error, and
+  `herdr-app shot /tmp/comms.png` saves what the window shows.
+- "Pocket Comms cannot be reached" names the address the layout gave: check the `server` prop and
+  that the Mac is on the tailnet. "Log in to the tailnet as the owner" means the server got a
+  login it does not allow.
