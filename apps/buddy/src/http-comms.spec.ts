@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from '@effect/vitest';
 import * as Effect from 'effect/Effect';
+import * as Redacted from 'effect/Redacted';
 import * as Stream from 'effect/Stream';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { Comms } from './comms.js';
@@ -9,6 +10,7 @@ interface Seen {
   readonly method: string;
   readonly url: string;
   readonly type: string | undefined;
+  readonly authorization: string | undefined;
   readonly body: Buffer;
 }
 
@@ -34,6 +36,7 @@ const serve = (answer: (request: Seen, response: ServerResponse) => void) =>
               method: request.method ?? '',
               url: request.url ?? '',
               type: request.headers['content-type'],
+              authorization: request.headers['authorization'],
               body: Buffer.concat(chunks),
             };
             seen.push(one);
@@ -73,6 +76,18 @@ const withComms = <A, E>(url: string, body: (comms: Comms['Service']) => Effect.
 const WAV = Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x41, 0x56, 0x45]);
 
 describe('HttpComms', () => {
+  it.live('sends the local access token when it has one', () =>
+    Effect.gen(function* () {
+      const { url, seen } = yield* serve((_, response) =>
+        json(response, 200, { _tag: 'Ready', answering: false, entries: [] }),
+      );
+      yield* Comms.use((comms) => Effect.exit(comms.answering)).pipe(
+        Effect.provide(HttpComms.layer(url, Redacted.make('access'))),
+      );
+      expect(seen[0]?.authorization).toBe('Bearer access');
+    }),
+  );
+
   it.live('sends the voice message as raw bytes and answers its words', () =>
     Effect.gen(function* () {
       const { url, seen } = yield* serve((_, response) =>

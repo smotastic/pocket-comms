@@ -44,3 +44,14 @@ test('every block of the mod gets the address; the rest stays', () => {
     ],
   });
 });
+
+test('the token goes to the mod only when one is given', () => {
+  const layout = { id: 'comms', content: { mod: 'pocket-comms', props: {} } };
+  assert.deepEqual(withServer(layout, 'http://127.0.0.1:4410', 'access').content.props, {
+    server: 'http://127.0.0.1:4410',
+    token: 'access',
+  });
+  assert.deepEqual(withServer(layout, 'https://host.ts.net').content.props, {
+    server: 'https://host.ts.net',
+  });
+});

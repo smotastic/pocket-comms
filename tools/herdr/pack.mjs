@@ -48,7 +48,9 @@ try {
   rmSync(join(stage, 'mods/pocket-comms/jsconfig.json'), { force: true });
   const layoutFile = join(stage, 'layouts/pocket-comms.json');
   const layout = JSON.parse(readFileSync(layoutFile, 'utf8'));
-  writeFileSync(layoutFile, `${JSON.stringify(withServer(layout, server), null, 2)}\n`);
+  // COMMS_TOKEN: the local access token of a server without Tailscale (ADR 0029).
+  const token = process.env['COMMS_TOKEN']?.trim() || undefined;
+  writeFileSync(layoutFile, `${JSON.stringify(withServer(layout, server, token), null, 2)}\n`);
   // Only the folders, not the stage itself, so extracting leaves the home folder's own mode alone;
   // no macOS metadata files either.
   execFileSync('tar', ['-cz', '-C', stage, 'mods', 'layouts', 'themes', 'backgrounds'], {

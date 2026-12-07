@@ -8,15 +8,20 @@ export const serverAddress = ({ commsUrl, tailnetName }) => {
   return name ? `https://${name}` : undefined;
 };
 
-/** The layout with the address as the `server` prop of every block that shows the mod. */
-export const withServer = (layout, server) => {
+/**
+ * The layout with the address as the `server` prop of every block that shows the mod, and the
+ * local access token as its `token` prop when one is given (a server without Tailscale).
+ */
+export const withServer = (layout, server, token) => {
   const visit = (node) => {
     if (Array.isArray(node)) return node.map(visit);
     if (node === null || typeof node !== 'object') return node;
     const copy = Object.fromEntries(
       Object.entries(node).map(([key, value]) => [key, visit(value)]),
     );
-    if (copy.mod === 'pocket-comms') copy.props = { ...copy.props, server };
+    if (copy.mod === 'pocket-comms') {
+      copy.props = { ...copy.props, server, ...(token ? { token } : {}) };
+    }
     return copy;
   };
   return visit(layout);

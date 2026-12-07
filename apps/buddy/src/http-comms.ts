@@ -9,7 +9,8 @@ import {
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Stream from 'effect/Stream';
-import { FetchHttpClient } from 'effect/http';
+import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
+import * as Redacted from 'effect/Redacted';
 import * as HttpClientError from 'effect/http/HttpClientError';
 import { HttpApiClient } from 'effect/http-api';
 import { Busy, Comms, Failed, NotSetUp, Refused, Unreachable, type CommsError } from './comms.js';
@@ -56,11 +57,19 @@ export const toCommsError = (error: unknown): CommsError => {
   return new Failed({ reason: 'comms answered something the buddy does not understand.' });
 };
 
-export const layer = (baseUrl: string) =>
+export const layer = (baseUrl: string, token?: Redacted.Redacted<string>) =>
   Layer.effect(
     Comms,
     Effect.gen(function* () {
-      const api = yield* HttpApiClient.make(CommsApi, { baseUrl });
+      const api = yield* HttpApiClient.make(CommsApi, {
+        baseUrl,
+        ...(token === undefined
+          ? {}
+          : {
+              transformClient: (http: HttpClient.HttpClient) =>
+                HttpClient.mapRequest(http, HttpClientRequest.bearerToken(Redacted.value(token))),
+            }),
+      });
       const call = <A, E>(request: Effect.Effect<A, E>) =>
         request.pipe(Effect.mapError(toCommsError));
 

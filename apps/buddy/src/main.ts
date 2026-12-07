@@ -1,5 +1,6 @@
 import { NodeRuntime } from '@effect/platform-node';
 import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
 import * as Layer from 'effect/Layer';
 import { join } from 'node:path';
 import { buddy } from './buddy.js';
@@ -31,7 +32,7 @@ const main = Effect.gen(function* () {
         FfmpegRecorder.layer(config.audioDevice),
         TerminalScreen.layer,
         FileOutbox.layer(join(config.home, 'outbox')),
-        HttpComms.layer(config.commsUrl),
+        HttpComms.layer(config.commsUrl, Option.getOrUndefined(config.commsToken)),
       ),
     ),
   );

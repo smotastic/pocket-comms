@@ -35,6 +35,13 @@ const serverOf = (given: unknown): string | undefined => {
     : undefined;
 };
 
+/** The layout's props: the local access token, for an instance without Tailscale. */
+const tokenOf = (given: unknown): string | undefined => {
+  if (typeof given !== 'object' || given === null || !('token' in given)) return undefined;
+  const token = given.token;
+  return typeof token === 'string' && token.trim() !== '' ? token.trim() : undefined;
+};
+
 /** Pocket Comms in the Herdr app (spec 057): the brainstorm and the missions. */
 export default class PocketComms extends View {
   private tab: Tab = 'brainstorm';
@@ -66,7 +73,7 @@ export default class PocketComms extends View {
     this.input.on('submit', (_event, cx) => this.send(cx));
     // A check loads and renders the view once; it reads nothing.
     if (checking()) return;
-    this.comms = makeComms(this.server, herdrFetchOf(globalThis));
+    this.comms = makeComms(this.server, herdrFetchOf(globalThis), tokenOf(props()));
     this.tick(cx, true);
   }
 

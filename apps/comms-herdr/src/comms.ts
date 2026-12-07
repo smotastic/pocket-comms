@@ -12,7 +12,7 @@ import {
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as ManagedRuntime from 'effect/ManagedRuntime';
-import { FetchHttpClient } from 'effect/http';
+import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
 import { HttpApiClient } from 'effect/http-api';
 import { type HerdrFetch, toFetch } from './herdr-fetch.js';
 import { noticeOf, type Outcome } from './notice.js';
@@ -27,13 +27,22 @@ export type Decision = typeof ProposalDecisionRequest.Type;
  * Pocket Comms for the Herdr mod: the contract's typed client over Herdr's `fetch` (ADR 0027).
  * Every call answers with its value or the notice the column shows.
  */
-export const makeComms = (baseUrl: string, herdrFetch: HerdrFetch) => {
+export const makeComms = (baseUrl: string, herdrFetch: HerdrFetch, token?: string) => {
   const runtime = ManagedRuntime.make(
     FetchHttpClient.layer.pipe(
       Layer.provide(Layer.succeed(FetchHttpClient.Fetch, toFetch(herdrFetch))),
     ),
   );
-  const client = HttpApiClient.make(CommsApi, { baseUrl });
+  // The local access token, for an instance on this machine without Tailscale (ADR 0029).
+  const client = HttpApiClient.make(CommsApi, {
+    baseUrl,
+    ...(token === undefined
+      ? {}
+      : {
+          transformClient: (http: HttpClient.HttpClient) =>
+            HttpClient.mapRequest(http, HttpClientRequest.bearerToken(token)),
+        }),
+  });
 
   const call = <A, E>(
     request: (api: Effect.Success<typeof client>) => Effect.Effect<A, E>,
