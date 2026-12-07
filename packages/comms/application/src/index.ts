@@ -253,3 +253,4 @@ export type {
   InstanceSettingsChangeDto,
   InstanceSettingsDto,
 } from './dto/instance-settings.dto.js';
+export { LocalAccessOutbound } from './ports/local-access.outbound.port.js';
