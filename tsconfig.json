@@ -32,6 +32,9 @@
     },
     {
       "path": "./apps/buddy"
+    },
+    {
+      "path": "./apps/comms-herdr"
     }
   ]
 }

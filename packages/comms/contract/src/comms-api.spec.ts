@@ -87,6 +87,7 @@ describe('CommsApi', () => {
       '/api/v1/autopilot',
       '/api/v1/autopilot/settings',
       '/api/v1/brainstorm',
+      '/api/v1/brainstorm/entries',
       '/api/v1/brainstorm/events',
       '/api/v1/brainstorm/messages',
       '/api/v1/brainstorm/proposals/{proposal}/decision',

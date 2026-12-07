@@ -1387,6 +1387,37 @@ describe('the brainstorm API', () => {
     expect((await call('/api/v1/brainstorm/events?after=-1')).status).toBe(422);
   });
 
+  it('reads the stored entries after a number once', async () => {
+    const after: Array<number> = [];
+    const call = brainstorm({
+      entries: (from) => {
+        after.push(from);
+        return Effect.succeed([
+          { sequence: 4, entry: { kind: 'said', id: 'e-4', at: 1, text: 'Hi', images: [] } },
+          { sequence: 5, entry: { kind: 'turnEnded' } },
+        ] as const);
+      },
+    });
+
+    const response = await call('/api/v1/brainstorm/entries?after=3');
+    const all = await call('/api/v1/brainstorm/entries');
+
+    expect(response.status).toBe(200);
+    // Each entry is JSON text, as the events stream carries it.
+    expect(await response.json()).toEqual({
+      entries: [
+        {
+          sequence: 4,
+          entry: '{"kind":"said","id":"e-4","at":1,"text":"Hi","images":[]}',
+        },
+        { sequence: 5, entry: '{"kind":"turnEnded"}' },
+      ],
+    });
+    expect(all.status).toBe(200);
+    expect(after).toEqual([3, 0]);
+    expect((await call('/api/v1/brainstorm/entries?after=-1')).status).toBe(422);
+  });
+
   it('sends a message, decides on a proposal and starts a new brainstorm', async () => {
     const asked: Array<unknown> = [];
     const call = brainstorm({

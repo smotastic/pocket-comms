@@ -36,8 +36,9 @@ const WORKSPACE = '^(?:apps|packages|blueprints)/';
 const WEB_APP = '^(?:apps|blueprints/[^/]+/apps)/[^/]*web/';
 // Servers likewise end in `server` (`apps/server/`, `apps/<name>-server/`).
 const SERVER_APP = '^(?:apps|blueprints/[^/]+/apps)/[^/]*server/';
-// Device apps, programs for a small device that is a client of a service: the pocket buddy.
-const DEVICE_APP = '^apps/buddy/';
+// Device apps, programs on a device that are clients of a service: the pocket buddy, and the
+// Herdr mod that shows Pocket Comms in the Herdr desktop app (ADR 0027).
+const DEVICE_APP = '^apps/(?:buddy|comms-herdr)/';
 
 // The pure modules of `effect` that the domain may import (ADR 0002). Everything else in the
 // package performs or describes effects, services or I/O.

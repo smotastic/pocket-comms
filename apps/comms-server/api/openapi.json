@@ -1376,6 +1376,29 @@
         "required": ["id", "kind", "description", "startedAt", "inBackground"],
         "type": "object"
       },
+      "BrainstormEntries": {
+        "additionalProperties": false,
+        "description": "The brainstorm's stored entries after a number.",
+        "properties": {
+          "entries": {
+            "description": "The stored entries after the number asked for, oldest first.",
+            "examples": [
+              [
+                {
+                  "entry": "{\"kind\":\"turnEnded\"}",
+                  "sequence": 4
+                }
+              ]
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BrainstormStoredEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["entries"],
+        "type": "object"
+      },
       "BrainstormEventEncoded": {
         "contentMediaType": "application/json",
         "description": "The event as JSON.",
@@ -1549,6 +1572,25 @@
           }
         ],
         "description": "The brainstorm, or why it is not set up."
+      },
+      "BrainstormStoredEntry": {
+        "additionalProperties": false,
+        "description": "A stored entry of the brainstorm with its number.",
+        "properties": {
+          "entry": {
+            "contentMediaType": "application/json",
+            "description": "The entry as JSON, one of the package's shared entries or one of the brainstorm's own, as in the events stream.",
+            "examples": ["{\"kind\":\"turnEnded\"}"],
+            "type": "string"
+          },
+          "sequence": {
+            "description": "The entry's number in the brainstorm, from 1.",
+            "examples": [4],
+            "type": "integer"
+          }
+        },
+        "required": ["sequence", "entry"],
+        "type": "object"
       },
       "ChangeModelRequest": {
         "additionalProperties": false,
@@ -8469,6 +8511,61 @@
         },
         "security": [],
         "summary": "Read the brainstorm",
+        "tags": ["Brainstorm"]
+      }
+    },
+    "/api/v1/brainstorm/entries": {
+      "get": {
+        "description": "The stored entries after `after`, once, for a client that cannot follow the events stream, such as the Herdr mod. The reply Pi is still writing is only in the stream.",
+        "operationId": "brainstorm.entries",
+        "parameters": [
+          {
+            "description": "Only the entries after this number, the last one the reader has; all when missing.",
+            "example": "12",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "Only the entries after this number, the last one the reader has; all when missing.",
+              "examples": ["12"],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrainstormEntries"
+                }
+              }
+            },
+            "description": "The brainstorm's stored entries after a number."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          }
+        },
+        "security": [],
+        "summary": "Read the brainstorm entries",
         "tags": ["Brainstorm"]
       }
     },

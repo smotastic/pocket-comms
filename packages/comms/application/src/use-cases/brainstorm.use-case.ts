@@ -620,6 +620,8 @@ export const makeBrainstorm = Effect.gen(function* () {
 
   const events = (after: number): Stream.Stream<BrainstormEventDto> => feed.follow(FEED, after);
 
+  const entries = (after: number) => log.list(FEED, after);
+
   /** The kept images of these ids, in order; an id the store does not know is refused. */
   const readImages = Effect.fnUntraced(function* (ids: ReadonlyArray<string>) {
     const parsed = yield* Effect.fromResult(parseImageIds(ids));
@@ -706,5 +708,5 @@ export const makeBrainstorm = Effect.gen(function* () {
     yield* feed.record(FEED, { kind: 'brainstormStarted' });
   }, lock.withPermits(1));
 
-  return { state, events, send, decide, reset };
+  return { state, events, entries, send, decide, reset };
 });

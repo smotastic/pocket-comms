@@ -21,6 +21,9 @@ export const brainstormHandlers = HttpApiBuilder.group(
             .pipe(Stream.map((data) => ({ event: 'brainstorm', data }))),
         ),
       )
+      .handle('entries', ({ query }) =>
+        Effect.map(brainstormInbound.entries(query.after ?? 0), (entries) => ({ entries })),
+      )
       .handle('send', ({ payload }) =>
         brainstormInbound.send(payload.text, payload.imageIds).pipe(
           Effect.catchTags({

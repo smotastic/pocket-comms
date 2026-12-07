@@ -158,8 +158,10 @@ grilling, and schema changes, secrets, destructive actions and red gates stop fo
 
 - **A forge port with a GitHub adapter**, first after step 9: issues, pull requests, CI runs and
   the bot's identity on GitHub, so GitHub planets reach missions and Autopilot.
-- **Pocket Comms inside the Herdr desktop app**, as a panel or web view next to its terminals,
-  when the app offers a way in.
+- **More of Pocket Comms inside the Herdr desktop app:** the logbook, the mission queue order,
+  preflight and the agents' questions. The first part, the brainstorm and sending issues on
+  missions, is done: spec 057 (`pocket-comms/057-comms-in-herdr`), ADR 0027, [Pocket Comms in
+  Herdr](herdr.md).
 - **Remote machines:** one instance starting agents on other machines that run hc (`--on` over
   SSH). This is not the standalone install, where each machine runs its own instance.
 - **Autopilot sending full flights the owner has already grilled**, such as grilled by day and

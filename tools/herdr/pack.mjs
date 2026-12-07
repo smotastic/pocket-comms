@@ -1,0 +1,61 @@
+// Packs the Herdr mod of Pocket Comms (spec 057, ADR 0027): the built `apps/comms-herdr`, laid
+// out as the Herdr app's home, with this instance's address in the layout, as a gzipped tar on
+// stdout. Run it from the repository's root as `pnpm --silent herdr:pack`; on the MacBook:
+//   ssh <host> 'cd <checkout> && pnpm --silent herdr:pack' | tar -xz -C ~/.config/herdr-app
+import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { serverAddress, withServer } from './address.mjs';
+
+const root = process.cwd();
+const built = join(root, 'apps/comms-herdr/dist/herdr-app');
+const fail = (message) => {
+  process.stderr.write(`herdr:pack: ${message}\n`);
+  process.exit(1);
+};
+
+const tailnetName = () => {
+  try {
+    const status = execFileSync('tailscale', ['status', '--json'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    return JSON.parse(status).Self?.DNSName;
+  } catch {
+    return undefined;
+  }
+};
+
+if (process.stdout.isTTY) fail('the tar goes to stdout: pipe it into `tar -xz`.');
+
+// The build's own output goes to stderr, so stdout carries only the tar.
+execFileSync('pnpm', ['exec', 'nx', 'run', 'comms-herdr:build'], {
+  cwd: root,
+  stdio: ['ignore', process.stderr, process.stderr],
+});
+if (!existsSync(built)) fail(`the build wrote no ${built}.`);
+
+const server = serverAddress({ commsUrl: process.env['COMMS_URL'], tailnetName: tailnetName() });
+if (server === undefined)
+  fail('no server address: set COMMS_URL or log this host in to Tailscale.');
+
+const stage = mkdtempSync(join(tmpdir(), 'herdr-pack-'));
+try {
+  cpSync(built, stage, { recursive: true });
+  // `herdr-app check` writes a jsconfig.json for editors into the mod it checks; Herdr writes its
+  // own on the Mac.
+  rmSync(join(stage, 'mods/pocket-comms/jsconfig.json'), { force: true });
+  const layoutFile = join(stage, 'layouts/pocket-comms.json');
+  const layout = JSON.parse(readFileSync(layoutFile, 'utf8'));
+  writeFileSync(layoutFile, `${JSON.stringify(withServer(layout, server), null, 2)}\n`);
+  // Only the folders, not the stage itself, so extracting leaves the home folder's own mode alone;
+  // no macOS metadata files either.
+  execFileSync('tar', ['-cz', '-C', stage, 'mods', 'layouts', 'themes', 'backgrounds'], {
+    stdio: ['ignore', 'inherit', 'inherit'],
+    env: { ...process.env, COPYFILE_DISABLE: '1' },
+  });
+  process.stderr.write(`herdr:pack: packed for ${server}\n`);
+} finally {
+  rmSync(stage, { recursive: true, force: true });
+}

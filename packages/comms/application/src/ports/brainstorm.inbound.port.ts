@@ -8,6 +8,7 @@ import type * as Stream from 'effect/Stream';
 import type {
   BrainstormEventDto,
   BrainstormStateDto,
+  BrainstormStoredEntryDto,
   ProposalDecisionInput,
 } from '../dto/brainstorm.dto.js';
 import type {
@@ -35,6 +36,11 @@ export class BrainstormInbound extends Context.Service<
      * entry once, and no text twice. A New brainstorm starts with `brainstormStarted`.
      */
     readonly events: (after: number) => Stream.Stream<BrainstormEventDto>;
+    /**
+     * The stored entries after `after`, oldest first, once: the stream's replay without the draft,
+     * for a client that cannot follow a stream (spec 057).
+     */
+    readonly entries: (after: number) => Effect.Effect<ReadonlyArray<BrainstormStoredEntryDto>>;
     /**
      * Adds the owner's message with the images it attaches, by image id, and starts Pi's
      * answer, without waiting for it.

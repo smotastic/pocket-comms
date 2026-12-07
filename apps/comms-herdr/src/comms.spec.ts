@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest';
+import { makeComms } from './comms.js';
+import type { HerdrFetch, HerdrFetchOptions } from './herdr-fetch.js';
+
+const BASE = 'https://comms.example';
+
+type Answer = { readonly status: number; readonly body?: unknown } | Error;
+
+/** A Herdr fetch that answers each path with its answer, and keeps the calls. */
+const herdr = (answers: Record<string, Answer>) => {
+  const calls: Array<{ url: string; options: HerdrFetchOptions | undefined }> = [];
+  const fetch: HerdrFetch = async (url, options) => {
+    calls.push({ url, options });
+    const answer = answers[new URL(url).pathname + new URL(url).search];
+    if (answer === undefined) throw new Error(`No answer for ${url}`);
+    if (answer instanceof Error) throw answer;
+    const text = answer.body === undefined ? '' : JSON.stringify(answer.body);
+    return { status: answer.status, ok: answer.status < 300, url, text: async () => text };
+  };
+  return { fetch, calls };
+};
+
+const bodyText = (options: HerdrFetchOptions | undefined) => {
+  const body = options?.body;
+  return body === undefined || typeof body === 'string' ? body : new TextDecoder().decode(body);
+};
+
+const problem = (status: number, slug: string, title: string, detail?: string) => ({
+  type: `urn:pocket-comms:problem:${slug}`,
+  title,
+  status,
+  ...(detail === undefined ? {} : { detail }),
+});
+
+const MISSION = {
+  id: '3f2a1c9e-8b7d-4e6f-9a0b-1c2d3e4f5a6b',
+  planet: 'pocket-home',
+  issue: { number: 7, title: 'Fix the header', url: 'http://localhost:3000/o/r/issues/7' },
+  lane: 'hop',
+  state: 'queued',
+  sentAt: 1_795_600_000_000,
+};
+
+describe('comms through the typed client over Herdr', () => {
+  it('reads the missions', async () => {
+    const { fetch } = herdr({
+      '/api/v1/missions': { status: 200, body: { queue: [MISSION], log: [], newCount: 0 } },
+    });
+
+    const outcome = await makeComms(BASE, fetch).missions();
+
+    expect(outcome).toEqual({ ok: true, value: { queue: [MISSION], log: [], newCount: 0 } });
+  });
+
+  it('reads the brainstorm entries after a number, each decoded from its JSON', async () => {
+    const { fetch } = herdr({
+      '/api/v1/brainstorm/entries?after=2': {
+        status: 200,
+        body: { entries: [{ sequence: 3, entry: '{"kind":"turnEnded"}' }] },
+      },
+    });
+
+    const outcome = await makeComms(BASE, fetch).brainstormEntries(2);
+
+    expect(outcome).toEqual({ ok: true, value: [{ sequence: 3, entry: { kind: 'turnEnded' } }] });
+  });
+
+  it('sends a message as JSON', async () => {
+    const { fetch, calls } = herdr({ '/api/v1/brainstorm/messages': { status: 204 } });
+
+    const outcome = await makeComms(BASE, fetch).send('Add a dark mode');
+
+    expect(outcome).toEqual({ ok: true, value: undefined });
+    expect(calls[0]?.options?.method).toBe('POST');
+    expect(bodyText(calls[0]?.options)).toBe('{"text":"Add a dark mode"}');
+  });
+
+  it('sends an issue on a mission in its lane', async () => {
+    const { fetch, calls } = herdr({
+      '/api/v1/planets/pocket-home/issues/7/mission': { status: 201, body: MISSION },
+    });
+
+    const outcome = await makeComms(BASE, fetch).sendOnMission('pocket-home', 7, 'hop');
+
+    expect(outcome).toEqual({ ok: true, value: MISSION });
+    expect(bodyText(calls[0]?.options)).toBe('{"lane":"hop"}');
+  });
+
+  it('says where comms cannot be reached', async () => {
+    const { fetch } = herdr({ '/api/v1/missions': new Error('connection refused') });
+
+    expect(await makeComms(BASE, fetch).missions()).toEqual({
+      ok: false,
+      notice: { kind: 'unreachable', text: `Pocket Comms cannot be reached at ${BASE}.` },
+    });
+  });
+
+  it('asks for the tailnet login on a 403', async () => {
+    const { fetch } = herdr({
+      '/api/v1/missions': { status: 403, body: problem(403, 'forbidden', 'Forbidden') },
+    });
+
+    expect(await makeComms(BASE, fetch).missions()).toEqual({
+      ok: false,
+      notice: {
+        kind: 'forbidden',
+        text: 'Pocket Comms refused this machine: log in to the tailnet as the owner.',
+      },
+    });
+  });
+
+  it("shows the server's reason for a refused action", async () => {
+    const { fetch } = herdr({
+      '/api/v1/brainstorm/messages': {
+        status: 409,
+        body: problem(409, 'brainstorm-busy', 'Conflict', 'Pi is answering.'),
+      },
+      '/api/v1/brainstorm/proposals/p-1/decision': {
+        status: 404,
+        body: problem(404, 'proposal-not-found', 'Not found'),
+      },
+    });
+    const comms = makeComms(BASE, fetch);
+
+    expect(await comms.send('Hi')).toEqual({
+      ok: false,
+      notice: { kind: 'refused', text: 'Pi is answering.' },
+    });
+    expect(await comms.decide('p-1', { _tag: 'Discard' })).toEqual({
+      ok: false,
+      notice: { kind: 'refused', text: 'Not found' },
+    });
+  });
+
+  it('says when it does not understand the answer', async () => {
+    const { fetch } = herdr({ '/api/v1/missions': { status: 200, body: { nonsense: true } } });
+
+    expect(await makeComms(BASE, fetch).missions()).toEqual({
+      ok: false,
+      notice: {
+        kind: 'refused',
+        text: 'Pocket Comms answered something this mod does not understand.',
+      },
+    });
+  });
+});

@@ -1,7 +1,7 @@
 import { Problems, ValidationMiddleware } from '@pocket-comms/contracts-problem-details';
 import * as Schema from 'effect/Schema';
 import { PushApiGroup } from '@smotastic/pocket-push';
-import { chatStreamEvent } from '@smotastic/pocket-agent/chat';
+import { ChatEntry, chatStreamEvent } from '@smotastic/pocket-agent/chat';
 import {
   HttpApi,
   HttpApiEndpoint,
@@ -1651,6 +1651,37 @@ export const BrainstormEvent = chatStreamEvent(BrainstormEntry).annotate({
   description: 'One event of the brainstorm.',
 });
 
+/** A stored entry of the brainstorm with its number, as the events stream replays it (spec 057). */
+export const BrainstormStoredEntry = Schema.Struct({
+  sequence: Schema.Int.annotate({
+    description: "The entry's number in the brainstorm, from 1.",
+    examples: [4],
+  }),
+  // As JSON text, as the events stream carries it: the shared entries are documented only there.
+  entry: Schema.fromJsonString(Schema.Union([ChatEntry, BrainstormEntry])).pipe(
+    Schema.annotateEncoded({
+      description:
+        "The entry as JSON, one of the package's shared entries or one of the brainstorm's own, as in the events stream.",
+      examples: ['{"kind":"turnEnded"}'],
+    }),
+  ),
+}).annotate({
+  identifier: 'BrainstormStoredEntry',
+  description: 'A stored entry of the brainstorm with its number.',
+});
+
+export const BrainstormEntries = Schema.Struct({
+  entries: Schema.Array(BrainstormStoredEntry).pipe(
+    Schema.annotateEncoded({
+      description: 'The stored entries after the number asked for, oldest first.',
+      examples: [[{ sequence: 4, entry: '{"kind":"turnEnded"}' }]],
+    }),
+  ),
+}).annotate({
+  identifier: 'BrainstormEntries',
+  description: "The brainstorm's stored entries after a number.",
+});
+
 export const BrainstormMessageRequest = Schema.Struct({
   text: Schema.String.check(Schema.isMaxLength(20_000)).annotate({
     description: 'The message; it is sent trimmed and must not be blank unless it attaches images.',
@@ -2128,6 +2159,27 @@ const brainstorm = HttpApiGroup.make('brainstorm')
         summary: 'Follow the brainstorm',
         description:
           'Server-sent events: the entries after `after`, the reply Pi has written so far, then new entries and the text Pi writes, each once. Read the state again when an entry says a turn began or ended.',
+      }),
+    ),
+    HttpApiEndpoint.get('entries', '/brainstorm/entries', {
+      query: {
+        after: Schema.optionalKey(
+          Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)).pipe(
+            Schema.annotateEncoded({
+              description:
+                'Only the entries after this number, the last one the reader has; all when missing.',
+              examples: ['12'],
+            }),
+          ),
+        ),
+      },
+      success: BrainstormEntries,
+      error: Problems.Validation,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Read the brainstorm entries',
+        description:
+          'The stored entries after `after`, once, for a client that cannot follow the events stream, such as the Herdr mod. The reply Pi is still writing is only in the stream.',
       }),
     ),
     HttpApiEndpoint.post('send', '/brainstorm/messages', {
