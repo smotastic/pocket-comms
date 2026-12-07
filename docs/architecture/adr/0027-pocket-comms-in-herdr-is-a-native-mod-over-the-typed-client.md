@@ -1,11 +1,16 @@
 # ADR 0027 — Pocket Comms in Herdr is a native mod over the typed client
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by spec 062)
 - **Date:** 2026-12-07
 - **Related:** ADR 0008; ADR 0015; spec 057 (`pocket-comms/057-comms-in-herdr` in the flight
   archive); issue #178
 - **Approved by:** the owner's grilling of 2026-12-07 (issue #178, flight rules, section 2), and
   the owner's decision on the entries endpoint of the same day
+
+> **Amendment (2026-12-07, spec 062).** The release tarball carries the built mod, layout, theme
+> and background (`herdr-app/`), and `pocket-comms herdr` hands them out with the server's address
+> in the layout: as a tar on stdout, or `--to <folder>` on the same machine (then, without
+> Tailscale, with the local access token). `pnpm herdr:pack` stays for an unreleased mod.
 
 ## TL;DR
 

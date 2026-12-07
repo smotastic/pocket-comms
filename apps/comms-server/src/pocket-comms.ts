@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { install, open, status, uninstall, upgrade } from './cli/commands.js';
+import { herdr, install, open, status, uninstall, upgrade } from './cli/commands.js';
 import { nodeSystem } from './cli/node-system.js';
 import { parseArguments, USAGE } from './cli/service.js';
 
@@ -33,6 +33,8 @@ const run = async (args: ReadonlyArray<string>): Promise<number> => {
       });
     case 'Open':
       return open(system);
+    case 'Herdr':
+      return herdr(system, release, { to: command.to, server: command.server });
     case 'Upgrade':
       return upgrade(system, command.tarball, { agentHooks: command.agentHooks });
     case 'Status':

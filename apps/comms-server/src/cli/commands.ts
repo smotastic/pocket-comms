@@ -2,6 +2,7 @@ import { validateSetting } from '@pocket-comms/comms-domain';
 import * as Result from 'effect/Result';
 import { basename, dirname, join } from 'node:path';
 import { hooksFileFor, withoutCommsHooks } from './agents.js';
+import { herdrServer, withServer } from './herdr.js';
 import {
   installPaths,
   MINIMUM_NODE,
@@ -84,6 +85,12 @@ export interface System {
   readonly settings: SettingsFolder;
   /** Asks the owner on the terminal; undefined without a terminal. */
   readonly ask: (question: string) => Promise<string | undefined>;
+  /** Whether stdout is a terminal. */
+  readonly isTerminal: () => boolean;
+  /** Copies a folder's contents into another one, replacing files of the same names. */
+  readonly copyInto: (from: string, to: string) => void;
+  /** Writes a gzipped tar of `entries` of `folder` to stdout. */
+  readonly streamTar: (folder: string, entries: ReadonlyArray<string>) => void;
   /** A new login link of the server on `port`, asked with the local access token. */
   readonly loginLink: (port: number, token: string) => Promise<string | undefined>;
 }
@@ -603,4 +610,85 @@ export const status = async (system: System): Promise<number> => {
     for (const line of tailscale.output.trimEnd().split('\n')) system.out(`  ${line}`);
   }
   return 0;
+};
+
+/** The options of `herdr`. */
+export interface HerdrOptions {
+  /** Writes the files into this folder instead of a tar on stdout. */
+  readonly to?: string | undefined;
+  readonly server?: string | undefined;
+}
+
+const HERDR_ENTRIES = ['mods', 'layouts', 'themes', 'backgrounds'] as const;
+
+const tailnetNameOf = (system: System): string | undefined => {
+  const { code, output } = system.run('tailscale', ['status', '--json']);
+  if (code !== 0) return undefined;
+  try {
+    const status: unknown = JSON.parse(output);
+    const self =
+      typeof status === 'object' && status !== null && 'Self' in status ? status.Self : undefined;
+    const name =
+      typeof self === 'object' && self !== null && 'DNSName' in self ? self.DNSName : undefined;
+    return typeof name === 'string' ? name : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * `herdr`: the release's Herdr mod, layout, theme and background with this server's address in
+ * the layout (ADR 0027), as a gzipped tar on stdout or into a folder. Stdout carries only the
+ * tar, so every message goes to stderr.
+ */
+export const herdr = (system: System, release: string, options: HerdrOptions = {}): number => {
+  const source = join(release, 'herdr-app');
+  if (!system.exists(join(source, 'layouts', 'pocket-comms.json'))) {
+    system.err(`${release} has no Herdr mod.`);
+    return 1;
+  }
+  if (options.to === undefined && system.isTerminal()) {
+    system.err(
+      'The tar goes to stdout: pipe it into `tar -xz -C ~/.config/herdr-app`, or use --to <folder>.',
+    );
+    return 1;
+  }
+  const settings = system.settings.peek();
+  const target = herdrServer({
+    server: options.server,
+    tailnetName: tailnetNameOf(system),
+    tailscaleLogin: settings?.allowedLogin !== undefined,
+    port: settings?.port ?? DEFAULT_PORT,
+    token: system.settings.accessToken(),
+    local: options.to !== undefined,
+  });
+  if (target === undefined) {
+    system.err(
+      'No server address for the layout: give --server <url>, or set a Tailscale login in Settings (or use --to on this machine).',
+    );
+    return 1;
+  }
+  const paths = installPaths(system.env, system.home);
+  const stage = system.tempFolder(paths.root);
+  try {
+    const staged = join(stage, 'herdr-app');
+    system.copyFolder(source, staged);
+    const layoutFile = join(staged, 'layouts', 'pocket-comms.json');
+    const layout: unknown = JSON.parse(system.readText(layoutFile) ?? '{}');
+    // Written anew, so a layout with the token gets its own mode: it is for its owner only.
+    system.remove(layoutFile);
+    system.writeText(
+      layoutFile,
+      `${JSON.stringify(withServer(layout, target), null, 2)}\n`,
+      target.token === undefined ? 0o644 : 0o600,
+    );
+    if (options.to === undefined) system.streamTar(staged, HERDR_ENTRIES);
+    else system.copyInto(staged, options.to);
+    system.err(
+      `The Herdr mod for ${target.server}${options.to === undefined ? '' : ` is in ${options.to}`}.`,
+    );
+    return 0;
+  } finally {
+    system.remove(stage);
+  }
 };

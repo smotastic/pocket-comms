@@ -102,6 +102,7 @@ core**, choose the git host, give the clone URL and the token, and tap **Check a
 ~/.local/share/pocket-comms/current/bin/pocket-comms upgrade pocket-comms-<new version>.tar.gz
 ~/.local/share/pocket-comms/current/bin/pocket-comms status
 ~/.local/share/pocket-comms/current/bin/pocket-comms open
+~/.local/share/pocket-comms/current/bin/pocket-comms herdr | tar -xz -C ~/.config/herdr-app
 ~/.local/share/pocket-comms/current/bin/pocket-comms uninstall
 ```
 
@@ -111,6 +112,7 @@ core**, choose the git host, give the clone URL and the token, and tap **Check a
 - `status` shows the running version, the service, the server, the settings folder, whether
   Tailscale is on, and `tailscale serve`.
 - `open` prints a new login link for a browser on this machine.
+- `herdr` hands out the release's Herdr mod ([Pocket Comms in Herdr](herdr.md)).
 - `uninstall` removes only the service; the releases, the settings folder, the state folder and the
   database stay.
 
