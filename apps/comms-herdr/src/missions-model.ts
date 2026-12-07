@@ -5,6 +5,8 @@ import type { Mission } from './comms.js';
 export interface OpenIssue {
   readonly number: number;
   readonly title: string;
+  /** The branch the app suggests for working on the issue. */
+  readonly branch?: string;
 }
 
 /** An open issue of a planet, with the mission it is on, if any. */

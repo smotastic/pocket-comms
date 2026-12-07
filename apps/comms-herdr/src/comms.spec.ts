@@ -99,6 +99,27 @@ describe('comms through the typed client over Herdr', () => {
     expect(bodyText(calls[0]?.options)).toBe('{"lane":"hop"}');
   });
 
+  it('starts Claude on an issue with the notes, and without them when they are empty', async () => {
+    const created = { workspace: 'wK', branch: 'feat/12-dark-mode', path: '/w/feat-12' };
+    const { fetch, calls } = herdr({
+      '/api/v1/planets/pocket-home/issues/12/implement': { status: 201, body: created },
+    });
+    const comms = makeComms(BASE, fetch);
+
+    expect(
+      await comms.implement('pocket-home', 12, 'feat/12-dark-mode', ' Keep it small. '),
+    ).toMatchObject({
+      ok: true,
+    });
+    await comms.implement('pocket-home', 12, 'feat/12-dark-mode', '  ');
+
+    expect(JSON.parse(bodyText(calls[0]?.options) ?? '')).toEqual({
+      branch: 'feat/12-dark-mode',
+      additionalInformation: 'Keep it small.',
+    });
+    expect(JSON.parse(bodyText(calls[1]?.options) ?? '')).toEqual({ branch: 'feat/12-dark-mode' });
+  });
+
   it('says where comms cannot be reached', async () => {
     const { fetch } = herdr({ '/api/v1/missions': new Error('connection refused') });
 
