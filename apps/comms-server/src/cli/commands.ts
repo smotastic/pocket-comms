@@ -103,6 +103,14 @@ const BOOTOUT_CHECKS = 20;
 export const UNPACK_PREFIX = '.unpack-';
 const PARTIAL_SUFFIX = '.partial';
 
+/** What the server reads from its environment besides its settings (ADR 0028). */
+const KEPT_ENVIRONMENT = new Set([
+  'COMMS_SETTINGS_DIR',
+  'COMMS_STATE_DIR',
+  'COMMS_DEPLOY_SCRIPT',
+  'PI_CODING_AGENT_DIR',
+]);
+
 /** Checks what the command needs before it changes anything. */
 const prerequisites = (system: System): string | undefined => {
   if (!nodeVersionSupported(system.node.version)) {
@@ -245,10 +253,11 @@ const startService = async (
     current: paths.current,
     path: [dirname(system.node.path), system.env['PATH'] ?? '/usr/bin:/bin'].join(':'),
     log: service.log,
-    // The service keeps the folders the command used.
+    // The service keeps what the server still reads from its environment, as the command saw it.
     folders: Object.fromEntries(
-      ['COMMS_SETTINGS_DIR', 'COMMS_STATE_DIR']
-        .map((name): [string, string] => [name, system.env[name]?.trim() ?? ''])
+      Object.entries(system.env)
+        .filter(([name]) => KEPT_ENVIRONMENT.has(name) || name.startsWith('OTEL_EXPORTER_OTLP_'))
+        .map(([name, value]): [string, string] => [name, value?.trim() ?? ''])
         .filter(([, value]) => value !== ''),
     ),
   };
