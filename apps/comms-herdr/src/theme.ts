@@ -12,6 +12,7 @@ export const NEON = {
   label: '#ffc857',
   text: '#f2f0ff',
   muted: '#aaa6dc',
+  dim: '#5d58a8',
   border: '#3df0ff24',
   success: '#3dffa8',
   warning: '#ffc857',

@@ -23,13 +23,15 @@ describe('the planets as the Missions tab shows them', () => {
       missions: undefined,
     });
 
+    const none = { preflight: undefined, badges: { running: 0, queued: 0 } };
     expect(rows).toEqual([
-      { name: 'pocket-comms', open: false, issues: undefined },
-      { name: 'pocket-home', open: true, issues: [{ number: 12, title: 'Dark mode' }] },
+      { name: 'pocket-comms', open: false, issues: undefined, ...none },
+      { name: 'pocket-home', open: true, issues: [{ number: 12, title: 'Dark mode' }], ...none },
       {
         name: 'pocket-lens',
         open: true,
         issues: 'pocket-lens has no Gitea repository the app can read.',
+        ...none,
       },
     ]);
   });
@@ -61,6 +63,22 @@ describe('the planets as the Missions tab shows them', () => {
       { number: 8, title: 'Footer', mission: { state: 'queued', lane: 'hop' } },
       { number: 9, title: 'Menu' },
     ]);
+  });
+
+  it("shows each planet's preflight and its mission badges", () => {
+    const [row] = planetRows({
+      planets: ['pocket-home'],
+      open: new Set(),
+      issues: new Map(),
+      missions: {
+        running: mission('pocket-home', 7, 'working'),
+        queue: [mission('pocket-home', 8, 'queued')],
+        log: [],
+        newCount: 0,
+      },
+      preflights: new Map([['pocket-home', 'go']]),
+    });
+    expect(row).toMatchObject({ preflight: 'go', badges: { running: 1, queued: 1 } });
   });
 
   it('names states and lanes in words', () => {

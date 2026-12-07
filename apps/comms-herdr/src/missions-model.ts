@@ -1,5 +1,6 @@
 import type { Missions } from '@pocket-comms/comms-contract';
 import type { Mission } from './comms.js';
+import { badgesOf } from './planet-model.js';
 
 /** An open issue as the Missions tab lists it. */
 export interface OpenIssue {
@@ -18,6 +19,10 @@ export interface PlanetIssue extends OpenIssue {
 export interface PlanetRow {
   readonly name: string;
   readonly open: boolean;
+  /** The planet's preflight result, or none read yet (spec 063). */
+  readonly preflight: 'go' | 'no-go' | undefined;
+  /** How many of its missions run and wait in the queue. */
+  readonly badges: { readonly running: number; readonly queued: number };
   /** The open issues, why there are none to list, or none read yet. */
   readonly issues: ReadonlyArray<PlanetIssue> | string | undefined;
 }
@@ -32,6 +37,7 @@ export const planetRows = (options: {
   readonly open: ReadonlySet<string>;
   readonly issues: ReadonlyMap<string, ReadonlyArray<OpenIssue> | string>;
   readonly missions: typeof Missions.Type | undefined;
+  readonly preflights?: ReadonlyMap<string, 'go' | 'no-go'>;
 }): ReadonlyArray<PlanetRow> => {
   const active = [
     ...(options.missions?.running === undefined ? [] : [options.missions.running]),
@@ -42,6 +48,8 @@ export const planetRows = (options: {
     return {
       name,
       open: options.open.has(name),
+      preflight: options.preflights?.get(name),
+      badges: badgesOf(options.missions, name),
       issues:
         issues === undefined || typeof issues === 'string'
           ? issues

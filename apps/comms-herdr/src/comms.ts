@@ -5,6 +5,8 @@ import {
   CommsApi,
   type IssueList,
   type LogbookPage,
+  type Overview,
+  type Preflight,
   type Mission as MissionSchema,
   type Missions,
   type Planets,
@@ -99,6 +101,11 @@ export const makeComms = (baseUrl: string, herdrFetch: HerdrFetch, token?: strin
       );
     },
     missions: (): Promise<Outcome<typeof Missions.Type>> => call((api) => api.missions.list()),
+    preflight: (planet: string): Promise<Outcome<typeof Preflight.Type>> =>
+      call((api) => api.planets.preflight({ params: { planet } })),
+    chooseAutonomy: (planet: string, level: (typeof Preflight.Type)['autonomy']['chosen']) =>
+      call((api) => api.planets.chooseAutonomy({ params: { planet }, payload: { level } })),
+    overview: (): Promise<Outcome<typeof Overview.Type>> => call((api) => api.agents.overview()),
     remove: (mission: string) => call((api) => api.missions.remove({ params: { mission } })),
     abort: (mission: string) => call((api) => api.missions.abort({ params: { mission } })),
     resume: (mission: string) => call((api) => api.missions.resume({ params: { mission } })),

@@ -16,6 +16,8 @@ export interface MissionsScreen {
   readonly planets: ReadonlyArray<PlanetRow> | undefined;
   readonly notices: ReadonlyMap<string, Notice>;
   readonly togglePlanet: (planet: string, cx: Context) => void;
+  /** Opens the planet's dialog (spec 063). */
+  readonly openPlanet: (planet: string, cx: Context) => void;
   /** The issue whose start panel is open, and its notes. */
   readonly startKey: string | undefined;
   readonly notes: TextareaState | undefined;
@@ -100,7 +102,7 @@ const startPanel = (screen: MissionsScreen, planet: string, issue: PlanetIssue):
     );
 };
 
-const issueRow = (screen: MissionsScreen, planet: string, issue: PlanetIssue): Element => {
+export const issueRow = (screen: MissionsScreen, planet: string, issue: PlanetIssue): Element => {
   const key = issueKey(planet, issue.number);
   const mission = issue.mission;
   const open = screen.startKey === key && mission === undefined;
@@ -166,9 +168,49 @@ const planetSection = (screen: MissionsScreen, planet: PlanetRow): Element => {
             .text_color(NEON.link)
             .child(planet.open ? '▾' : '▸'),
         )
-        .child(div().flex_1().text_size(13).font_bold().text_color(NEON.text).child(planet.name))
+        .child(
+          div()
+            .size(7)
+            .rounded_full()
+            .bg(
+              planet.preflight === 'go'
+                ? NEON.success
+                : planet.preflight === 'no-go'
+                  ? NEON.danger
+                  : NEON.dim,
+            ),
+        )
+        .child(
+          div()
+            .flex_1()
+            .min_w(0)
+            .truncate()
+            .text_size(13)
+            .font_bold()
+            .text_color(NEON.text)
+            .child(planet.name),
+        )
+        .when(planet.badges.running > 0, (el) =>
+          el.child(
+            badge(`${planet.badges.running} running`, NEON.link).loop('opacity', {
+              from: 0.45,
+              to: 1,
+              period: 2400,
+            }),
+          ),
+        )
+        .when(planet.badges.queued > 0, (el) =>
+          el.child(badge(`${planet.badges.queued} queued`, NEON.label)),
+        )
         .when(Array.isArray(issues), (el) =>
           el.child(div().text_size(11).text_color(NEON.label).child(String(list.length))),
+        )
+        .child(
+          button(`details-${planet.name}`, 'Details', 'quiet', (cx) => {
+            // The header opens and collapses the planet; the button opens its dialog only.
+            cx.stop_propagation();
+            screen.openPlanet(planet.name, cx);
+          }),
         ),
     )
     .when(planet.open, (el) =>
