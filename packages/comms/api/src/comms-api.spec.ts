@@ -23,7 +23,11 @@ import {
   TodoNotFoundError,
   NoteExistsError,
   NoteNotFoundError,
+  GitHostRefusedError,
   MemoryCoreError,
+  MemoryCoreMoveRefusedError,
+  MemoryCoreSettingsStoreError,
+  MemoryCoreSettingsInbound,
   MemoryInbound,
   InvestigationExistsError,
   TodosInbound,
@@ -154,6 +158,7 @@ const serve = (
   usage: Partial<UsageInbound['Service']> = {},
   todos: Partial<TodosInbound['Service']> = {},
   memory: Partial<MemoryInbound['Service']> = {},
+  memoryCoreSettings: Partial<MemoryCoreSettingsInbound['Service']> = {},
 ) => {
   const app = HttpRouter.toWebHandler(
     commsServerLayer({
@@ -186,6 +191,7 @@ const serve = (
           Layer.mock(UsageInbound, usage),
           Layer.mock(TodosInbound, todos),
           Layer.mock(MemoryInbound, memory),
+          Layer.mock(MemoryCoreSettingsInbound, memoryCoreSettings),
         ),
       ),
       Layer.provide(HttpServer.layerServices),
@@ -2774,5 +2780,161 @@ describe('the memory core API', () => {
   it('refuses a caller without the owner login', async () => {
     const call = memory({ todos: Effect.succeed({ configured: false, rows: [] }) });
     expect((await call('/api/v1/memory/todos', { login: null })).status).toBe(403);
+  });
+});
+
+describe('the memory core setting API (spec 056)', () => {
+  const settingsServe = (inbound: Partial<MemoryCoreSettingsInbound['Service']>) =>
+    serve(
+      {},
+      undefined,
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      inbound,
+    );
+  const answer = {
+    setting: {
+      host: 'github' as const,
+      url: 'https://github.com/smotastic/memory-core.git',
+      access: 'token' as const,
+      tokenSet: true,
+    },
+    missionBotAvailable: true,
+    author: { name: 'smotastic', email: '1+smotastic@users.noreply.github.com' },
+    status: { state: 'connected' as const, user: 'smotastic', at: '2026-12-07T10:00:00.000Z' },
+  };
+  const put = (body: unknown) => ({ ...json(body), method: 'PUT' });
+
+  it('answers the setting, and no setting before the first save', async () => {
+    const call = settingsServe({
+      settings: Effect.succeed({
+        setting: undefined,
+        missionBotAvailable: false,
+        author: undefined,
+        status: { state: 'none' },
+      }),
+    });
+
+    const response = await call('/api/v1/memory/settings');
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      setting: null,
+      missionBotAvailable: false,
+      author: null,
+      status: { state: 'none' },
+    });
+  });
+
+  it('saves a setting and answers it without the token', async () => {
+    let sent: unknown;
+    const call = settingsServe({
+      save: (input) =>
+        Effect.sync(() => {
+          sent = input;
+          return answer;
+        }),
+    });
+
+    const response = await call(
+      '/api/v1/memory/settings',
+      put({ host: 'github', url: answer.setting.url, access: 'token', token: 'ghp_secret' }),
+    );
+
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    expect(JSON.parse(text)).toEqual(answer);
+    expect(text).not.toContain('ghp_secret');
+    expect(sent).toEqual({
+      host: 'github',
+      url: answer.setting.url,
+      access: 'token',
+      token: 'ghp_secret',
+    });
+  });
+
+  it.each([
+    [
+      'a refused token',
+      new GitHostRefusedError({ reason: 'GitHub refused the token.' }),
+      422,
+      'urn:pocket-comms:problem:memory-core-setting-refused',
+    ],
+    [
+      'git that cannot reach the repository',
+      new GitHostRefusedError({ reason: 'git cannot reach https://x/a/b.git: not found' }),
+      422,
+      'urn:pocket-comms:problem:memory-core-setting-refused',
+    ],
+    [
+      'a clone that cannot be written',
+      new MemoryCoreError({ reason: "The memory core's move failed: EACCES" }),
+      503,
+      'urn:pocket-comms:problem:memory-core-unavailable',
+    ],
+    [
+      'unpushed commits',
+      new MemoryCoreMoveRefusedError({
+        reason: 'The memory core has commits that are not pushed yet.',
+      }),
+      409,
+      'urn:pocket-comms:problem:memory-core-move-refused',
+    ],
+    [
+      'a setting file that cannot be written',
+      new MemoryCoreSettingsStoreError({ reason: 'memory-core.json cannot be written (EACCES).' }),
+      503,
+      'urn:pocket-comms:problem:memory-core-settings-unavailable',
+    ],
+  ])('answers %s as a problem with its reason', async (_, error, status, type) => {
+    const call = settingsServe({ save: () => Effect.fail(error) });
+
+    const response = await call(
+      '/api/v1/memory/settings',
+      put({ host: 'github', url: answer.setting.url, access: 'token', token: 'ghp_secret' }),
+    );
+
+    expect(response.status).toBe(status);
+    const body = (await response.json()) as { readonly type: string; readonly detail: string };
+    expect(body.type).toBe(type);
+    expect(body.detail).toBe(error.reason);
+  });
+
+  it('names each field the domain refuses', async () => {
+    const call = settingsServe({
+      save: () =>
+        Effect.fail(
+          new InvalidInputError({
+            issues: [{ field: 'access', message: 'This instance has no mission bot.' }],
+          }),
+        ),
+    });
+
+    const response = await call(
+      '/api/v1/memory/settings',
+      put({ host: 'gitea', url: 'http://localhost:3000/a/b', access: 'mission-bot' }),
+    );
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      errors: [{ field: 'access', message: 'This instance has no mission bot.' }],
+    });
   });
 });

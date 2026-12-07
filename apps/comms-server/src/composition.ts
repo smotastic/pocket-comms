@@ -20,6 +20,7 @@ import {
   FlightArchiveInbound,
   TodosInbound,
   MemoryInbound,
+  MemoryCoreSettingsInbound,
   LogbookInbound,
   TasksInbound,
   logbookStoresLayer,
@@ -35,7 +36,9 @@ import {
   MissionBot,
   Deploy,
   FlightArchive,
+  GitHosts,
   MemoryCore,
+  MemoryCoreSettings,
   Logbook,
   Missions,
   Planets,
@@ -109,8 +112,8 @@ export interface ServerOptions {
   /** The git URL of the instance's flight archive (spec 042); none makes agents ask the owner. */
   readonly flightArchive?: Option.Option<string>;
   /**
-   * The git URL of the instance's memory core on the app's Gitea (spec 051); none, or no Gitea,
-   * leaves the to-dos off.
+   * `COMMS_MEMORY_CORE`: read only to copy it once into the memory core setting when there is
+   * none (spec 056); the owner sets the memory core in the app.
    */
   readonly memoryCore?: Option.Option<string>;
   /** The logbook's PostgreSQL database (ADR 0024); none leaves the logbook not set up. */
@@ -161,15 +164,18 @@ export const services = ({
         ? undefined
         : [...missionStatusLine, join(stateDir, UsageLimits.LIMITS_FOLDER)],
   });
-  // The memory core commits and pushes as the mission bot (ADR 0026); it needs a Gitea.
-  const memoryCoreLayer = Option.match(
-    Option.all({ url: memoryCore ?? Option.none(), giteaUrl: gitea.url }),
-    {
-      onNone: () => MemoryCore.layerNone,
-      onSome: ({ url, giteaUrl }) =>
-        MemoryCore.layer({ url, giteaUrl, stateDir }).pipe(Layer.provide(missionBot)),
+  // The memory core lives on the git host the owner sets in the app (spec 056); the mission bot's
+  // token is one choice on the app's Gitea. `COMMS_MEMORY_CORE` is read only for a one-time copy.
+  const missionBotToken = Option.isSome(gitea.url) ? missionToken : Option.none();
+  const memoryCoreLayer = MemoryCore.layer({ stateDir }).pipe(Layer.provide(GitHosts.layer()));
+  const memoryCoreSettingsLayer = MemoryCoreSettings.layerFile({
+    folder: stateDir,
+    facts: {
+      seedUrl: Option.getOrUndefined(memoryCore ?? Option.none()),
+      appGiteaUrl: Option.getOrUndefined(gitea.url),
+      missionBotToken: Option.getOrUndefined(missionBotToken),
     },
-  );
+  });
   return Layer.mergeAll(
     multiplexer === 'hc'
       ? Hc.layerSocket({ path: hcSocketPath, agentArgs })
@@ -198,6 +204,8 @@ export const services = ({
     Missions.layerFile({ folder: stateDir }),
     missionBot,
     memoryCoreLayer,
+    memoryCoreSettingsLayer,
+    GitHosts.layer(),
     UsageLimits.layer({ stateDir }),
     Autopilot.layerFile({ folder: stateDir }),
     Deploy.layer({ script: deployScript ?? Option.none(), stateDir }),
@@ -259,6 +267,7 @@ export const server = ({ allowedLogin, webDist, seedExclude, ...adapters }: Serv
       FlightArchiveInbound.layer,
       TodosInbound.layer,
       MemoryInbound.layer,
+      MemoryCoreSettingsInbound.layer,
       LogbookInbound.layer,
       ModelsInbound.layer,
       UsageInbound.layer,

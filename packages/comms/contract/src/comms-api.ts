@@ -3002,6 +3002,86 @@ const alerts = HttpApiGroup.make('alerts')
     }),
   );
 
+// --- The memory core's setting (spec 056) ---
+
+const GitHostName = Schema.Literals(['gitea', 'github', 'gitlab']).annotate({
+  description: 'The git host of the repository: Gitea, GitHub or GitLab.',
+  examples: ['github'],
+});
+
+const MemoryCoreAccessName = Schema.Literals(['token', 'mission-bot']).annotate({
+  description:
+    "How Pocket Comms reaches the repository: a token, or the mission bot (only on the app's Gitea).",
+  examples: ['token'],
+});
+
+export const MemoryCoreSettings = Schema.Struct({
+  setting: Schema.optional(
+    Schema.Struct({
+      host: GitHostName,
+      url: Schema.String.annotate({
+        description: "The repository's clone URL.",
+        examples: ['https://github.com/smotastic/memory-core.git'],
+      }),
+      access: MemoryCoreAccessName,
+      tokenSet: Schema.Boolean.annotate({
+        description: 'A token is kept for the setting. The token itself is never answered.',
+      }),
+    }).annotate({ description: 'The saved setting; none when no memory core is set.' }),
+  ),
+  missionBotAvailable: Schema.Boolean.annotate({
+    description:
+      'The instance has a mission bot and its own Gitea, so the mission bot can be chosen.',
+  }),
+  author: Schema.optional(
+    Schema.Struct({ name: Schema.String, email: Schema.String }).annotate({
+      description: "Who the memory core's commits are by, once the token's user is known.",
+    }),
+  ),
+  status: Schema.Struct({
+    state: Schema.Literals(['none', 'unchecked', 'connected', 'failing']).annotate({
+      description:
+        '`none`: no memory core; `unchecked`: not reached since the start; `connected`: the last check, pull or push worked; `failing`: the last pull or push failed.',
+    }),
+    user: Schema.optional(
+      Schema.String.annotate({ description: 'The user the memory core is connected as.' }),
+    ),
+    reason: Schema.optional(
+      Schema.String.annotate({ description: 'Why the memory core fails, or why there is none.' }),
+    ),
+    at: Schema.optional(
+      Schema.String.annotate({ description: 'When the status was found, as an ISO time.' }),
+    ),
+  }),
+}).annotate({
+  identifier: 'MemoryCoreSettings',
+  description: "The memory core's setting, the commits' author and the status; never the token.",
+});
+
+export const MemoryCoreSettingRequest = Schema.Struct({
+  host: Schema.String.check(Schema.isMaxLength(20)).annotate({
+    description: 'The git host: `gitea`, `github` or `gitlab`.',
+    examples: ['github'],
+  }),
+  url: Schema.String.check(Schema.isMaxLength(500)).annotate({
+    description: "The repository's HTTP or HTTPS clone URL.",
+    examples: ['https://github.com/smotastic/memory-core.git'],
+  }),
+  access: Schema.String.check(Schema.isMaxLength(20)).annotate({
+    description: '`token` or `mission-bot`.',
+    examples: ['token'],
+  }),
+  token: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(500)).annotate({
+      description:
+        'The token, for the access `token`. Leave it out to keep the saved token for the same host and server.',
+    }),
+  ),
+}).annotate({
+  identifier: 'MemoryCoreSettingRequest',
+  description: 'The memory core setting to check and save, in place of the saved one.',
+});
+
 const memory = HttpApiGroup.make('memory')
   .add(
     HttpApiEndpoint.get('todos', '/memory/todos', {
@@ -3096,6 +3176,26 @@ const memory = HttpApiGroup.make('memory')
         summary: 'List the recent changes',
         description:
           "The entries the memory core's latest 50 commits that change an entry added, changed or removed, newest first, also commits from outside Pocket Comms.",
+      }),
+    ),
+    HttpApiEndpoint.get('settings', '/memory/settings', {
+      success: MemoryCoreSettings,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Read the memory core's setting",
+        description:
+          "The memory core's git host, repository and access, the commits' author and the status (spec 056). The token is never answered.",
+      }),
+    ),
+    HttpApiEndpoint.put('saveSettings', '/memory/settings', {
+      payload: MemoryCoreSettingRequest,
+      success: MemoryCoreSettings,
+      error: [Problems.Validation, Problems.Conflict, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Check and save the memory core's setting",
+        description:
+          "Reads the token's user, finds the repository and checks the right to push on the git host, and reaches it with git; only then keeps the setting (spec 056). Another repository gets the current history when it is empty, else its own entries are used. `422` when a field or a check fails, with the reason; `409` while the memory core has commits that are not pushed yet; `503` when git or the setting file fails.",
       }),
     ),
   )
