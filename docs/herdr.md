@@ -24,8 +24,11 @@ On the Mac, with the host that runs Pocket Comms (or any checkout of this reposi
 pull request's worktree) as `<host>` and `<checkout>`:
 
 ```sh
-ssh <host> 'cd <checkout> && pnpm --silent herdr:pack' | tar -xz -C ~/.config/herdr-app
+ssh <host> "zsh -lc 'cd <checkout> && pnpm --silent herdr:pack'" | tar -xz -C ~/.config/herdr-app
 ```
+
+The login shell (`zsh -lc`) is needed: a plain `ssh <host> '<command>'` does not read
+`~/.zprofile`, so it finds no `pnpm` from Homebrew.
 
 `herdr:pack` builds the mod and writes a gzipped tar to stdout: `mods/pocket-comms/`,
 `layouts/pocket-comms.json`, `themes/pocket-neon.json` and `backgrounds/pocket-comms/`. The layout's
