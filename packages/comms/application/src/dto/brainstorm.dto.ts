@@ -1,6 +1,6 @@
 import type { Lane } from '@pocket-comms/comms-domain';
 import type { BrainstormEntry, BrainstormImage, ProposedIssue } from '@pocket-comms/comms-domain';
-import type { ChatStreamEvent } from '@smotastic/pocket-agent/chat';
+import type { ChatEntry, ChatStreamEvent } from '@smotastic/pocket-agent/chat';
 
 /** The brainstorm as the sheet shows it, or why it is not set up. */
 export type BrainstormStateDto =
@@ -22,6 +22,12 @@ export type BrainstormStateDto =
  * text Pi just wrote, or the reply written so far.
  */
 export type BrainstormEventDto = ChatStreamEvent<BrainstormEntry>;
+
+/** A stored entry of the brainstorm with its number, as the stream replays it (spec 057). */
+export interface BrainstormStoredEntryDto {
+  readonly sequence: number;
+  readonly entry: ChatEntry | BrainstormEntry;
+}
 
 /**
  * The owner's decision on a proposal: create the new issue as edited, apply the edit of an

@@ -428,6 +428,30 @@ describe('the brainstorm', () => {
     ),
   );
 
+  it.effect('reads the stored entries after a number once, for a client without a stream', () =>
+    run((brainstorm, state) =>
+      Effect.gen(function* () {
+        state.script.push([{ text: 'Hello' }]);
+        yield* brainstorm.send('Hi');
+        yield* idle(brainstorm);
+
+        const all = yield* brainstorm.entries(0);
+        expect(all.map((stored) => [stored.sequence, stored.entry.kind])).toEqual([
+          [1, 'said'],
+          [2, 'agentMessage'],
+          [3, 'turnEnded'],
+        ]);
+        expect((yield* brainstorm.entries(1)).map((stored) => stored.sequence)).toEqual([2, 3]);
+        expect(yield* brainstorm.entries(3)).toEqual([]);
+
+        yield* brainstorm.reset();
+        expect(yield* brainstorm.entries(0)).toEqual([
+          { sequence: 4, entry: { kind: 'brainstormStarted' } },
+        ]);
+      }),
+    ),
+  );
+
   it.effect('shows each tool Pi runs as a summary that settles', () =>
     run(
       (brainstorm, state) =>

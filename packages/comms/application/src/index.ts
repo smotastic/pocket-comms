@@ -21,6 +21,7 @@ export type {
 } from './dto/issue.dto.js';
 export type {
   BrainstormEventDto,
+  BrainstormStoredEntryDto,
   BrainstormStateDto,
   ProposalDecisionInput,
 } from './dto/brainstorm.dto.js';
