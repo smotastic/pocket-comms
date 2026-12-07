@@ -1,6 +1,6 @@
 # ADR 0026 — The memory core is a git repository of Markdown entries
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by spec 055, spec 056 and [ADR 0028](0028-settings-live-in-the-settings-folder-with-encrypted-secrets.md))
 - **Date:** 2026-12-05
 - **Related:** ADR 0019 (amended); ADR 0023; ADR 0024; spec 051 (`pocket-comms/051-memory-core-and-alert-to-dos`
   in the flight archive); issue #45
@@ -26,6 +26,9 @@
 > git's credential store erases a token after one refused login. A move to another repository is
 > refused while commits are unpushed; an empty new repository gets the current history, one with
 > commits keeps its own entries. Approved by the owner's grilling of 2026-12-07.
+
+> **Amendment (2026-12-07, ADR 0028, spec 058).** `memory-core.json` moves from the state
+> folder to the settings folder, and its token is encrypted with the settings key.
 
 ## TL;DR
 

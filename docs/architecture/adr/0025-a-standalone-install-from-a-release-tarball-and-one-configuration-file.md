@@ -1,11 +1,18 @@
 # ADR 0025 — A standalone install from a release tarball and one configuration file
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by [ADR 0028](0028-settings-live-in-the-settings-folder-with-encrypted-secrets.md) and [ADR 0029](0029-local-access-with-a-login-link-next-to-tailscale.md))
 - **Date:** 2026-12-03
 - **Related:** ADR 0015; ADR 0020 (amended); ADR 0022; ADR 0024; spec 044
   (`pocket-comms/044-standalone-install` in the flight archive);
   [the vision](../../mission-control.md#next-a-cockpit-any-machine-can-run)
 - **Approved by:** the owner's grilling of 2026-12-03 (issue #176, flight rules, section 2)
+
+> **Amendment (2026-12-07, ADR 0028 and ADR 0029, spec 058).** The configuration file is gone:
+> the settings live in the settings folder, set in the app, with encrypted secrets (ADR 0028).
+> `comms.env` is read only once, by the one-time import. `pocket-comms install` writes the port and
+> the allowed login into the settings folder. Tailscale is optional: the login link and the local
+> access token let in the machine itself (ADR 0029), so `COMMS_ALLOWED_LOGIN` is no longer
+> required.
 
 ## TL;DR
 
