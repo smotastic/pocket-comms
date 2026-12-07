@@ -30,23 +30,31 @@ Pocket Comms did not answer in time.
 The Mac must be on the owner's tailnet: the mod calls the instance at its tailnet address, and
 your Tailscale login is the access check, as on the phone.
 
-On the Mac, with the host that runs Pocket Comms (or any checkout of this repository, such as a
-pull request's worktree) as `<host>` and `<checkout>`:
+On the Mac, with the host that runs Pocket Comms from its release as `<host>`:
+
+```sh
+ssh <host> "~/.local/share/pocket-comms/current/bin/pocket-comms herdr" | tar -xz -C ~/.config/herdr-app
+```
+
+`pocket-comms herdr` (ADR 0027) writes the mod of the running release as a gzipped tar to stdout:
+`mods/pocket-comms/`, `layouts/pocket-comms.json`, `themes/pocket-neon.json` and
+`backgrounds/pocket-comms/`. The layout's `server` prop is, in this order, `--server <url>`, or the
+host's tailnet name when a Tailscale login is set in Settings. When Herdr runs on the same machine
+as the server, write the files directly with `pocket-comms herdr --to ~/.config/herdr-app`; without
+Tailscale the layout then names `http://127.0.0.1:<port>` with the local access token, and the file
+is readable by its owner only. A deploy does not change the mod on the Mac: run the command again
+after a release. Herdr reloads the files as they land.
+
+To try an unreleased mod from a checkout (such as a pull request's worktree), use the
+development build instead:
 
 ```sh
 ssh <host> "zsh -lc 'cd <checkout> && pnpm --silent herdr:pack'" | tar -xz -C ~/.config/herdr-app
 ```
 
 The login shell (`zsh -lc`) is needed: a plain `ssh <host> '<command>'` does not read
-`~/.zprofile`, so it finds no `pnpm` from Homebrew.
-
-`herdr:pack` builds the mod and writes a gzipped tar to stdout: `mods/pocket-comms/`,
-`layouts/pocket-comms.json`, `themes/pocket-neon.json` and `backgrounds/pocket-comms/`. The layout's
-`server` prop is the host's tailnet address, or `COMMS_URL` when it is set
-(`COMMS_URL=https://… pnpm --silent herdr:pack`). For a server on the same Mac without Tailscale,
-also give its local access token: `COMMS_URL=http://127.0.0.1:4410 COMMS_TOKEN=$(cat
-~/.config/pocket-comms/access-token) pnpm --silent herdr:pack`. Herdr reloads the files as they
-land.
+`~/.zprofile`, so it finds no `pnpm` from Homebrew. `herdr:pack` uses the same address rules, with
+`COMMS_URL` for `--server`; `COMMS_TOKEN` adds a local access token.
 
 Then choose the **pocket-comms** layout in Herdr (the command palette's layout switch, or the
 settings). To go back, choose your own layout again; `ctrl-alt-shift-escape` always returns to
