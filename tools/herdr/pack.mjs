@@ -1,7 +1,7 @@
 // Packs the Herdr mod of Pocket Comms (spec 057, ADR 0027): the built `apps/comms-herdr`, laid
 // out as the Herdr app's home, with this instance's address in the layout, as a gzipped tar on
 // stdout. Run it from the repository's root as `pnpm --silent herdr:pack`; on the MacBook:
-//   ssh <host> 'cd <checkout> && pnpm --silent herdr:pack' | tar -xz -C ~/.config/herdr-app
+//   ssh <host> "zsh -lc 'cd <checkout> && pnpm --silent herdr:pack'" | tar -xz -C ~/.config/herdr-app
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
