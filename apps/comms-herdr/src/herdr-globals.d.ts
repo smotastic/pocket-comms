@@ -27,3 +27,9 @@ declare const window: {
     background: import('gpui-kit').Background | string,
   ): import('gpui-kit').Element;
 };
+
+/** The mod's own storage, kept across restarts and installs. */
+declare const localStorage: {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+};

@@ -141,6 +141,8 @@ declare module 'gpui-kit' {
   }
 
   export function div(): Element;
+  /** A picture from Herdr's home folder, in full colour. */
+  export function image(path: string): Element;
 }
 
 declare module 'gpui-base' {
@@ -192,6 +194,10 @@ declare module 'herdr' {
   /** Every color of the layout's theme, by name. */
   export function theme(): Record<string, string>;
   export function props(): unknown;
+  /** The shown layout, as its file describes it. Live. */
+  export function layout(): unknown;
+  /** A value every mod shares; `shared("layout")` is the shown layout's name. Live. */
+  export function shared(key: string): unknown;
   /** Opens a mod as a dialog, popup or window over the layout; returns its id. */
   export function openOverlay(spec: {
     mod?: string;

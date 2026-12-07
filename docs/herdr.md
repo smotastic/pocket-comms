@@ -72,6 +72,13 @@ Herdr's `main` layout.
 To update, run the same command again. To remove it, delete those four paths in
 `~/.config/herdr-app`.
 
+## Scenes
+
+**Scene** in the column's header opens the backgrounds of the pocket-comms layout: **City** and
+**Station window**. A click sets the background at once. The mod keeps the choice and sets it
+again after a new install. The terminal panes are 80 % opaque, so the scene shows through them a
+little.
+
 ## Hide and show the column
 
 **Hide** in the column's header hides it, and **Cmd+Shift+H** hides and shows it while the
