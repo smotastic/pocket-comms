@@ -192,6 +192,12 @@ declare module 'herdr' {
   /** Every color of the layout's theme, by name. */
   export function theme(): Record<string, string>;
   export function props(): unknown;
+  /** The app's folder (`~/.config/herdr-app`, or `$HERDR_APP_HOME`). */
+  export function appHome(): string;
+  /** Reads a text file on this computer; null when it does not exist. */
+  export function readTextFile(path: string): Promise<string | null>;
+  /** Writes a text file under the app's folder; refuses when its text is no longer `expected`. */
+  export function writeTextFile(path: string, text: string, expected: string | null): Promise<null>;
   /** The agents Herdr runs, with their status. Live: a change renders the view again. */
   export function agents(): ReadonlyArray<{
     readonly status: 'working' | 'blocked' | 'done' | 'idle';

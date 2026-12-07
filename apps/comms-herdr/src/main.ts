@@ -3,7 +3,28 @@ import './platform.js';
 import type { Missions } from '@pocket-comms/comms-contract';
 import { type AsyncContext, type Context, div, type Task, View } from 'gpui-kit';
 import { h_flex, InputState, TextareaState, v_flex } from 'gpui-base';
-import { agents, checking, props, run, window as appWindow } from 'herdr';
+import {
+  agents,
+  appHome,
+  checking,
+  props,
+  readTextFile,
+  run,
+  window as appWindow,
+  writeTextFile,
+} from 'herdr';
+import { mergeKeys } from './keys-merge.js';
+import {
+  appendOlder,
+  chooseKind,
+  type Kind,
+  type LogEntry,
+  type LogFilter,
+  queryOf,
+} from './logbook-model.js';
+import { controlOf, type MissionAction } from './mission-control-model.js';
+import { controlTab } from './ui/control-tab.js';
+import { logTab } from './ui/log-tab.js';
 import { heroOf } from './hero-model.js';
 import { heroView } from './ui/hero.js';
 import { gradientBar, neonSign, scanlines, Sizes } from './ui/neon.js';
@@ -14,7 +35,7 @@ import {
   foldEntries,
   rowsOf,
 } from './brainstorm-model.js';
-import { type Comms, type Lane, makeComms, type Proposal } from './comms.js';
+import { type Comms, type Lane, makeComms, type Mission, type Proposal } from './comms.js';
 import { herdrFetchOf } from './herdr-fetch.js';
 import { type OpenIssue, planetRows } from './missions-model.js';
 import { CALL_TIMEOUT_MS, misunderstood, type Notice, type Outcome, timedOut } from './notice.js';
@@ -24,7 +45,7 @@ import { brainstormTab } from './ui/brainstorm-tab.js';
 import { issueKey, missionsTab } from './ui/missions-tab.js';
 import { button, label, noticeLine } from './ui/parts.js';
 
-type Tab = 'brainstorm' | 'missions';
+type Tab = 'brainstorm' | 'planets' | 'missions' | 'log';
 
 /** The address a check renders with: it reads nothing, but draws the whole column. */
 const CHECK_SERVER = 'https://comms.invalid';
@@ -74,6 +95,15 @@ export default class PocketComms extends View {
   /** The hero (props.mode "hero") draws the sidebar's Relay Station; the column is the rest. */
   private hero = false;
   private readonly sizes = new Sizes();
+  /** The Mission Control action waiting for the owner's confirmation. */
+  private confirming: { mission: string; action: MissionAction } | undefined;
+  /** The logbook as the LOG tab shows it. */
+  private log: ReadonlyArray<LogEntry> | undefined;
+  private logNext: number | undefined;
+  private logSetUp = true;
+  private logNotice: Notice | undefined;
+  private logFilter: LogFilter = { kind: undefined, planet: undefined };
+  private logReadAt = 0;
   /** The rows whose action is on its way. */
   private readonly busy = new Set<string>();
   /** The issue whose start panel is open, and its notes. */
@@ -95,6 +125,9 @@ export default class PocketComms extends View {
     if (checking()) return;
     this.comms = makeComms(this.server, herdrFetchOf(globalThis), tokenOf(props()));
     this.tick(cx, true);
+    cx.spawn(async () => {
+      await this.mergeKey();
+    });
   }
 
   override async close() {
@@ -145,8 +178,105 @@ export default class PocketComms extends View {
       if (planets !== undefined) this.planets = planets.planets.map((planet) => planet.name);
       for (const planet of this.open) await this.readIssues(comms, planet);
     }
+    if (this.tab === 'log' && Date.now() - this.logReadAt >= IDLE_MS) await this.readLog(comms);
     // Set once, after the read, so a failure that lasts does not blink.
     this.notice = notice;
+  }
+
+  /**
+   * Adds Cmd+Shift+H to the person's keys.json once, only where the key is free (spec 061,
+   * requirement 11); a concurrent edit of the file wins, as `expected` makes the write refuse.
+   */
+  private async mergeKey() {
+    const path = `${appHome()}/keys.json`;
+    try {
+      const text = await readTextFile(path);
+      if (text === null) return;
+      const merged = mergeKeys(text);
+      if (merged !== undefined) await writeTextFile(path, merged, text);
+    } catch {
+      // No keys.json, or it changed meanwhile: the person's file stays as it is.
+    }
+  }
+
+  /** Reads the newest page of the logbook; older pages loaded already stay under it. */
+  private async readLog(comms: Comms) {
+    this.logReadAt = Date.now();
+    const filter = this.logFilter;
+    const outcome = await comms.logbook(queryOf(filter));
+    if (filter !== this.logFilter) return;
+    if (!outcome.ok) {
+      this.logNotice = outcome.notice;
+      return;
+    }
+    this.logNotice = undefined;
+    this.logSetUp = outcome.value.setUp;
+    const newest = outcome.value.entries;
+    if (this.log === undefined || this.logNext === undefined) {
+      this.log = newest;
+      this.logNext = outcome.value.next;
+    } else {
+      // Older pages are loaded: keep them, with the newest page on top.
+      const ids = new Set(newest.map((entry) => entry.id));
+      this.log = [...newest, ...this.log.filter((entry) => !ids.has(entry.id))];
+    }
+  }
+
+  /** A new filter reads the logbook from its newest entry again. */
+  private filterLog(cx: Context, filter: LogFilter) {
+    this.logFilter = filter;
+    this.log = undefined;
+    this.logNext = undefined;
+    const comms = this.comms;
+    cx.notify();
+    if (comms === undefined) return;
+    cx.spawn(async (cx) => {
+      await this.readLog(comms);
+      cx.notify();
+    });
+  }
+
+  /** Loads the next 50 older entries. */
+  private olderLog(cx: Context) {
+    const comms = this.comms;
+    const before = this.logNext;
+    if (comms === undefined || before === undefined) return;
+    const filter = this.logFilter;
+    cx.spawn(async (cx) => {
+      const outcome = await comms.logbook(queryOf(filter, before));
+      if (filter !== this.logFilter) return;
+      if (outcome.ok) {
+        this.log = appendOlder(this.log ?? [], outcome.value.entries);
+        this.logNext = outcome.value.next;
+      } else this.logNotice = outcome.notice;
+      cx.notify();
+    });
+  }
+
+  /** Asks to confirm a Mission Control action, or takes the question back. */
+  private askMission(cx: Context, mission: Mission, action: MissionAction | undefined) {
+    this.confirming = action === undefined ? undefined : { mission: mission.id, action };
+    cx.notify();
+  }
+
+  /** Runs a confirmed Mission Control action and reads Mission Control again. */
+  private actMission(cx: Context, mission: Mission, action: MissionAction) {
+    this.confirming = undefined;
+    this.missionsReadAt = 0;
+    this.act(cx, `mission-${mission.id}`, (comms) => {
+      switch (action) {
+        case 'remove':
+          return comms.remove(mission.id);
+        case 'resume':
+          return comms.resume(mission.id);
+        case 'abort':
+          return comms.abort(mission.id);
+        case 'deploy':
+          return comms.deploy(mission.id);
+        case 'resume-planet':
+          return comms.resumePlanet(mission.planet);
+      }
+    });
   }
 
   /** Runs an action, keeps its failure on its row, and reads again. */
@@ -326,6 +456,13 @@ export default class PocketComms extends View {
       .on_click((_event, cx) => {
         this.tab = tab;
         cx.notify();
+        const comms = this.comms;
+        if (tab === 'log' && this.log === undefined && comms !== undefined) {
+          cx.spawn(async (cx) => {
+            await this.readLog(comms);
+            cx.notify();
+          });
+        }
       })
       .child(text.toUpperCase());
   }
@@ -346,19 +483,30 @@ export default class PocketComms extends View {
         );
     }
     const input = this.input;
-    const bar = h_flex()
+    // Two rows (spec 061, requirement 1): the sign and Hide, then the four tabs.
+    const bar = v_flex()
       .relative()
-      .px(8)
-      .gap(4)
-      .items_center()
       .border_b_1()
       .border_color(NEON.border)
       .children(gradientBar(this.sizes.get('bar')))
-      .child(neonSign('POCKET COMMS'))
-      .child(this.tabButton('brainstorm', 'Brainstorm'))
-      .child(this.tabButton('missions', 'Missions'))
-      .child(div().flex_1())
-      .child(button('hide', 'Hide', 'quiet', () => this.hide()));
+      .child(
+        h_flex()
+          .px(8)
+          .pt(6)
+          .items_center()
+          .child(neonSign('POCKET COMMS'))
+          .child(div().flex_1())
+          .child(button('hide', 'Hide', 'quiet', () => this.hide())),
+      )
+      .child(
+        h_flex()
+          .px(4)
+          .gap(2)
+          .child(this.tabButton('brainstorm', 'Brainstorm'))
+          .child(this.tabButton('planets', 'Planets'))
+          .child(this.tabButton('missions', 'Missions'))
+          .child(this.tabButton('log', 'Log')),
+      );
     return (
       this.sizes
         .track('column', root)
@@ -393,6 +541,37 @@ export default class PocketComms extends View {
           ),
         )
         .when(this.tab === 'missions', (el) =>
+          el.child(
+            controlTab({
+              control: this.missions === undefined ? undefined : controlOf(this.missions),
+              confirming: this.confirming,
+              notices: this.notices,
+              ask: (mission, action, cx) => this.askMission(cx, mission, action),
+              act: (mission, action, cx) => this.actMission(cx, mission, action),
+              sizes: this.sizes,
+            }),
+          ),
+        )
+        .when(this.tab === 'log', (el) =>
+          el.child(
+            logTab({
+              entries: this.log,
+              setUp: this.logSetUp,
+              hasOlder: this.logNext !== undefined,
+              filter: this.logFilter,
+              planets: this.planets ?? [],
+              notice: this.logNotice,
+              chooseKind: (kind: Kind, cx) =>
+                this.filterLog(cx, {
+                  ...this.logFilter,
+                  kind: chooseKind(this.logFilter.kind, kind),
+                }),
+              choosePlanet: (planet, cx) => this.filterLog(cx, { ...this.logFilter, planet }),
+              older: (cx) => this.olderLog(cx),
+            }),
+          ),
+        )
+        .when(this.tab === 'planets', (el) =>
           el.child(
             missionsTab({
               planets:

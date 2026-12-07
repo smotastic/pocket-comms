@@ -4,6 +4,7 @@ import {
   type BrainstormStoredEntry,
   CommsApi,
   type IssueList,
+  type LogbookPage,
   type Mission as MissionSchema,
   type Missions,
   type Planets,
@@ -15,6 +16,7 @@ import * as ManagedRuntime from 'effect/ManagedRuntime';
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
 import { HttpApiClient } from 'effect/http-api';
 import { type HerdrFetch, toFetch } from './herdr-fetch.js';
+import type { LogQuery } from './logbook-model.js';
 import { noticeOf, type Outcome } from './notice.js';
 
 export type Mission = typeof MissionSchema.Type;
@@ -97,6 +99,14 @@ export const makeComms = (baseUrl: string, herdrFetch: HerdrFetch, token?: strin
       );
     },
     missions: (): Promise<Outcome<typeof Missions.Type>> => call((api) => api.missions.list()),
+    remove: (mission: string) => call((api) => api.missions.remove({ params: { mission } })),
+    abort: (mission: string) => call((api) => api.missions.abort({ params: { mission } })),
+    resume: (mission: string) => call((api) => api.missions.resume({ params: { mission } })),
+    deploy: (mission: string) => call((api) => api.missions.deploy({ params: { mission } })),
+    resumePlanet: (planet: string) =>
+      call((api) => api.missions.resumePlanet({ params: { planet } })),
+    logbook: (query: LogQuery): Promise<Outcome<typeof LogbookPage.Type>> =>
+      call((api) => api.logbook.page({ query })),
     dispose: () => runtime.dispose(),
   };
 };
