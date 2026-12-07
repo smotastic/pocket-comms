@@ -54,9 +54,13 @@ rmSync(stage, { recursive: true, force: true });
 rmSync(tarball, { force: true });
 mkdirSync(out, { recursive: true });
 
-run('pnpm', ['exec', 'nx', 'run-many', '-t', 'build', '-p', 'comms-server', 'comms-web'], {
-  env: { ...process.env, NX_DAEMON: 'false' },
-});
+run(
+  'pnpm',
+  ['exec', 'nx', 'run-many', '-t', 'build', '-p', 'comms-server', 'comms-web', 'comms-herdr'],
+  {
+    env: { ...process.env, NX_DAEMON: 'false' },
+  },
+);
 
 // The server's package with its production dependencies, the workspace packages included, as
 // pnpm's relative links. `--legacy`: the workspace does not inject its packages.
@@ -89,6 +93,12 @@ for (const entry of readdirSync(join(stage, 'dist'))) {
 }
 
 cpSync(join(root, 'apps', 'comms-web', 'dist'), join(stage, 'web'), { recursive: true });
+// The Herdr mod, its layout, theme and background, which `pocket-comms herdr` hands out (ADR 0027).
+cpSync(join(root, 'apps', 'comms-herdr', 'dist', 'herdr-app'), join(stage, 'herdr-app'), {
+  recursive: true,
+});
+// `herdr-app check` writes an editor file into the mod it checks; Herdr writes its own.
+rmSync(join(stage, 'herdr-app', 'mods', 'pocket-comms', 'jsconfig.json'), { force: true });
 chmodSync(join(stage, 'bin', 'pocket-comms'), 0o755);
 writeFileSync(join(stage, 'VERSION'), `${version}\n`);
 // The Claude Code plugin the install connects (ADR 0025) carries the release's version.
@@ -113,6 +123,8 @@ for (const required of [
   'skills',
   'mission/claude-settings.json',
   'claude-plugin/.claude-plugin/marketplace.json',
+  'herdr-app/mods/pocket-comms',
+  'herdr-app/layouts/pocket-comms.json',
   'claude-plugin/plugins/pocket-comms/hooks/hooks.json',
   'node_modules/effect',
 ]) {
