@@ -44,7 +44,7 @@ import * as Semaphore from 'effect/Semaphore';
 import * as Stream from 'effect/Stream';
 import type { AutopilotDto } from '../dto/autopilot.dto.js';
 import { AutopilotOutbound } from '../ports/autopilot.outbound.port.js';
-import { GiteaOutbound, type LinkedRepository } from '../ports/gitea.outbound.port.js';
+import { ForgeOutbound, type LinkedRepository } from '../ports/forge.outbound.port.js';
 import { MissionBotOutbound } from '../ports/mission-bot.outbound.port.js';
 import { MissionsInbound } from '../ports/missions.inbound.port.js';
 import { MissionsOutbound } from '../ports/missions.outbound.port.js';
@@ -106,7 +106,7 @@ export const makeAutopilot = Effect.gen(function* () {
   const store = yield* AutopilotOutbound;
   const missionsStore = yield* MissionsOutbound;
   const missions = yield* MissionsInbound;
-  const gitea = yield* GiteaOutbound;
+  const gitea = yield* ForgeOutbound;
   const bot = yield* MissionBotOutbound;
   const runtime = yield* AgentRuntime;
   const usageLimits = yield* UsageLimitsOutbound;

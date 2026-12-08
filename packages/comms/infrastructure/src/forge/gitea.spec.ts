@@ -1,19 +1,17 @@
 import { describe, expect, it } from '@effect/vitest';
 import {
-  GiteaNotConfiguredError,
-  GiteaOutbound,
-  GiteaUnavailableError,
+  ForgeNotReachableError,
+  ForgeUnavailableError,
   IssueNotFoundError,
   PullRequestNotFoundError,
 } from '@pocket-comms/comms-application';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import * as Redacted from 'effect/Redacted';
 import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { layerHttp } from './http.js';
+import { makeGitea, type GiteaConnection } from './gitea.js';
 
 // The fixtures have the shape of the local Gitea's API document (version 28.2.0), anonymised:
 // two issues and a pull request, and a closed issue.
@@ -91,21 +89,44 @@ const fakeGitea = (route: Route) =>
     (gitea) => Effect.sync(() => gitea.close()),
   );
 
-const repository = { owner: 'owner', name: 'app' };
+const repository = { forge: 'gitea', host: 'gitea', owner: 'owner', name: 'app' } as const;
+
+// The REST logic over a connection that sends each request to the fake Gitea itself; how tea
+// carries a request is in tea.spec.ts.
+const fetchConnection = (base: string, token: string | null): GiteaConnection => {
+  const send = (method: string, path: string, body: BodyInit | undefined, json: boolean) =>
+    Effect.promise(() =>
+      fetch(`${base}/api/v1${path}`, {
+        method,
+        redirect: 'manual',
+        headers: {
+          accept: 'application/json',
+          ...(token === null ? {} : { authorization: `token ${token}` }),
+          ...(json && body !== undefined ? { 'content-type': 'application/json' } : {}),
+        },
+        ...(body === undefined ? {} : { body }),
+      }),
+    );
+  return {
+    base,
+    request: (method, path, body) =>
+      send(method, path, body === undefined ? undefined : JSON.stringify(body), true),
+    upload: (path, form) => send('POST', path, form, false),
+  };
+};
 
 const withGitea = <A, E>(
   url: string,
-  use: (gitea: GiteaOutbound['Service']) => Effect.Effect<A, E>,
+  use: (gitea: ReturnType<typeof makeGitea>) => Effect.Effect<A, E>,
   token: string | null = TOKEN,
 ) =>
-  GiteaOutbound.use(use).pipe(
-    Effect.provide(
-      layerHttp({
-        url,
-        token: token === null ? Option.none() : Option.some(Redacted.make(token)),
-        hosts: ['gitea'],
-      }),
-    ),
+  use(
+    makeGitea({
+      connect: (host) =>
+        host === 'gitea'
+          ? Effect.succeed(fetchConnection(url, token))
+          : Effect.fail(new ForgeNotReachableError({ reason: `tea has no login for ${host}.` })),
+    }),
   );
 
 const issueRoute =
@@ -121,29 +142,7 @@ const issueRoute =
     return { status: 404, body: { message: 'The target couldn’t be found.' } };
   };
 
-describe('Gitea.layerHttp', () => {
-  it.effect('names the repository of a remote on this Gitea, by its host or a named host', () =>
-    withGitea('http://localhost:3000/', (gitea) =>
-      Effect.sync(() => {
-        expect(gitea.repositoryOf('gitea:smotastic/pocket-comms.git')).toEqual(
-          Option.some({
-            owner: 'smotastic',
-            name: 'pocket-comms',
-            url: 'http://localhost:3000/smotastic/pocket-comms',
-          }),
-        );
-        expect(gitea.repositoryOf('ssh://git@LOCALHOST:2222/a/b.git')).toEqual(
-          Option.some({ owner: 'a', name: 'b', url: 'http://localhost:3000/a/b' }),
-        );
-        expect(gitea.repositoryOf('http://localhost:3000/a/b')).toEqual(
-          Option.some({ owner: 'a', name: 'b', url: 'http://localhost:3000/a/b' }),
-        );
-        expect(gitea.repositoryOf('git@github.com:a/b.git')).toEqual(Option.none());
-        expect(gitea.repositoryOf('/srv/a/b')).toEqual(Option.none());
-      }),
-    ),
-  );
-
+describe('the Gitea adapter', () => {
   it.live('reads the open issues with GET and the token, and decodes them', () =>
     Effect.gen(function* () {
       const gitea = yield* fakeGitea(issueRoute([listed]));
@@ -247,7 +246,7 @@ describe('Gitea.layerHttp', () => {
 
       expect(notFound).toEqual(new IssueNotFoundError({ number: 9 }));
       expect(refused).toEqual(
-        new GiteaUnavailableError({ reason: 'Gitea refused the token (403).' }),
+        new ForgeUnavailableError({ reason: "Gitea refused tea's login (403)." }),
       );
       expect(JSON.stringify(refused)).not.toContain(TOKEN);
     }).pipe(Effect.scoped),
@@ -292,7 +291,7 @@ describe('Gitea.layerHttp', () => {
 
       expect(notFound).toEqual(new IssueNotFoundError({ number: 9 }));
       expect(refused).toEqual(
-        new GiteaUnavailableError({ reason: 'Gitea refused the token (403).' }),
+        new ForgeUnavailableError({ reason: "Gitea refused tea's login (403)." }),
       );
     }).pipe(Effect.scoped),
   );
@@ -356,12 +355,12 @@ describe('Gitea.layerHttp', () => {
 
       expect(notFound).toEqual(new IssueNotFoundError({ number: 9 }));
       expect(refused).toEqual(
-        new GiteaUnavailableError({
+        new ForgeUnavailableError({
           reason: 'Gitea refused image-1.jpg (422): image/png is not allowed',
         }),
       );
       expect(tooLarge).toEqual(
-        new GiteaUnavailableError({ reason: 'Gitea refused image-1.jpg (413).' }),
+        new ForgeUnavailableError({ reason: 'Gitea refused image-1.jpg (413).' }),
       );
     }).pipe(Effect.scoped),
   );
@@ -409,10 +408,10 @@ describe('Gitea.layerHttp', () => {
       ]);
 
       expect(errors).toEqual([
-        new GiteaUnavailableError({
-          reason: 'Gitea has no repository owner/app, or the token cannot write to it.',
+        new ForgeUnavailableError({
+          reason: "Gitea has no repository owner/app, or tea's login cannot write to it.",
         }),
-        new GiteaUnavailableError({ reason: 'Gitea answered 422.' }),
+        new ForgeUnavailableError({ reason: 'Gitea answered 422.' }),
       ]);
     }).pipe(Effect.scoped),
   );
@@ -511,7 +510,7 @@ describe('Gitea.layerHttp', () => {
       );
 
       expect(refused).toEqual(
-        new GiteaUnavailableError({ reason: 'Gitea refused the token (403).' }),
+        new ForgeUnavailableError({ reason: "Gitea refused tea's login (403)." }),
       );
       expect(gitea.seen.map(({ method, url }) => `${method} ${url}`)).toEqual([
         'GET /api/v1/repos/owner/app/labels?limit=50&page=1',
@@ -535,49 +534,41 @@ describe('Gitea.layerHttp', () => {
 
       expect(notFound).toEqual(new IssueNotFoundError({ number: 5 }));
       expect(refused).toEqual(
-        new GiteaUnavailableError({ reason: 'Gitea refused the token (403).' }),
+        new ForgeUnavailableError({ reason: "Gitea refused tea's login (403)." }),
       );
       expect(JSON.stringify(refused)).not.toContain(TOKEN);
     }).pipe(Effect.scoped),
   );
 
-  it.live('sends nothing without a token', () =>
+  it.live('sends nothing to a host tea has no login for', () =>
     Effect.gen(function* () {
       const gitea = yield* fakeGitea(issueRoute([listed]));
+      const elsewhere = { ...repository, host: 'elsewhere' };
 
-      const errors = yield* withGitea(
-        gitea.url,
-        (outbound) =>
-          Effect.all([
-            outbound.openIssues(repository).pipe(Effect.flip),
-            outbound.issue(repository, 5).pipe(Effect.flip),
-            outbound.closeIssue(repository, 5).pipe(Effect.flip),
-            outbound.createIssue(repository, { title: 'X', body: '' }).pipe(Effect.flip),
-            outbound.markInProgress(repository, 5).pipe(Effect.flip),
-            outbound.updateIssue(repository, 5, { title: 'X', body: '' }).pipe(Effect.flip),
-          ]),
-        null,
+      const errors = yield* withGitea(gitea.url, (outbound) =>
+        Effect.all([
+          outbound.openIssues(elsewhere).pipe(Effect.flip),
+          outbound.issue(elsewhere, 5).pipe(Effect.flip),
+          outbound.closeIssue(elsewhere, 5).pipe(Effect.flip),
+          outbound.createIssue(elsewhere, { title: 'X', body: '' }).pipe(Effect.flip),
+          outbound.markInProgress(elsewhere, 5).pipe(Effect.flip),
+          outbound.updateIssue(elsewhere, 5, { title: 'X', body: '' }).pipe(Effect.flip),
+        ]),
       );
 
-      expect(errors).toEqual([
-        new GiteaNotConfiguredError(),
-        new GiteaNotConfiguredError(),
-        new GiteaNotConfiguredError(),
-        new GiteaNotConfiguredError(),
-        new GiteaNotConfiguredError(),
-        new GiteaNotConfiguredError(),
-      ]);
+      const refused = new ForgeNotReachableError({ reason: 'tea has no login for elsewhere.' });
+      expect(errors).toEqual([refused, refused, refused, refused, refused, refused]);
       expect(gitea.seen).toEqual([]);
     }).pipe(Effect.scoped),
   );
 
   it.live.each<readonly [number, unknown, string]>([
-    [401, { message: 'token is required' }, 'Gitea refused the token (401).'],
-    [403, { message: 'forbidden' }, 'Gitea refused the token (403).'],
+    [401, { message: 'token is required' }, "Gitea refused tea's login (401)."],
+    [403, { message: 'forbidden' }, "Gitea refused tea's login (403)."],
     [
       404,
       { message: 'not found' },
-      'Gitea has no repository owner/app, or the token cannot read it.',
+      "Gitea has no repository owner/app, or tea's login cannot read it.",
     ],
     [500, 'oops', 'Gitea answered 500.'],
     [200, '<html>', 'Gitea answered in an unknown shape.'],
@@ -590,11 +581,11 @@ describe('Gitea.layerHttp', () => {
         outbound.openIssues(repository).pipe(Effect.flip),
       );
 
-      expect(error).toEqual(new GiteaUnavailableError({ reason }));
+      expect(error).toEqual(new ForgeUnavailableError({ reason }));
     }).pipe(Effect.scoped),
   );
 
-  it.live('follows no redirect, so the token never goes elsewhere', () =>
+  it.live('takes a redirect for no answer, and follows none', () =>
     Effect.gen(function* () {
       const elsewhere = yield* fakeGitea(issueRoute([listed]));
       const redirecting = yield* fakeGitea((url) => ({
@@ -610,69 +601,10 @@ describe('Gitea.layerHttp', () => {
         ]),
       );
 
-      const redirected = new GiteaUnavailableError({
-        reason:
-          'Gitea answered with a redirect (302); set COMMS_GITEA_URL to the address it names.',
-      });
+      const redirected = new ForgeUnavailableError({ reason: 'Gitea answered 302.' });
       expect(errors).toEqual([redirected, redirected]);
       expect(elsewhere.seen).toEqual([]);
     }).pipe(Effect.scoped),
-  );
-
-  it.live('reports an unreachable Gitea without the token', () =>
-    Effect.gen(function* () {
-      const gitea = yield* fakeGitea(issueRoute([]));
-      gitea.close();
-
-      const error = yield* withGitea(gitea.url, (outbound) =>
-        outbound.openIssues(repository).pipe(Effect.flip),
-      );
-
-      expect(error._tag).toBe('GiteaUnavailableError');
-      expect(error._tag === 'GiteaUnavailableError' && error.reason).toContain(
-        `Gitea cannot be reached at ${gitea.url}`,
-      );
-      expect(JSON.stringify(error)).not.toContain(TOKEN);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect('names the pull request of a page on this Gitea, and tells other hosts apart', () =>
-    withGitea('http://localhost:3000/', (gitea) =>
-      Effect.sync(() => {
-        expect(
-          gitea.pullRequestOf('http://localhost:3000/smotastic/pocket-comms/pulls/99'),
-        ).toEqual({
-          _tag: 'PullRequest',
-          ref: { owner: 'smotastic', name: 'pocket-comms', number: 99 },
-        });
-        expect(gitea.pullRequestOf('https://GITEA/a/b/pulls/3/files')).toEqual({
-          _tag: 'PullRequest',
-          ref: { owner: 'a', name: 'b', number: 3 },
-        });
-        expect(gitea.pullRequestOf('https://github.com/a/b/pull/3')).toEqual({ _tag: 'OtherHost' });
-        expect(gitea.pullRequestOf('http://localhost:3000/a/b/issues/3')).toEqual({
-          _tag: 'NotAPullRequest',
-        });
-        expect(gitea.pullRequestOf('not a url')).toEqual({ _tag: 'NotAPullRequest' });
-        expect(gitea.pullRequestOf('ftp://localhost:3000/a/b/pulls/3')).toEqual({
-          _tag: 'NotAPullRequest',
-        });
-      }),
-    ),
-  );
-
-  it.effect('reads a pull request page below the path Gitea is served at', () =>
-    withGitea('http://example.test/git/', (gitea) =>
-      Effect.sync(() => {
-        expect(gitea.pullRequestOf('http://example.test/git/a/b/pulls/3')).toEqual({
-          _tag: 'PullRequest',
-          ref: { owner: 'a', name: 'b', number: 3 },
-        });
-        expect(gitea.pullRequestOf('http://example.test/a/b/pulls/3')).toEqual({
-          _tag: 'NotAPullRequest',
-        });
-      }),
-    ),
   );
 
   const pullRoute =
@@ -695,7 +627,7 @@ describe('Gitea.layerHttp', () => {
       }
       return { status: 404, body: { message: 'The target couldn’t be found.' } };
     };
-  const pr = { owner: 'owner', name: 'app', number: 7 };
+  const pr = { ...repository, number: 7 };
 
   it.live('reads a pull request with GET, and says merged for a merged one', () =>
     Effect.gen(function* () {
@@ -722,7 +654,9 @@ describe('Gitea.layerHttp', () => {
       }));
       const blank = yield* withGitea(empty.url, (outbound) => outbound.pullRequest(pr));
       expect(blank.mergeCommit).toBeUndefined();
-      expect(missing).toEqual(new PullRequestNotFoundError({ ...pr, number: 8 }));
+      expect(missing).toEqual(
+        new PullRequestNotFoundError({ owner: 'owner', name: 'app', number: 8 }),
+      );
       expect(open.seen).toEqual([
         { method: 'GET', url: '/api/v1/repos/owner/app/pulls/7', authorization: `token ${TOKEN}` },
         { method: 'GET', url: '/api/v1/repos/owner/app/pulls/8', authorization: `token ${TOKEN}` },
@@ -838,27 +772,21 @@ describe('Gitea.layerHttp', () => {
         (server) => Effect.sync(() => server.close()),
       );
 
-      const error = yield* GiteaOutbound.use((gitea) =>
-        gitea.pullRequestDiff({ owner: 'owner', name: 'app', number: 7 }, 4096).pipe(Effect.flip),
-      ).pipe(
-        Effect.provide(
-          layerHttp({
-            url: stalled.url,
-            token: Option.some(Redacted.make(TOKEN)),
-            hosts: [],
-            diffTimeout: '200 millis',
-          }),
-        ),
-      );
+      const error = yield* makeGitea({
+        connect: () => Effect.succeed(fetchConnection(stalled.url, TOKEN)),
+        diffTimeout: '200 millis',
+      })
+        .pullRequestDiff({ ...repository, number: 7 }, 4096)
+        .pipe(Effect.flip);
 
       expect(error).toEqual(
-        new GiteaUnavailableError({ reason: 'Gitea did not send the whole diff in time.' }),
+        new ForgeUnavailableError({ reason: 'Gitea did not send the whole diff in time.' }),
       );
     }).pipe(Effect.scoped),
   );
 });
 
-describe('Gitea.layerHttp, the reads of preflight (spec 034)', () => {
+describe('the Gitea adapter, the reads of preflight (spec 034)', () => {
   const route: Route = (url) => {
     switch (url.pathname) {
       case '/api/v1/repos/owner/app':
@@ -955,7 +883,7 @@ describe('Gitea.layerHttp, the reads of preflight (spec 034)', () => {
       yield* withGitea(url, (gitea) =>
         Effect.gen(function* () {
           expect(yield* gitea.defaultBranch(repository)).toEqual(Option.some('master'));
-          expect(yield* gitea.defaultBranch({ owner: 'owner', name: 'gone' })).toEqual(
+          expect(yield* gitea.defaultBranch({ ...repository, name: 'gone' })).toEqual(
             Option.none(),
           );
         }),
@@ -1007,7 +935,7 @@ describe('Gitea.layerHttp, the reads of preflight (spec 034)', () => {
               { status: 'completed', conclusion: 'failure' },
             ]),
           );
-          expect(yield* gitea.pushRuns({ owner: 'owner', name: 'gone' }, 'master')).toEqual(
+          expect(yield* gitea.pushRuns({ ...repository, name: 'gone' }, 'master')).toEqual(
             Option.none(),
           );
         }),
@@ -1036,7 +964,7 @@ describe('Gitea.layerHttp, the reads of preflight (spec 034)', () => {
           const failed = yield* gitea
             .tagRun(repository, 'release.yml', 'app-v3.0.0')
             .pipe(Effect.flip);
-          expect(failed).toBeInstanceOf(GiteaUnavailableError);
+          expect(failed).toBeInstanceOf(ForgeUnavailableError);
         }),
       );
       expect(seen.slice(0, 2).map((request) => request.url)).toEqual([
@@ -1069,7 +997,7 @@ describe('Gitea.layerHttp, the reads of preflight (spec 034)', () => {
               failedRun: `${url}/owner/app/actions/runs/1689/jobs/4917`,
             }),
           );
-          expect(yield* gitea.commitStatus({ owner: 'owner', name: 'gone' }, 'c')).toEqual(
+          expect(yield* gitea.commitStatus({ ...repository, name: 'gone' }, 'c')).toEqual(
             Option.none(),
           );
         }),

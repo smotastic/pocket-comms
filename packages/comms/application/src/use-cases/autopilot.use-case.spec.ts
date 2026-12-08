@@ -31,7 +31,7 @@ const fakeMissions = Layer.effect(
           const mission: Mission = {
             id: `m${state.missions.missions.length + 1}`,
             planet,
-            repository: { owner: 'owner', name: planet },
+            repository: { forge: 'gitea', host: 'gitea', owner: 'owner', name: planet },
             issue: { number, title: `#${number}`, url: `http://gitea/${number}` },
             lane,
             state: 'queued',

@@ -22,14 +22,14 @@ export interface Issue {
   readonly pull: boolean;
 }
 
-/** A repository on a Gitea server, by its owner and name. */
-export interface GiteaRepository {
+/** A repository on a forge, by its owner and name. */
+export interface RepositoryName {
   readonly owner: string;
   readonly name: string;
 }
 
 /** The repository a remote URL names, and the host it is on, in lower case and without port. */
-export interface RemoteRepository extends GiteaRepository {
+export interface RemoteRepository extends RepositoryName {
   readonly host: string;
 }
 

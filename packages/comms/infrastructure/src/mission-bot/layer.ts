@@ -7,7 +7,7 @@ import {
   laneLabel,
   LANES,
   type BotFacts,
-  type GiteaRepository,
+  type RepositoryName,
   type Lane,
 } from '@pocket-comms/comms-domain';
 import type * as Duration from 'effect/Duration';
@@ -29,10 +29,11 @@ import { gitEnvironment } from '../repositories/git.js';
 // reads, and nowhere else.
 
 export interface MissionBotOptions {
-  /** The Gitea server, such as `http://localhost:3000`. */
-  readonly url: string;
-  /** The bot's token; none means missions are not set up. */
-  readonly token: Option.Option<Redacted.Redacted<string>>;
+  /**
+   * The Gitea server the bot works on, such as `http://localhost:3000`, and the bot's token for
+   * it, read at each use (spec 067); none means missions are not set up.
+   */
+  readonly target: () => Option.Option<BotTarget>;
   /** The server's state folder; the credential file goes in its `mission` folder. */
   readonly stateDir: string;
   /** The Claude settings file of a mission's agent, as the server ships it. */
@@ -45,6 +46,12 @@ export interface MissionBotOptions {
   readonly statusLine?: ReadonlyArray<string> | undefined;
   /** How long one request may take. Default 10 seconds. */
   readonly timeout?: Duration.Input;
+}
+
+/** Where the mission bot works: a Gitea server and the bot's token for its host. */
+export interface BotTarget {
+  readonly url: string;
+  readonly token: Redacted.Redacted<string>;
 }
 
 const PAGE_SIZE = 50;
@@ -143,22 +150,22 @@ export const layer = (options: MissionBotOptions) =>
     ),
   );
 
-const makeBot = ({
-  url,
-  token,
-  stateDir,
-  settingsPath,
-  timeout = '10 seconds',
-}: MissionBotOptions) => {
-  const base = url.replace(/\/+$/u, '');
+const makeBot = ({ target, stateDir, settingsPath, timeout = '10 seconds' }: MissionBotOptions) => {
+  /** The bot's target now; settings saved in the app apply at the next call. */
+  const current = Effect.suspend(() =>
+    Option.match(target(), {
+      onNone: () => Effect.fail(fail(NO_TOKEN)),
+      onSome: ({ url, token }) => Effect.succeed({ base: url.replace(/\/+$/u, ''), token }),
+    }),
+  );
   const fail = (reason: string) => new MissionBotError({ reason });
-  const repositoryPath = ({ owner, name }: GiteaRepository) =>
+  const repositoryPath = ({ owner, name }: RepositoryName) =>
     `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
 
   /** One request as the bot, whatever Gitea answers. */
   const request = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown) =>
     Effect.gen(function* () {
-      if (Option.isNone(token)) return yield* fail(NO_TOKEN);
+      const { base, token } = yield* current;
       return yield* Effect.tryPromise({
         // A redirect is not followed, so the token is never sent to another address.
         try: (signal) =>
@@ -168,7 +175,7 @@ const makeBot = ({
             redirect: 'manual',
             headers: {
               accept: 'application/json',
-              authorization: `token ${Redacted.value(token.value)}`,
+              authorization: `token ${Redacted.value(token)}`,
               ...(body === undefined ? {} : { 'content-type': 'application/json' }),
             },
             ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -205,11 +212,11 @@ const makeBot = ({
   const drop = (response: Response | undefined) =>
     Effect.promise(() => response?.body?.cancel() ?? Promise.resolve());
 
-  const missingRepository = (repository: GiteaRepository) =>
+  const missingRepository = (repository: RepositoryName) =>
     fail(`Gitea has no repository ${repository.owner}/${repository.name} for the mission bot.`);
 
   /** Every label of the repository, up to the page limit. */
-  const labels = (repository: GiteaRepository) =>
+  const labels = (repository: RepositoryName) =>
     Effect.gen(function* () {
       const all: Array<typeof Label.Type> = [];
       for (let page = 1; page <= MAX_LABEL_PAGES; page += 1) {
@@ -229,7 +236,7 @@ const makeBot = ({
 
   /** The id of the label named `name`, created with `style` when the repository has none. */
   const labelId = (
-    repository: GiteaRepository,
+    repository: RepositoryName,
     name: string,
     style: { readonly color: string; readonly description: string },
     matches: (label: string) => boolean = (label) => label === name,
@@ -248,14 +255,14 @@ const makeBot = ({
       return label.id;
     });
 
-  const addLabel = (repository: GiteaRepository, number: number, id: number) =>
+  const addLabel = (repository: RepositoryName, number: number, id: number) =>
     send('POST', `${repositoryPath(repository)}/issues/${number}/labels`, { labels: [id] }).pipe(
       Effect.flatMap((answer) =>
         answer === undefined ? Effect.fail(fail(`Gitea has no issue #${number}.`)) : drop(answer),
       ),
     );
 
-  const removeLabel = (repository: GiteaRepository, number: number, id: number) =>
+  const removeLabel = (repository: RepositoryName, number: number, id: number) =>
     send('DELETE', `${repositoryPath(repository)}/issues/${number}/labels/${id}`).pipe(
       Effect.flatMap(drop),
     );
@@ -266,7 +273,7 @@ const makeBot = ({
    * 403 without `write:issue` (Gitea names the scope in it), and otherwise as invalid (422).
    * Nothing is written either way.
    */
-  const canWriteIssues = (repository: GiteaRepository) =>
+  const canWriteIssues = (repository: RepositoryName) =>
     request('POST', `${repositoryPath(repository)}/labels`, {}).pipe(
       Effect.tap(drop),
       Effect.flatMap((answer) => {
@@ -278,8 +285,8 @@ const makeBot = ({
       }),
     );
 
-  const facts = (repository: GiteaRepository): Effect.Effect<BotFacts> =>
-    Option.isNone(token)
+  const facts = (repository: RepositoryName): Effect.Effect<BotFacts> =>
+    Option.isNone(target())
       ? Effect.succeed({ _tag: 'NoToken' })
       : send('GET', repositoryPath(repository)).pipe(
           Effect.flatMap((answer) =>
@@ -313,7 +320,7 @@ const makeBot = ({
           Effect.withSpan('MissionBot.facts'),
         );
 
-  const setLane = (repository: GiteaRepository, number: number, lane: Lane) =>
+  const setLane = (repository: RepositoryName, number: number, lane: Lane) =>
     Effect.gen(function* () {
       const all = yield* labels(repository);
       for (const other of LANES.filter((each) => each !== lane)) {
@@ -325,7 +332,7 @@ const makeBot = ({
     }).pipe(Effect.withSpan('MissionBot.setLane'));
 
   const relabel = (
-    repository: GiteaRepository,
+    repository: RepositoryName,
     number: number,
     add: string,
     style: { readonly color: string; readonly description: string },
@@ -341,13 +348,13 @@ const makeBot = ({
       yield* addLabel(repository, number, id);
     }).pipe(Effect.withSpan('MissionBot.relabel'));
 
-  const markInProgress = (repository: GiteaRepository, number: number) =>
+  const markInProgress = (repository: RepositoryName, number: number) =>
     labelId(repository, IN_PROGRESS_LABEL, IN_PROGRESS_LABEL_STYLE, isInProgressLabel).pipe(
       Effect.flatMap((id) => addLabel(repository, number, id)),
       Effect.withSpan('MissionBot.markInProgress'),
     );
 
-  const unmarkInProgress = (repository: GiteaRepository, number: number) =>
+  const unmarkInProgress = (repository: RepositoryName, number: number) =>
     labels(repository).pipe(
       Effect.flatMap((all) =>
         Effect.forEach(
@@ -359,7 +366,7 @@ const makeBot = ({
       Effect.withSpan('MissionBot.unmarkInProgress'),
     );
 
-  const comment = (repository: GiteaRepository, number: number, body: string) =>
+  const comment = (repository: RepositoryName, number: number, body: string) =>
     send('POST', `${repositoryPath(repository)}/issues/${number}/comments`, { body }).pipe(
       Effect.flatMap((answer) =>
         answer === undefined ? Effect.fail(fail(`Gitea has no issue #${number}.`)) : drop(answer),
@@ -368,9 +375,9 @@ const makeBot = ({
     );
 
   // A tag that exists already is fine when it names the same commit, so a retry pushes nothing.
-  const pushTag = (repository: GiteaRepository, tag: string, target: string) =>
+  const pushTag = (repository: RepositoryName, tag: string, target: string) =>
     Effect.gen(function* () {
-      if (Option.isNone(token)) return yield* fail(NO_TOKEN);
+      yield* current;
       const created = yield* request('POST', `${repositoryPath(repository)}/tags`, {
         tag_name: tag,
         target,
@@ -396,7 +403,7 @@ const makeBot = ({
     }).pipe(Effect.withSpan('MissionBot.pushTag'));
 
   const openIssue = (
-    repository: GiteaRepository,
+    repository: RepositoryName,
     issue: { readonly title: string; readonly body: string },
   ) =>
     Effect.gen(function* () {
@@ -408,7 +415,7 @@ const makeBot = ({
       return created.number;
     }).pipe(Effect.withSpan('MissionBot.openIssue'));
 
-  const closeIssue = (repository: GiteaRepository, number: number, body: string) =>
+  const closeIssue = (repository: RepositoryName, number: number, body: string) =>
     Effect.gen(function* () {
       yield* comment(repository, number, body);
       const answer = yield* send('PATCH', `${repositoryPath(repository)}/issues/${number}`, {
@@ -418,9 +425,9 @@ const makeBot = ({
       yield* drop(answer);
     }).pipe(Effect.withSpan('MissionBot.closeIssue'));
 
-  const prepareWorktree = (path: string, repository: GiteaRepository) =>
+  const prepareWorktree = (path: string, repository: RepositoryName) =>
     Effect.gen(function* () {
-      if (Option.isNone(token)) return yield* fail(NO_TOKEN);
+      const { base, token } = yield* current;
       const answer = yield* send('GET', '/user');
       if (answer === undefined) return yield* fail('Gitea does not know the mission bot.');
       const user = yield* json(answer).pipe(
@@ -433,7 +440,7 @@ const makeBot = ({
         try: async () => {
           await mkdir(folder, { recursive: true, mode: 0o700 });
           const login = encodeURIComponent(user.login);
-          const secret = encodeURIComponent(Redacted.value(token.value));
+          const secret = encodeURIComponent(Redacted.value(token));
           await writeFile(credentials, `${server.protocol}//${login}:${secret}@${server.host}\n`, {
             encoding: 'utf-8',
             mode: 0o600,
@@ -457,7 +464,9 @@ const makeBot = ({
     }).pipe(Effect.withSpan('MissionBot.prepareWorktree'));
 
   return MissionBotOutbound.of({
-    configured: Option.isSome(token),
+    get configured() {
+      return Option.isSome(target());
+    },
     settingsPath,
     facts,
     setLane,

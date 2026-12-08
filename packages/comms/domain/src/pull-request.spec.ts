@@ -14,7 +14,11 @@ import {
   type PullRequestRef,
 } from './pull-request.js';
 
+const named = (number: number, name = 'pocket-comms') => ({ owner: 'smotastic', name, number });
+
 const ref = (number: number, name = 'pocket-comms'): PullRequestRef => ({
+  forge: 'gitea',
+  host: 'gitea',
   owner: 'smotastic',
   name,
   number,
@@ -22,19 +26,21 @@ const ref = (number: number, name = 'pocket-comms'): PullRequestRef => ({
 
 describe('parsePullRequestPath', () => {
   it('reads the owner, the repository and the number of a pull request page', () => {
-    expect(parsePullRequestPath('/smotastic/pocket-comms/pulls/99')).toEqual(Option.some(ref(99)));
+    expect(parsePullRequestPath('/smotastic/pocket-comms/pulls/99')).toEqual(
+      Option.some(named(99)),
+    );
   });
 
   it('reads the page of its files or commits and a trailing slash', () => {
     expect(parsePullRequestPath('/smotastic/pocket-comms/pulls/7/files')).toEqual(
-      Option.some(ref(7)),
+      Option.some(named(7)),
     );
-    expect(parsePullRequestPath('/smotastic/pocket-comms/pulls/7/')).toEqual(Option.some(ref(7)));
+    expect(parsePullRequestPath('/smotastic/pocket-comms/pulls/7/')).toEqual(Option.some(named(7)));
   });
 
   it('reads a page below a sub path where Gitea is served', () => {
     expect(parsePullRequestPath('/gitea/smotastic/pocket-comms/pulls/3', '/gitea')).toEqual(
-      Option.some(ref(3)),
+      Option.some(named(3)),
     );
   });
 

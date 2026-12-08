@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { AttachedPullRequestRef } from '@pocket-comms/comms-domain';
 import { layerFile } from './file-store.js';
 
 const folder = () => join(mkdtempSync(join(tmpdir(), 'comms-state-')), 'state');
@@ -11,9 +12,11 @@ const folder = () => join(mkdtempSync(join(tmpdir(), 'comms-state-')), 'state');
 const store = (path: string) =>
   PullRequestsOutbound.pipe(Effect.provide(layerFile({ folder: path })));
 
-const lists = {
+const lists: Readonly<Record<string, ReadonlyArray<AttachedPullRequestRef>>> = {
   'session-1': [
     {
+      forge: 'gitea',
+      host: 'localhost',
       owner: 'smotastic',
       name: 'pocket-comms',
       number: 99,
@@ -21,6 +24,8 @@ const lists = {
       attachedAt: 1,
     },
     {
+      forge: 'gitea',
+      host: 'localhost',
       owner: 'smotastic',
       name: 'pocket-factory',
       number: 3,
@@ -49,6 +54,28 @@ describe('the attached pull requests file store', () => {
         agents: lists,
       });
       expect(statSync(join(path, 'pull-requests.json')).mode & 0o777).toBe(0o600);
+    }),
+  );
+
+  it.effect('loads a pull request attached before spec 067 as on Gitea, with no host yet', () =>
+    Effect.gen(function* () {
+      const path = folder();
+      mkdirSync(path, { recursive: true });
+      const legacy = {
+        owner: 'smotastic',
+        name: 'pocket-comms',
+        number: 99,
+        url: 'http://gitea.test/smotastic/pocket-comms/pulls/99',
+        attachedAt: 1,
+      };
+      writeFileSync(
+        join(path, 'pull-requests.json'),
+        JSON.stringify({ version: 1, agents: { 'session-1': [legacy] } }),
+      );
+
+      expect(yield* (yield* store(path)).load).toEqual({
+        'session-1': [{ ...legacy, forge: 'gitea', host: '' }],
+      });
     }),
   );
 

@@ -7,7 +7,7 @@ import {
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import { PlanetNotFoundError } from '../errors.js';
-import { GiteaOutbound } from '../ports/gitea.outbound.port.js';
+import { ForgeOutbound } from '../ports/forge.outbound.port.js';
 import { PlanetsOutbound } from '../ports/planets.outbound.port.js';
 import { RepositoriesOutbound } from '../ports/repositories.outbound.port.js';
 
@@ -19,7 +19,7 @@ const EMPTY: PlanetRegistry = { planets: [] };
 export const makePlanetRegistry = Effect.gen(function* () {
   const planetsOutbound = yield* PlanetsOutbound;
   const repositoriesOutbound = yield* RepositoriesOutbound;
-  const giteaOutbound = yield* GiteaOutbound;
+  const forgeOutbound = yield* ForgeOutbound;
 
   const registry = planetsOutbound.load.pipe(Effect.map(Option.getOrElse(() => EMPTY)));
 
@@ -63,10 +63,15 @@ export const makePlanetRegistry = Effect.gen(function* () {
       const planets = seedPlanets(
         yield* Effect.forEach(repositories, (repository) =>
           repositoriesOutbound.originUrl(repository).pipe(
-            Effect.map((origin) => ({
-              name: repository.name,
-              onGitea: Option.isSome(Option.flatMap(origin, giteaOutbound.repositoryOf)),
-            })),
+            Effect.flatMap((origin) =>
+              Option.isNone(origin)
+                ? Effect.succeed(false)
+                : Effect.map(
+                    forgeOutbound.repositoryOf(origin.value),
+                    (found) => found._tag === 'Found',
+                  ),
+            ),
+            Effect.map((onForge) => ({ name: repository.name, onForge })),
           ),
         ),
         excluded,

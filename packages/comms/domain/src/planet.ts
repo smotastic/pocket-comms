@@ -1,3 +1,4 @@
+import { FORGE_NAMES, type Forge } from './forge.js';
 import { OTHER_GROUP, type Workspace } from './workspace.js';
 import { DEPLOY_RECIPES, type PlanetProfileResult } from './profile.js';
 import type { ReleaseSettingsResult } from './release.js';
@@ -31,16 +32,16 @@ const sorted = (planets: ReadonlyArray<PlanetSettings>): PlanetRegistry => ({
 
 /**
  * The registry the server starts with when it has none: every repository whose `origin` is on the
- * app's Gitea, except the ones the instance leaves out (`COMMS_SEED_EXCLUDE`, spec 041), at
+ * forge Pocket Comms reaches (spec 067), except the ones the instance leaves out (`COMMS_SEED_EXCLUDE`, spec 041), at
  * `manual`.
  */
 export const seedPlanets = (
-  repositories: ReadonlyArray<{ readonly name: string; readonly onGitea: boolean }>,
+  repositories: ReadonlyArray<{ readonly name: string; readonly onForge: boolean }>,
   excluded: ReadonlySet<string>,
 ): PlanetRegistry =>
   sorted(
     repositories
-      .filter((repository) => repository.onGitea && !excluded.has(repository.name))
+      .filter((repository) => repository.onForge && !excluded.has(repository.name))
       .map((repository) => ({ name: repository.name, autonomy: 'manual' })),
   );
 
@@ -133,7 +134,7 @@ export const planetWorkspaces = (
     return { ...rest, group: OTHER_GROUP };
   });
 
-/** One run of a planet's CI for a push, as Gitea lists it. */
+/** One run of a planet's CI for a push, as its forge lists it. */
 export interface CiRun {
   /** `completed` once it ended; anything else means it is still going. */
   readonly status: string;
@@ -141,17 +142,27 @@ export interface CiRun {
   readonly conclusion?: string;
 }
 
-/** What preflight is computed from, read from the planet's default branch on Gitea. */
+/** The forge a planet's origin is on, and the user its CLI is logged in as (spec 067). */
+export interface PlanetForge {
+  readonly forge: Forge;
+  readonly user: string;
+}
+
+/** What preflight is computed from, read from the planet's default branch on its forge. */
 export type PreflightFacts =
-  /** The origin is on another forge, or none: `host` is the origin's host, when it has one. */
-  | { readonly _tag: 'NotOnGitea'; readonly host: string | undefined }
-  | { readonly _tag: 'Unreadable'; readonly reason: string }
+  /**
+   * The origin has no forge Pocket Comms can reach (spec 067): `message` says why and names the
+   * command that fixes it; none when the origin is not a repository URL.
+   */
+  | { readonly _tag: 'NoForge'; readonly message: string | undefined }
+  | { readonly _tag: 'Unreadable'; readonly forge: PlanetForge; readonly reason: string }
   | {
       readonly _tag: 'Read';
+      readonly forge: PlanetForge;
       readonly defaultBranch: string;
       readonly agentsMd: boolean;
       readonly workflows: boolean;
-      /** The push runs on the default branch, newest first; none when Gitea does not list them. */
+      /** The push runs on the default branch, newest first; none when the forge lists none. */
       readonly runs: ReadonlyArray<CiRun> | undefined;
       /** The planet's profile from its AGENTS.md, or why it has none (spec 041). */
       readonly profile: PlanetProfileResult;
@@ -193,7 +204,7 @@ export type LastDeployFacts =
       readonly how?: string | undefined;
     };
 
-/** Whether the mission bot may push to a repository and write its issues, as Gitea says. */
+/** Whether the mission bot may push to a repository and write its issues, as its forge says. */
 export type BotFacts =
   | { readonly _tag: 'NoToken' }
   | { readonly _tag: 'Unreadable'; readonly reason: string }
@@ -335,7 +346,8 @@ export const deployChecksOf = (facts: DeployFacts): Preflight['deploy'] => {
   };
 };
 
-const ON_GITEA = "The repository is on the app's Gitea.";
+const onForge = ({ forge, user }: PlanetForge) =>
+  `The repository is on ${FORGE_NAMES[forge]}, as ${user}.`;
 
 const URL_ORIGIN = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]*@)?(\[[^\]]+\]|[^:/]+)/iu;
 const SCP_ORIGIN = /^(?:[^@/:]+@)?([^:/]+):(?!\/\/)/u;
@@ -354,7 +366,7 @@ const ciGreen = (
   runs: ReadonlyArray<CiRun> | undefined,
 ): Omit<PreflightCheck, 'check'> => {
   if (runs === undefined) {
-    return { passed: false, reason: "Gitea does not list this planet's CI runs." };
+    return { passed: false, reason: "The forge does not list this planet's CI runs." };
   }
   const finished = runs.findIndex(
     (run) => run.status === 'completed' && !IGNORED_CONCLUSIONS.has(run.conclusion ?? ''),
@@ -415,20 +427,14 @@ const verifyCommand = (profile: PlanetProfileResult): Omit<PreflightCheck, 'chec
 /** Preflight of a planet: every check with its reason, go only when every check passes. */
 export const preflightOf = (facts: PreflightFacts): Preflight => {
   if (facts._tag !== 'Read') {
-    // An unreadable Gitea is still the app's Gitea: the forge passes, the rest is not checked.
+    // An unreadable forge is still the planet's forge: the forge passes, the rest is not checked.
     const forge: Omit<PreflightCheck, 'check'> =
-      facts._tag === 'NotOnGitea'
-        ? {
-            passed: false,
-            reason:
-              facts.host === undefined
-                ? 'Its origin is not a repository URL.'
-                : `${facts.host} is a forge Pocket Comms does not support.`,
-          }
-        : { passed: true, reason: ON_GITEA };
+      facts._tag === 'NoForge'
+        ? { passed: false, reason: facts.message ?? 'Its origin is not a repository URL.' }
+        : { passed: true, reason: onForge(facts.forge) };
     const rest =
-      facts._tag === 'NotOnGitea'
-        ? 'Not checked: the forge is not supported.'
+      facts._tag === 'NoForge'
+        ? 'Not checked: the planet has no forge Pocket Comms can reach.'
         : `Not checked: ${facts.reason}`;
     return {
       result: 'no-go',
@@ -444,7 +450,7 @@ export const preflightOf = (facts: PreflightFacts): Preflight => {
   }
   const branch = facts.defaultBranch;
   const checks: ReadonlyArray<PreflightCheck> = [
-    { check: 'forge', passed: true, reason: ON_GITEA },
+    { check: 'forge', passed: true, reason: onForge(facts.forge) },
     {
       check: 'agents-md',
       ...(facts.agentsMd

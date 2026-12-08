@@ -44,6 +44,9 @@ import { StartAgentSheet, type WorktreeToStart } from './StartAgentSheet.js';
 import { startedNotice } from './started.js';
 import { StatusBadge } from './StatusBadge.js';
 
+/** The forge's name as the app shows it (spec 067). */
+const FORGE_NAMES = { gitea: 'Gitea', github: 'GitHub', gitlab: 'GitLab' } as const;
+
 export interface PlanetPageProps {
   readonly client: CommsClient;
   readonly planet: string;
@@ -150,13 +153,19 @@ const Issues = ({
   readonly onClose: (issue: IssueView) => void;
   readonly onStartAgent: (worktree: WorktreeToStart) => void;
 }) => {
-  if (list._tag === 'NotConfigured') {
+  if (list._tag === 'ForgeNotReachable') {
     return (
-      <Alert>Gitea is not configured. Set COMMS_GITEA_TOKEN on the server to see the issues.</Alert>
+      <Alert>{list.reason ?? "The forge's CLI on this machine cannot reach the forge."}</Alert>
     );
   }
-  if (list._tag === 'NoGiteaRemote') {
-    return <Text tone="muted">This planet has no Gitea remote, so it has no issues to show.</Text>;
+  if (list._tag === 'NoForge') {
+    return (
+      <Text tone="muted">
+        {`This planet has no forge Pocket Comms can reach, so it has no issues to show.${
+          list.reason === undefined ? '' : ` ${list.reason}`
+        }`}
+      </Text>
+    );
   }
   if (list.issues.length === 0) return <Text tone="muted">No open issues.</Text>;
   const { inProgress, open } = groupIssues(list.issues);
@@ -222,7 +231,7 @@ const Agents = ({
 );
 
 /**
- * `/planets/$planet`: the planet's agents, its open Gitea issues with Implement with Claude
+ * `/planets/$planet`: the planet's agents, its open issues on its forge with Implement with Claude
  * (spec 006) and Close (spec 010), and a new task in it (spec 008). The agents update live.
  */
 export const PlanetPage = ({
@@ -271,7 +280,9 @@ export const PlanetPage = ({
         title={planet}
         {...(repository === undefined
           ? {}
-          : { subtitle: `${repository.owner}/${repository.name} on Gitea` })}
+          : {
+              subtitle: `${repository.owner}/${repository.name} on ${FORGE_NAMES[repository.forge]}`,
+            })}
         end={
           <>
             <BrainstormAction />

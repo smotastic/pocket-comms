@@ -9,8 +9,8 @@ import {
   BrainstormInbound,
   BrainstormNotSetUpError,
   BranchExistsError,
-  GiteaNotConfiguredError,
-  GiteaUnavailableError,
+  ForgeNotReachableError,
+  ForgeUnavailableError,
   MultiplexerRejectedError,
   MultiplexerUnavailableError,
   ImageNotFoundError,
@@ -41,7 +41,7 @@ import {
   IssueClosedError,
   IssueNotFoundError,
   IssuesInbound,
-  NoGiteaRemoteError,
+  NoForgeError,
   NotAWorktreeError,
   RepositoryGitError,
   PlanetNotFoundError,
@@ -1169,6 +1169,7 @@ describe('the issues API', () => {
   const listed: IssueListDto = {
     _tag: 'Listed',
     repository: {
+      forge: 'gitea',
       owner: 'smotastic',
       name: 'pocket-comms',
       url: 'http://gitea.test/smotastic/pocket-comms',
@@ -1201,26 +1202,27 @@ describe('the issues API', () => {
   };
   const issues = (inbound: Partial<IssuesInbound['Service']>) => serve({}, undefined, {}, inbound);
 
-  it.each([listed, { _tag: 'NoGiteaRemote' }, { _tag: 'NotConfigured' }] as const)(
-    'lists the issues of a planet as %j',
-    async (list) => {
-      const asked: Array<string> = [];
-      const call = issues({ issues: (planet) => Effect.sync(() => (asked.push(planet), list)) });
+  it.each([
+    listed,
+    { _tag: 'NoForge', reason: 'No forge CLI on this machine has a login for git.example.' },
+    { _tag: 'ForgeNotReachable', reason: 'tea has no login for localhost.' },
+  ] as const)('lists the issues of a planet as %j', async (list) => {
+    const asked: Array<string> = [];
+    const call = issues({ issues: (planet) => Effect.sync(() => (asked.push(planet), list)) });
 
-      const response = await call('/api/v1/planets/pocket-comms/issues');
+    const response = await call('/api/v1/planets/pocket-comms/issues');
 
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual(list);
-      expect(asked).toEqual(['pocket-comms']);
-    },
-  );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(list);
+    expect(asked).toEqual(['pocket-comms']);
+  });
 
   it.each([
     [new PlanetNotFoundError({ planet: 'nope' }), 404, 'planet-not-found'],
     [
-      new GiteaUnavailableError({ reason: 'Gitea refused the token (401).' }),
+      new ForgeUnavailableError({ reason: 'Gitea refused the token (401).' }),
       503,
-      'gitea-unavailable',
+      'forge-unavailable',
     ],
   ] as const)('maps the list failure %s to %i', async (error, status, slug) => {
     const call = issues({ issues: () => Effect.fail(error) });
@@ -1309,9 +1311,9 @@ describe('the issues API', () => {
     [new PlanetNotFoundError({ planet: 'p' }), 404, 'planet-not-found'],
     [new IssueNotFoundError({ number: 8 }), 404, 'issue-not-found'],
     [new IssueClosedError({ number: 8 }), 409, 'issue-closed'],
-    [new NoGiteaRemoteError({ planet: 'p' }), 409, 'no-gitea-remote'],
-    [new GiteaNotConfiguredError(), 409, 'gitea-not-configured'],
-    [new GiteaUnavailableError({ reason: 'away' }), 503, 'gitea-unavailable'],
+    [new NoForgeError({ planet: 'p' }), 409, 'no-forge'],
+    [new ForgeNotReachableError({}), 409, 'forge-not-reachable'],
+    [new ForgeUnavailableError({ reason: 'away' }), 503, 'forge-unavailable'],
     [new BranchExistsError({ branch: 'feat/8-x' }), 409, 'branch-exists'],
     [
       new InvalidInputError({ issues: [{ field: 'branch', message: 'Bad.' }] }),
@@ -1362,12 +1364,12 @@ describe('the issues API', () => {
   it.each([
     [new PlanetNotFoundError({ planet: 'p' }), 404, 'planet-not-found'],
     [new IssueNotFoundError({ number: 8 }), 404, 'issue-not-found'],
-    [new NoGiteaRemoteError({ planet: 'p' }), 409, 'no-gitea-remote'],
-    [new GiteaNotConfiguredError(), 409, 'gitea-not-configured'],
+    [new NoForgeError({ planet: 'p' }), 409, 'no-forge'],
+    [new ForgeNotReachableError({}), 409, 'forge-not-reachable'],
     [
-      new GiteaUnavailableError({ reason: 'Gitea refused the token (403).' }),
+      new ForgeUnavailableError({ reason: 'Gitea refused the token (403).' }),
       503,
-      'gitea-unavailable',
+      'forge-unavailable',
     ],
   ] as const)('maps the close failure %s to %i', async (error, status, slug) => {
     const call = issues({ close: () => Effect.fail(error) });
@@ -1605,9 +1607,9 @@ describe('the brainstorm API', () => {
     [new ProposalNotFoundError({ id: 'p-1' }), 404, 'proposal-not-found'],
     [new ProposalDecidedError({ id: 'p-1' }), 409, 'proposal-decided'],
     [new BrainstormBusyError(), 409, 'brainstorm-busy'],
-    [new NoGiteaRemoteError({ planet: 'p' }), 409, 'no-gitea-remote'],
-    [new GiteaNotConfiguredError(), 409, 'gitea-not-configured'],
-    [new GiteaUnavailableError({ reason: 'Gitea answered 500.' }), 503, 'gitea-unavailable'],
+    [new NoForgeError({ planet: 'p' }), 409, 'no-forge'],
+    [new ForgeNotReachableError({}), 409, 'forge-not-reachable'],
+    [new ForgeUnavailableError({ reason: 'Gitea answered 500.' }), 503, 'forge-unavailable'],
     [new IssueChangedError({ number: 11 }), 409, 'issue-changed'],
     [new IssueNotFoundError({ number: 11 }), 404, 'issue-not-found'],
   ] as const)('maps the decision failure %s to %i', async (error, status, slug) => {

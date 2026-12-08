@@ -17,7 +17,12 @@ const issue = (overrides: Partial<IssueView> & Pick<IssueView, 'number'>): Issue
 
 const listed = (...issues: ReadonlyArray<IssueView>): IssueListView => ({
   _tag: 'Listed',
-  repository: { owner: 'smotastic', name: 'beta', url: 'http://gitea.test/smotastic/beta' },
+  repository: {
+    forge: 'gitea',
+    owner: 'smotastic',
+    name: 'beta',
+    url: 'http://gitea.test/smotastic/beta',
+  },
   issues,
 });
 
@@ -175,7 +180,7 @@ describe('the planets sheet', () => {
   it('says what a planet without issues shows', async () => {
     open({
       issues: new Map<string, IssueListView | RequestError>([
-        ['alpha', { _tag: 'NotConfigured' }],
+        ['alpha', { _tag: 'ForgeNotReachable' }],
         ['beta', listed()],
       ]),
     });
@@ -184,10 +189,10 @@ describe('the planets sheet', () => {
     await userEvent.click(entry(sheet, 'beta'));
     expect(await within(sheet).findByText('No open issues.')).toBeDefined();
     await userEvent.click(entry(sheet, 'alpha'));
-    expect(await within(sheet).findByText(/Gitea is not configured/u)).toBeDefined();
+    expect(await within(sheet).findByText(/cannot reach the forge/u)).toBeDefined();
   });
 
-  it('says when a planet has no Gitea remote or its issues cannot be read', async () => {
+  it('says when a planet has no forge or its issues cannot be read', async () => {
     open({
       issues: new Map<string, IssueListView | RequestError>([
         ['beta', new RequestError('Gitea cannot be reached.', 503)],
@@ -196,7 +201,7 @@ describe('the planets sheet', () => {
     const sheet = await openSheet();
 
     await userEvent.click(entry(sheet, 'alpha'));
-    expect(await within(sheet).findByText(/has no Gitea remote/u)).toBeDefined();
+    expect(await within(sheet).findByText(/has no forge Pocket Comms can reach/u)).toBeDefined();
     const alpha = within(sheet).getByRole('group', { name: /^alpha /u });
     expect(within(alpha).getByRole('link', { name: 'Planet page' })).toBeDefined();
     await userEvent.click(entry(sheet, 'beta'));

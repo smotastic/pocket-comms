@@ -13,13 +13,13 @@ import type {
   AgentNotFoundError,
   AgentNotReadyError,
   DeliveryUncertainError,
-  GiteaNotConfiguredError,
-  GiteaUnavailableError,
+  ForgeNotReachableError,
+  ForgeUnavailableError,
   MultiplexerRejectedError,
   MultiplexerUnavailableError,
   IssueClosedError,
   IssueNotFoundError,
-  NoGiteaRemoteError,
+  NoForgeError,
   NoTaskStartError,
   RepositoryGitError,
   PlanetNotFoundError,
@@ -68,9 +68,9 @@ export class TaskStartsInbound extends Context.Service<
       | TaskStartsStoreError
       | PlanetNotFoundError
       | RepositoryGitError
-      | NoGiteaRemoteError
-      | GiteaNotConfiguredError
-      | GiteaUnavailableError
+      | NoForgeError
+      | ForgeNotReachableError
+      | ForgeUnavailableError
       | IssueNotFoundError
       | IssueClosedError
       | WorktreeNotFoundError

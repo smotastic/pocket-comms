@@ -10,8 +10,8 @@ const lookup = {
 } as const;
 
 const gitea = {
-  GiteaNotConfiguredError: problems.giteaNotConfigured,
-  GiteaUnavailableError: problems.giteaUnavailable,
+  ForgeNotReachableError: problems.forgeNotReachable,
+  ForgeUnavailableError: problems.forgeUnavailable,
 } as const;
 
 const refOf = (params: {

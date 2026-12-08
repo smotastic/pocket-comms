@@ -157,8 +157,12 @@ describe('CommsApi', () => {
   it('tells the three states of an issue list apart', () => {
     const decode = Schema.decodeUnknownSync(IssueList);
 
-    expect(decode({ _tag: 'NotConfigured' })).toEqual({ _tag: 'NotConfigured' });
-    expect(decode({ _tag: 'NoGiteaRemote' })).toEqual({ _tag: 'NoGiteaRemote' });
+    expect(decode({ _tag: 'ForgeNotReachable' })).toEqual({ _tag: 'ForgeNotReachable' });
+    expect(decode({ _tag: 'NoForge', reason: 'Log in: gh auth login' })).toEqual({
+      _tag: 'NoForge',
+      reason: 'Log in: gh auth login',
+    });
+    expect(() => decode({ _tag: 'NoGiteaRemote' })).toThrow();
     expect(() => decode({ _tag: 'Listed' })).toThrow();
   });
 

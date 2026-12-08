@@ -36,7 +36,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const mission = (overrides: Partial<Mission> = {}): Mission => ({
   id: 'm1',
   planet: 'pocket-home',
-  repository: { owner: 'smotastic', name: 'pocket-home' },
+  repository: { forge: 'gitea', host: 'gitea', owner: 'smotastic', name: 'pocket-home' },
   issue: { number: 7, title: 'Fix the header', url: 'http://gitea/smotastic/pocket-home/issues/7' },
   lane: 'hop',
   state: 'queued',
@@ -263,7 +263,7 @@ describe('the first prompt', () => {
   const input = {
     lane: 'hop' as const,
     issue: { number: 7, title: 'Fix the header', body: 'It overlaps.', url: 'http://gitea/7' },
-    repository: { owner: 'smotastic', name: 'pocket-home' },
+    repository: { forge: 'gitea', host: 'gitea', owner: 'smotastic', name: 'pocket-home' },
     continued: false,
   };
 

@@ -42,8 +42,8 @@ export {
   BrainstormBusyError,
   BrainstormNotSetUpError,
   BranchExistsError,
-  GiteaNotConfiguredError,
-  GiteaUnavailableError,
+  ForgeNotReachableError,
+  ForgeUnavailableError,
   AgentNotReadyError,
   DeliveryUncertainError,
   IssueChangedError,
@@ -54,7 +54,7 @@ export {
   IssueNotFoundError,
   InvalidPullRequestError,
   NoConversationError,
-  NoGiteaRemoteError,
+  NoForgeError,
   PullRequestNotFoundError,
   PullRequestsStoreError,
   TaskStartsStoreError,
@@ -134,14 +134,15 @@ export {
   type WorktreeOpening,
 } from './ports/multiplexer.outbound.port.js';
 export {
-  GiteaOutbound,
+  ForgeOutbound,
   type CommitStatus,
   type CreatedIssue,
   type IssueImage,
   type LinkedRepository,
   type PullRequestAddress,
   type PullRequestInfo,
-} from './ports/gitea.outbound.port.js';
+  type RepositoryFinding,
+} from './ports/forge.outbound.port.js';
 export { ImagesInbound } from './ports/images.inbound.port.js';
 export { ImagesOutbound, type StoredImage } from './ports/images.outbound.port.js';
 export { IssuesInbound } from './ports/issues.inbound.port.js';

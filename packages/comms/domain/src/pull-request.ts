@@ -2,14 +2,21 @@ import * as Data from 'effect/Data';
 import * as Option from 'effect/Option';
 import * as Result from 'effect/Result';
 import { InvalidInputError } from './errors.js';
-import type { GiteaRepository } from './issue.js';
+import type { ForgeRepository } from './forge.js';
+import type { RepositoryName } from './issue.js';
 
 // The rules of the pull requests an agent attaches to its conversation (spec 031): which page names
 // a pull request, the list each agent keeps, its state, and the changed files read from a unified
 // diff.
 
-/** A pull request on the app's Gitea, by its repository and number. */
-export interface PullRequestRef extends GiteaRepository {
+/**
+ * A pull request on a planet's forge (spec 067), by its repository and number. One kept before
+ * spec 067 has an empty `host`: its forge is found from the planets' repositories.
+ */
+export interface PullRequestRef extends ForgeRepository, PullRequestName {}
+
+/** A pull request by its repository's owner and name and its number, as a page names it. */
+export interface PullRequestName extends RepositoryName {
   readonly number: number;
 }
 
@@ -41,7 +48,15 @@ export class PullRequestListFullError extends Data.TaggedError('PullRequestListF
   readonly limit: number;
 }> {}
 
-export const samePullRequest = (a: PullRequestRef, b: PullRequestRef): boolean =>
+type NamedPullRequest = PullRequestName & { readonly host?: string };
+
+/** One pull request: the same host (when both know it), owner, name and number. */
+export const samePullRequest = (a: NamedPullRequest, b: NamedPullRequest): boolean =>
+  (a.host === undefined ||
+    b.host === undefined ||
+    a.host === '' ||
+    b.host === '' ||
+    a.host === b.host) &&
   a.owner.toLowerCase() === b.owner.toLowerCase() &&
   a.name.toLowerCase() === b.name.toLowerCase() &&
   a.number === b.number;
@@ -53,7 +68,7 @@ export const samePullRequest = (a: PullRequestRef, b: PullRequestRef): boolean =
 export const parsePullRequestPath = (
   pathname: string,
   base = '',
-): Option.Option<PullRequestRef> => {
+): Option.Option<PullRequestName> => {
   const prefix = base.replace(/\/+$/u, '');
   if (!pathname.startsWith(`${prefix}/`)) return Option.none();
   const [owner, name, pulls, number] = pathname.slice(prefix.length + 1).split('/');
@@ -66,7 +81,7 @@ export const parsePullRequestPath = (
 /** A repository named as `owner/name`. */
 export const parseRepositoryName = (
   repository: string,
-): Result.Result<GiteaRepository, InvalidInputError> => {
+): Result.Result<RepositoryName, InvalidInputError> => {
   const [owner, name, ...rest] = repository.split('/');
   return isName(owner) && isName(name) && rest.length === 0
     ? Result.succeed({ owner, name })

@@ -12,7 +12,7 @@ import {
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import type { IssueDto, IssueListDto } from '../dto/issue.dto.js';
-import { GiteaOutbound } from '../ports/gitea.outbound.port.js';
+import { ForgeOutbound } from '../ports/forge.outbound.port.js';
 import { MultiplexerOutbound } from '../ports/multiplexer.outbound.port.js';
 import { RepositoriesOutbound } from '../ports/repositories.outbound.port.js';
 import { TaskStartsOutbound } from '../ports/task-starts.outbound.port.js';
@@ -45,18 +45,25 @@ const toDto = (
 
 export const makeIssues = Effect.gen(function* () {
   const planetsOutbound = yield* RepositoriesOutbound;
-  const giteaOutbound = yield* GiteaOutbound;
+  const forgeOutbound = yield* ForgeOutbound;
   const herdrOutbound = yield* MultiplexerOutbound;
   const taskStarts = yield* TaskStartsOutbound;
   const issuePlanet = yield* makeIssuePlanet;
 
   const issues = Effect.fn('Issues.issues')(function* (name: string) {
-    const { planet, repository } = yield* issuePlanet(name);
-    if (Option.isNone(repository)) return { _tag: 'NoGiteaRemote' } satisfies IssueListDto;
-    const listed = yield* giteaOutbound
-      .openIssues(repository.value)
-      .pipe(Effect.catchTag('GiteaNotConfiguredError', () => Effect.succeed(undefined)));
-    if (listed === undefined) return { _tag: 'NotConfigured' } satisfies IssueListDto;
+    const { planet, repository, noForge } = yield* issuePlanet(name);
+    if (Option.isNone(repository)) {
+      return { _tag: 'NoForge', reason: noForge } satisfies IssueListDto;
+    }
+    const listed = yield* forgeOutbound.openIssues(repository.value).pipe(
+      Effect.map((issues) => ({ _tag: 'Read' as const, issues })),
+      Effect.catchTag('ForgeNotReachableError', (error) =>
+        Effect.succeed({ _tag: 'NotReachable' as const, reason: error.reason }),
+      ),
+    );
+    if (listed._tag === 'NotReachable') {
+      return { _tag: 'ForgeNotReachable', reason: listed.reason } satisfies IssueListDto;
+    }
     // Without git's worktrees or Herdr's agents the list still shows, only without its work.
     const worktrees = yield* planetsOutbound.worktrees(planet).pipe(Effect.option);
     const starts = yield* taskStarts.load.pipe(Effect.orElseSucceed(() => []));
@@ -79,8 +86,13 @@ export const makeIssues = Effect.gen(function* () {
     );
     return {
       _tag: 'Listed',
-      repository: repository.value,
-      issues: orderIssues(listed).map((issue) =>
+      repository: {
+        forge: repository.value.forge,
+        owner: repository.value.owner,
+        name: repository.value.name,
+        url: repository.value.url,
+      },
+      issues: orderIssues(listed.issues).map((issue) =>
         toDto(issue, work.get(issue.number) ?? [], starts),
       ),
     } satisfies IssueListDto;

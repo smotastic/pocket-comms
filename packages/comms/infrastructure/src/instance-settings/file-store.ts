@@ -12,6 +12,7 @@ import {
   MISSION_BOT_TOKEN_PREFIX,
   OLD_MISSION_BOT_TOKEN,
   OLD_MISSION_BOT_TOKEN_ENV,
+  OLD_GITEA_SETTINGS,
   validateForgeHost,
   validateSetting,
   type PlainSettingKey,
@@ -167,7 +168,7 @@ const movedBotToken = (
   key: Buffer,
 ): { readonly sealed: Readonly<Record<string, string>>; readonly host?: string } => {
   const old = sealed[OLD_MISSION_BOT_TOKEN];
-  const host = forgeHostOf(values['giteaUrl']);
+  const host = forgeHostOf(values[OLD_GITEA_SETTINGS.url]);
   if (old === undefined || host === undefined) return { sealed };
   const { [OLD_MISSION_BOT_TOKEN]: _moved, ...rest } = sealed;
   const name = botTokenName(host);
@@ -207,7 +208,11 @@ const importedOf = (source: ImportSource) => {
     source.environment[OLD_MISSION_BOT_TOKEN_ENV],
     source.configFile?.[OLD_MISSION_BOT_TOKEN_ENV],
   ].find((value) => value !== undefined && value.trim() !== '');
-  const botHost = forgeHostOf(values['giteaUrl']);
+  const botHost = forgeHostOf(
+    [source.environment[OLD_GITEA_SETTINGS.urlEnv], source.configFile?.[OLD_GITEA_SETTINGS.urlEnv]]
+      .find((value) => value !== undefined && value.trim() !== '')
+      ?.trim(),
+  );
   const botTokens: Record<string, string> = {};
   if (botToken !== undefined && botHost !== undefined) {
     botTokens[botHost] = botToken.trim();
@@ -222,7 +227,11 @@ const importedOf = (source: ImportSource) => {
 const stillSetOf = (source: ImportSource | undefined) =>
   source === undefined
     ? []
-    : [...INSTANCE_SETTINGS.map((setting) => setting.envName), OLD_MISSION_BOT_TOKEN_ENV]
+    : [
+        ...INSTANCE_SETTINGS.map((setting) => setting.envName),
+        OLD_MISSION_BOT_TOKEN_ENV,
+        ...OLD_GITEA_SETTINGS.envNames,
+      ]
         .filter((name) => (source.environment[name] ?? '').trim() !== '')
         .sort();
 
@@ -302,6 +311,23 @@ export const openInstanceSettings = Effect.fn('InstanceSettings.open')(function*
   if (moved?.host !== undefined) {
     yield* writeAtomic(secretsPath, SECRETS_FILE, { version: 1, secrets: moved.sealed });
     kept = { ...kept, sealed: moved.sealed };
+  }
+  // The Gitea settings before spec 067 go, once the bot token moved with their URL's host.
+  const oldValues: ReadonlyArray<string> = [
+    OLD_GITEA_SETTINGS.url,
+    OLD_GITEA_SETTINGS.hosts,
+  ].filter((name) => name in kept.values);
+  if (oldValues.length > 0 && kept.problem?.includes(SETTINGS_FILE) !== true) {
+    const values = Object.fromEntries(
+      Object.entries(kept.values).filter(([name]) => !oldValues.includes(name)),
+    );
+    yield* writeAtomic(settingsPath, SETTINGS_FILE, { version: 1, values });
+    kept = { ...kept, values };
+  }
+  if (OLD_GITEA_SETTINGS.token in kept.sealed && secretsProblem === undefined) {
+    const { [OLD_GITEA_SETTINGS.token]: _dropped, ...sealed } = kept.sealed;
+    yield* writeAtomic(secretsPath, SECRETS_FILE, { version: 1, secrets: sealed });
+    kept = { ...kept, sealed };
   }
   let problems = {
     settings: kept.problem?.includes(SETTINGS_FILE) === true,

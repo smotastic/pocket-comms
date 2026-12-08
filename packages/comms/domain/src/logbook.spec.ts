@@ -21,7 +21,7 @@ import type { PlanetRegistry, Preflight } from './planet.js';
 const mission = (overrides: Partial<Mission> = {}): Mission => ({
   id: 'm1',
   planet: 'pocket-home',
-  repository: { owner: 'smotastic', name: 'pocket-home' },
+  repository: { forge: 'gitea', host: 'gitea', owner: 'smotastic', name: 'pocket-home' },
   issue: { number: 7, title: 'Fix the header', url: 'http://gitea/smotastic/pocket-home/issues/7' },
   lane: 'hop',
   state: 'queued',

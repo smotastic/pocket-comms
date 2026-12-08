@@ -65,13 +65,33 @@ const bot = (
   MissionBotOutbound.pipe(
     Effect.provide(
       layer({
-        url,
         stateDir,
         settingsPath: '/release/mission/claude-settings.json',
-        token: token === null ? Option.none() : Option.some(Redacted.make(token)),
+        target: () =>
+          token === null ? Option.none() : Option.some({ url, token: Redacted.make(token) }),
       }),
     ),
   );
+
+describe('the mission bot target (spec 067)', () => {
+  it.effect('reads its target at each use, so a token saved in Settings applies at once', () =>
+    Effect.gen(function* () {
+      let target: Option.Option<{ url: string; token: Redacted.Redacted<string> }> = Option.none();
+      const missionBot = yield* MissionBotOutbound.pipe(
+        Effect.provide(
+          layer({
+            stateDir: mkdtempSync(join(tmpdir(), 'bot-')),
+            settingsPath: '/release/mission/claude-settings.json',
+            target: () => target,
+          }),
+        ),
+      );
+      expect(missionBot.configured).toBe(false);
+      target = Option.some({ url: 'http://gitea.test', token: Redacted.make(TOKEN) });
+      expect(missionBot.configured).toBe(true);
+    }),
+  );
+});
 
 const labelsRoute =
   (labels: ReadonlyArray<{ id: number; name: string }>): Route =>

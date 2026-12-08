@@ -323,7 +323,8 @@ export const MemoryCoreSection = ({ client }: { readonly client: CommsClient }) 
     <Stack gap="sm">
       <SectionHeader title="Memory core" />
       <Text tone="muted" size="sm">
-        The git repository of to-dos and notes: on this machine only, or on a git host where Pocket Comms pushes every change.
+        The git repository of to-dos and notes: on this machine only, or on a git host where Pocket
+        Comms pushes every change.
       </Text>
       {settings.error === null ? null : <Alert>{settings.error.message}</Alert>}
       {settings.data === undefined ? (

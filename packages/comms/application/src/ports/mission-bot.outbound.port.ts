@@ -1,4 +1,4 @@
-import type { BotFacts, GiteaRepository, Lane } from '@pocket-comms/comms-domain';
+import type { BotFacts, RepositoryName, Lane } from '@pocket-comms/comms-domain';
 import * as Context from 'effect/Context';
 import type * as Effect from 'effect/Effect';
 import type { MissionBotError } from '../errors.js';
@@ -22,25 +22,25 @@ export class MissionBotOutbound extends Context.Service<
      * Whether the bot may push to the repository and write its issues; it never fails, a failure
      * is a fact too.
      */
-    readonly facts: (repository: GiteaRepository) => Effect.Effect<BotFacts>;
+    readonly facts: (repository: RepositoryName) => Effect.Effect<BotFacts>;
     /** Sets the lane's label on the issue, creating it when missing, and removes the other lane's. */
     readonly setLane: (
-      repository: GiteaRepository,
+      repository: RepositoryName,
       number: number,
       lane: Lane,
     ) => Effect.Effect<void, MissionBotError>;
     /** Adds the in-progress label to the issue, creating it when missing. */
     readonly markInProgress: (
-      repository: GiteaRepository,
+      repository: RepositoryName,
       number: number,
     ) => Effect.Effect<void, MissionBotError>;
     /** Removes the in-progress label from the issue, when it has it. */
     readonly unmarkInProgress: (
-      repository: GiteaRepository,
+      repository: RepositoryName,
       number: number,
     ) => Effect.Effect<void, MissionBotError>;
     readonly comment: (
-      repository: GiteaRepository,
+      repository: RepositoryName,
       number: number,
       body: string,
     ) => Effect.Effect<void, MissionBotError>;
@@ -50,17 +50,17 @@ export class MissionBotOutbound extends Context.Service<
      */
     readonly prepareWorktree: (
       path: string,
-      repository: GiteaRepository,
+      repository: RepositoryName,
     ) => Effect.Effect<void, MissionBotError>;
     /** Pushes the tag `tag` on the commit `target`; an existing tag on it is fine (spec 036). */
     readonly pushTag: (
-      repository: GiteaRepository,
+      repository: RepositoryName,
       tag: string,
       target: string,
     ) => Effect.Effect<void, MissionBotError>;
     /** Opens an issue and answers its number (spec 036). */
     readonly openIssue: (
-      repository: GiteaRepository,
+      repository: RepositoryName,
       issue: { readonly title: string; readonly body: string },
     ) => Effect.Effect<number, MissionBotError>;
     /**
@@ -68,7 +68,7 @@ export class MissionBotOutbound extends Context.Service<
      * removes the labels named in `remove` that it has (spec 038).
      */
     readonly relabel: (
-      repository: GiteaRepository,
+      repository: RepositoryName,
       number: number,
       add: string,
       style: { readonly color: string; readonly description: string },
@@ -76,7 +76,7 @@ export class MissionBotOutbound extends Context.Service<
     ) => Effect.Effect<void, MissionBotError>;
     /** Closes an issue with a comment first (spec 037). */
     readonly closeIssue: (
-      repository: GiteaRepository,
+      repository: RepositoryName,
       number: number,
       comment: string,
     ) => Effect.Effect<void, MissionBotError>;

@@ -57,14 +57,14 @@ describe('the instance settings file store', () => {
     Effect.gen(function* () {
       const path = folder();
       yield* (yield* store(path)).save({
-        values: { port: '4500', giteaUrl: 'http://localhost:3000' },
-        secrets: { giteaToken: Redacted.make('gitea-secret-token') },
+        values: { port: '4500', speechUrl: 'http://localhost:3000' },
+        secrets: { brainstormApiKey: Redacted.make('brainstorm-secret-key') },
       });
 
       const current = yield* (yield* store(path)).current;
-      expect(current.values).toEqual({ port: '4500', giteaUrl: 'http://localhost:3000' });
-      expect(secretOf(current.secrets.giteaToken)).toBe('gitea-secret-token');
-      for (const text of filesOf(path)) expect(text).not.toContain('gitea-secret-token');
+      expect(current.values).toEqual({ port: '4500', speechUrl: 'http://localhost:3000' });
+      expect(secretOf(current.secrets.brainstormApiKey)).toBe('brainstorm-secret-key');
+      for (const text of filesOf(path)) expect(text).not.toContain('brainstorm-secret-key');
       for (const name of readdirSync(path)) {
         expect(statSync(join(path, name)).mode & 0o777).toBe(0o600);
       }
@@ -77,11 +77,14 @@ describe('the instance settings file store', () => {
       const settings = yield* store(path);
       yield* settings.save({
         values: { port: '4500', speechModel: 'whisper' },
-        secrets: { giteaToken: Redacted.make('a'), brainstormApiKey: Redacted.make('b') },
+        secrets: {
+          databaseUrl: Redacted.make('postgres://a@h/db'),
+          brainstormApiKey: Redacted.make('b'),
+        },
       });
       const saved = yield* settings.save({
         values: { speechModel: null },
-        secrets: { giteaToken: null },
+        secrets: { databaseUrl: null },
       });
       expect(saved.values).toEqual({ port: '4500' });
       expect(Object.keys(saved.secrets)).toEqual(['brainstormApiKey']);
@@ -91,14 +94,17 @@ describe('the instance settings file store', () => {
   it.effect('marks the secrets unreadable when the settings key is lost', () =>
     Effect.gen(function* () {
       const path = folder();
-      yield* (yield* store(path)).save({ secrets: { giteaToken: Redacted.make('a') } });
+      yield* (yield* store(path)).save({ secrets: { brainstormApiKey: Redacted.make('a') } });
       rmSync(join(path, 'settings.key'));
 
       const settings = yield* store(path);
-      expect(yield* settings.current).toMatchObject({ secrets: {}, unreadable: ['giteaToken'] });
-      const saved = yield* settings.save({ secrets: { giteaToken: Redacted.make('b') } });
+      expect(yield* settings.current).toMatchObject({
+        secrets: {},
+        unreadable: ['brainstormApiKey'],
+      });
+      const saved = yield* settings.save({ secrets: { brainstormApiKey: Redacted.make('b') } });
       expect(saved.unreadable).toEqual([]);
-      expect(secretOf(saved.secrets.giteaToken)).toBe('b');
+      expect(secretOf(saved.secrets.brainstormApiKey)).toBe('b');
     }),
   );
 
@@ -122,7 +128,7 @@ describe('the instance settings file store', () => {
   it.effect('leaves a damaged secrets file alone when a save changes only plain values', () =>
     Effect.gen(function* () {
       const path = folder();
-      yield* (yield* store(path)).save({ secrets: { giteaToken: Redacted.make('a') } });
+      yield* (yield* store(path)).save({ secrets: { brainstormApiKey: Redacted.make('a') } });
       writeFileSync(join(path, 'secrets.json'), '{ damaged');
 
       const settings = yield* store(path);
@@ -179,7 +185,7 @@ describe('the one-time import', () => {
         importFrom: {
           environment: {
             COMMS_PORT: '4410',
-            COMMS_GITEA_TOKEN: 'gitea-env-token',
+            COMMS_BRAINSTORM_API_KEY: 'brainstorm-env-key',
             COMMS_SPEECH_URL: '',
             HOME: '/home/me',
           },
@@ -187,33 +193,37 @@ describe('the one-time import', () => {
         },
       });
       expect(opened.fresh).toBe(true);
-      expect(opened.imported).toEqual(['COMMS_PORT', 'COMMS_MULTIPLEXER', 'COMMS_GITEA_TOKEN']);
+      expect(opened.imported).toEqual([
+        'COMMS_PORT',
+        'COMMS_MULTIPLEXER',
+        'COMMS_BRAINSTORM_API_KEY',
+      ]);
       expect(opened.skipped).toEqual(['COMMS_SPEECH_URL']);
       const current = yield* opened.settings.current;
       expect(current.values).toEqual({ port: '4410', multiplexer: 'hc' });
-      expect(secretOf(current.secrets.giteaToken)).toBe('gitea-env-token');
-      for (const text of filesOf(path)) expect(text).not.toContain('gitea-env-token');
+      expect(secretOf(current.secrets.brainstormApiKey)).toBe('brainstorm-env-key');
+      for (const text of filesOf(path)) expect(text).not.toContain('brainstorm-env-key');
     }),
   );
 
   it.effect('keeps the stored secrets when the settings file alone is missing', () =>
     Effect.gen(function* () {
       const path = folder();
-      yield* (yield* store(path)).save({ secrets: { giteaToken: Redacted.make('kept') } });
+      yield* (yield* store(path)).save({ secrets: { brainstormApiKey: Redacted.make('kept') } });
       rmSync(join(path, 'settings.json'));
 
       const opened = yield* openInstanceSettings({
         folder: path,
         importFrom: {
           environment: {
-            COMMS_GITEA_TOKEN: 'env',
+            COMMS_BRAINSTORM_API_KEY: 'env',
             COMMS_GITEA_URL: 'http://localhost:3000',
             COMMS_MISSION_GITEA_TOKEN: 'bot',
           },
         },
       });
       const current = yield* opened.settings.current;
-      expect(secretOf(current.secrets.giteaToken)).toBe('kept');
+      expect(secretOf(current.secrets.brainstormApiKey)).toBe('kept');
       expect(secretOf(current.botTokens['localhost'])).toBe('bot');
       expect(opened.imported).toContain('COMMS_MISSION_GITEA_TOKEN');
     }),
@@ -222,14 +232,31 @@ describe('the one-time import', () => {
   it.effect('runs only once: a removed setting stays removed, and the old names are listed', () =>
     Effect.gen(function* () {
       const path = folder();
-      const environment = { COMMS_SPEECH_MODEL: 'whisper', COMMS_GITEA_TOKEN: 't' };
+      const environment = { COMMS_SPEECH_MODEL: 'whisper', COMMS_BRAINSTORM_API_KEY: 't' };
       const first = yield* openInstanceSettings({ folder: path, importFrom: { environment } });
       yield* first.settings.save({ values: { speechModel: null } });
 
       const again = yield* openInstanceSettings({ folder: path, importFrom: { environment } });
       expect(again.fresh).toBe(false);
       expect(again.imported).toEqual([]);
-      expect(again.stillSet).toEqual(['COMMS_GITEA_TOKEN', 'COMMS_SPEECH_MODEL']);
+      expect(again.stillSet).toEqual(['COMMS_BRAINSTORM_API_KEY', 'COMMS_SPEECH_MODEL']);
+    }),
+  );
+
+  it.effect('names the old Gitea settings as still set, and imports none of them', () =>
+    Effect.gen(function* () {
+      const environment = {
+        COMMS_GITEA_URL: 'http://localhost:3000',
+        COMMS_GITEA_TOKEN: 'old-gitea-token',
+        COMMS_GITEA_HOSTS: 'gitea',
+      };
+      const path = folder();
+      const opened = yield* openInstanceSettings({ folder: path, importFrom: { environment } });
+      expect(opened.imported).toEqual([]);
+      const again = yield* openInstanceSettings({ folder: path, importFrom: { environment } });
+      expect(again.stillSet).toEqual(['COMMS_GITEA_HOSTS', 'COMMS_GITEA_TOKEN', 'COMMS_GITEA_URL']);
+      expect(yield* opened.settings.current).toMatchObject({ values: {}, secrets: {} });
+      for (const text of filesOf(path)) expect(text).not.toContain('old-gitea-token');
       expect((yield* again.settings.current).values).toEqual({});
     }),
   );
@@ -240,16 +267,19 @@ describe('the one-time import', () => {
       const layer = Logger.layer([Logger.make(({ message }) => records.push(message))], {
         mergeWithExisting: false,
       });
-      const environment = { COMMS_GITEA_TOKEN: 'gitea-log-secret', COMMS_PORT: 'bad-port' };
+      const environment = {
+        COMMS_BRAINSTORM_API_KEY: 'brainstorm-log-secret',
+        COMMS_PORT: 'bad-port',
+      };
       yield* InstanceSettingsOutbound.pipe(
         Effect.provide(
           Layer.provide(layerFile({ folder: folder(), importFrom: { environment } }), layer),
         ),
       );
       const text = JSON.stringify(records);
-      expect(text).toContain('COMMS_GITEA_TOKEN');
+      expect(text).toContain('COMMS_BRAINSTORM_API_KEY');
       expect(text).toContain('COMMS_PORT');
-      expect(text).not.toContain('gitea-log-secret');
+      expect(text).not.toContain('brainstorm-log-secret');
       expect(text).not.toContain('bad-port');
     }),
   );
@@ -331,6 +361,26 @@ describe('the mission bot tokens per forge host (spec 067)', () => {
       const file = JSON.parse(readFileSync(join(path, 'secrets.json'), 'utf-8'));
       expect(Object.keys(file.secrets)).toEqual(['missionBotToken@localhost']);
     }),
+  );
+
+  it.effect(
+    'drops the Gitea settings of a release before spec 067, after the bot token moved',
+    () =>
+      Effect.gen(function* () {
+        const path = yield* Effect.promise(() =>
+          oldFolder(
+            { giteaUrl: 'http://localhost:3000', giteaHosts: 'gitea', port: '4500' },
+            { giteaToken: 'old-gitea-token' },
+          ),
+        );
+        const opened = yield* openInstanceSettings({ folder: path });
+        expect(opened.movedBotToken).toBe('localhost');
+        expect((yield* opened.settings.current).values).toEqual({ port: '4500' });
+        const settings = JSON.parse(readFileSync(join(path, 'settings.json'), 'utf-8'));
+        expect(settings.values).toEqual({ port: '4500' });
+        const secrets = JSON.parse(readFileSync(join(path, 'secrets.json'), 'utf-8'));
+        expect(Object.keys(secrets.secrets)).toEqual(['missionBotToken@localhost']);
+      }),
   );
 
   it.effect('leaves the old token alone without a Gitea URL to name its host', () =>

@@ -22,6 +22,7 @@ const read = (
   overrides: Partial<Extract<PreflightFacts, { _tag: 'Read' }>> = {},
 ): PreflightFacts => ({
   _tag: 'Read',
+  forge: { forge: 'gitea', user: 'smotastic' },
   defaultBranch: 'master',
   agentsMd: true,
   workflows: true,
@@ -57,13 +58,13 @@ const check = (facts: PreflightFacts, name: string) =>
 
 describe('the seed', () => {
   const repositories = [
-    { name: 'pocket-home', onGitea: true },
-    { name: 'pocket-cloud', onGitea: true },
-    { name: 'pocket-mission', onGitea: true },
-    { name: 'setup', onGitea: false },
+    { name: 'pocket-home', onForge: true },
+    { name: 'pocket-cloud', onForge: true },
+    { name: 'pocket-mission', onForge: true },
+    { name: 'setup', onForge: false },
   ];
 
-  it('registers the repositories on Gitea at manual, but never the ones left out', () => {
+  it('registers the repositories on a forge at manual, but never the ones left out', () => {
     expect(seedPlanets(repositories, new Set(['pocket-cloud', 'pocket-mission']))).toEqual({
       planets: [{ name: 'pocket-home', autonomy: 'manual' }],
     });
@@ -137,29 +138,32 @@ describe('preflight', () => {
     ]);
   });
 
-  it('fails every check when the forge is not supported (spec 041)', () => {
-    const preflight = preflightOf({ _tag: 'NotOnGitea', host: 'github.com' });
+  it('fails every check when the planet has no forge, with the fix (spec 067)', () => {
+    const message =
+      'github.com is GitHub, but gh is not installed on this machine. Install it: brew install gh';
+    const preflight = preflightOf({ _tag: 'NoForge', message });
     expect(preflight.result).toBe('no-go');
     expect(preflight.checks.every((each) => !each.passed)).toBe(true);
-    expect(preflight.checks[0]).toEqual({
-      check: 'forge',
-      passed: false,
-      reason: 'github.com is a forge Pocket Comms does not support.',
-    });
-    expect(preflight.checks[1]?.reason).toBe('Not checked: the forge is not supported.');
-    expect(preflight.deploy.checks[0]?.reason).toBe('Not checked: the forge is not supported.');
-    expect(preflightOf({ _tag: 'NotOnGitea', host: undefined }).checks[0]?.reason).toBe(
+    expect(preflight.checks[0]).toEqual({ check: 'forge', passed: false, reason: message });
+    const rest = 'Not checked: the planet has no forge Pocket Comms can reach.';
+    expect(preflight.checks[1]?.reason).toBe(rest);
+    expect(preflight.deploy.checks[0]?.reason).toBe(rest);
+    expect(preflightOf({ _tag: 'NoForge', message: undefined }).checks[0]?.reason).toBe(
       'Its origin is not a repository URL.',
     );
   });
 
-  it('fails every check but the forge, with the reason, when Gitea cannot be read', () => {
-    const preflight = preflightOf({ _tag: 'Unreadable', reason: 'Gitea cannot be reached.' });
+  it('fails every check but the forge, with the reason, when the forge cannot be read', () => {
+    const preflight = preflightOf({
+      _tag: 'Unreadable',
+      forge: { forge: 'gitea', user: 'smotastic' },
+      reason: 'Gitea cannot be reached.',
+    });
     expect(preflight.result).toBe('no-go');
     expect(preflight.checks[0]).toEqual({
       check: 'forge',
       passed: true,
-      reason: "The repository is on the app's Gitea.",
+      reason: 'The repository is on Gitea, as smotastic.',
     });
     expect(preflight.checks[1]?.reason).toBe('Not checked: Gitea cannot be reached.');
     expect(preflight.checks.slice(1).every((each) => !each.passed)).toBe(true);
@@ -221,7 +225,7 @@ describe('preflight', () => {
       expect(check(read({ runs: undefined }), 'ci-green')).toEqual({
         check: 'ci-green',
         passed: false,
-        reason: "Gitea does not list this planet's CI runs.",
+        reason: "The forge does not list this planet's CI runs.",
       });
     });
   });

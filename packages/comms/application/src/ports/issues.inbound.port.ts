@@ -10,13 +10,13 @@ import type {
 } from '../dto/issue.dto.js';
 import type {
   BranchExistsError,
-  GiteaNotConfiguredError,
-  GiteaUnavailableError,
+  ForgeNotReachableError,
+  ForgeUnavailableError,
   MultiplexerRejectedError,
   MultiplexerUnavailableError,
   IssueClosedError,
   IssueNotFoundError,
-  NoGiteaRemoteError,
+  NoForgeError,
   RepositoryGitError,
   PlanetNotFoundError,
 } from '../errors.js';
@@ -33,15 +33,15 @@ export class IssuesInbound extends Context.Service<
   {
     readonly issues: (
       planet: string,
-    ) => Effect.Effect<IssueListDto, PlanetNotFoundError | GiteaUnavailableError>;
+    ) => Effect.Effect<IssueListDto, PlanetNotFoundError | ForgeUnavailableError>;
     readonly implement: (
       input: ImplementIssueInput,
     ) => Effect.Effect<
       IssueTaskCreatedDto,
       | PlanetNotFoundError
-      | NoGiteaRemoteError
-      | GiteaNotConfiguredError
-      | GiteaUnavailableError
+      | NoForgeError
+      | ForgeNotReachableError
+      | ForgeUnavailableError
       | IssueNotFoundError
       | IssueClosedError
       | InvalidInputError
@@ -55,9 +55,9 @@ export class IssuesInbound extends Context.Service<
     ) => Effect.Effect<
       void,
       | PlanetNotFoundError
-      | NoGiteaRemoteError
-      | GiteaNotConfiguredError
-      | GiteaUnavailableError
+      | NoForgeError
+      | ForgeNotReachableError
+      | ForgeUnavailableError
       | IssueNotFoundError
     >;
   }

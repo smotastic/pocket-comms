@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@effect/vitest';
 import {
+  type PullRequestRef,
   InvalidInputError,
   MAX_ATTACHED_PULL_REQUESTS,
   PullRequestListFullError,
@@ -19,7 +20,13 @@ import { fakeAgent, fakeLayer, FakeState, pullRequestKey } from '../testing/fake
 
 const layer = () => PullRequestsInbound.layer.pipe(Layer.provideMerge(fakeLayer()));
 
-const pr = (number: number, name = 'app') => ({ owner: 'owner', name, number });
+const pr = (number: number, name = 'app'): PullRequestRef => ({
+  forge: 'gitea',
+  host: 'gitea',
+  owner: 'owner',
+  name,
+  number,
+});
 const url = (number: number, name = 'app') => `http://gitea.test/owner/${name}/pulls/${number}`;
 
 const DIFF = `diff --git a/a.ts b/a.ts
@@ -71,6 +78,8 @@ describe('PullRequestsInbound.attach', () => {
       const attached = yield* attach('kirk', { url: url(7) });
 
       expect(attached).toEqual({
+        forge: 'gitea',
+        host: 'gitea',
         owner: 'owner',
         name: 'app',
         number: 7,
@@ -132,13 +141,13 @@ describe('PullRequestsInbound.attach', () => {
 
       expect(other).toEqual(
         new InvalidPullRequestError({
-          reason: "Only pull requests on this app's Gitea can be attached.",
+          reason: "Only pull requests on a planet's forge can be attached.",
         }),
       );
       expect(issue).toEqual(
         new InvalidPullRequestError({
           reason:
-            'This is not the address of a pull request, such as <gitea>/<owner>/<repo>/pulls/<number>.',
+            'This is not the address of a pull request, such as <forge>/<owner>/<repo>/pulls/<number>.',
         }),
       );
       expect(broken).toBeInstanceOf(InvalidInputError);
@@ -257,11 +266,13 @@ describe('PullRequestsInbound.list', () => {
       const list = yield* PullRequestsInbound.use((inbound) => inbound.list('kirk'));
 
       expect(list[0]).toEqual({
+        forge: 'gitea',
+        host: 'gitea',
         owner: 'owner',
         name: 'app',
         number: 7,
         url: url(7),
-        unavailable: 'Gitea has no such pull request now, or the token cannot read it.',
+        unavailable: "The forge has no such pull request now, or its CLI's login cannot read it.",
       });
       expect(list[1]?.state).toBe('merged');
     }).pipe(Effect.provide(layer())),
@@ -360,7 +371,9 @@ describe('PullRequestsInbound.changes', () => {
         inbound.changes('kirk', pr(7)),
       ).pipe(Effect.flip);
 
-      expect(error).toEqual(new PullRequestNotFoundError(pr(7)));
+      expect(error).toEqual(
+        new PullRequestNotFoundError({ owner: 'owner', name: 'app', number: 7 }),
+      );
       expect(state.giteaCalls).toEqual([]);
     }).pipe(Effect.provide(layer())),
   );

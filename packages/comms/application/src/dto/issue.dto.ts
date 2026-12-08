@@ -1,3 +1,4 @@
+import type { Forge } from '@pocket-comms/comms-domain';
 import type { AgentStatus, Recovery } from '@pocket-comms/comms-domain';
 import type { TaskCreatedDto } from './task.dto.js';
 
@@ -33,11 +34,18 @@ export interface IssueDto {
 export type IssueListDto =
   | {
       readonly _tag: 'Listed';
-      readonly repository: { readonly owner: string; readonly name: string; readonly url: string };
+      readonly repository: {
+        readonly forge: Forge;
+        readonly owner: string;
+        readonly name: string;
+        readonly url: string;
+      };
       readonly issues: ReadonlyArray<IssueDto>;
     }
-  | { readonly _tag: 'NoGiteaRemote' }
-  | { readonly _tag: 'NotConfigured' };
+  /** The planet's origin has no forge Pocket Comms can reach; `reason` names the fix (spec 067). */
+  | { readonly _tag: 'NoForge'; readonly reason: string | undefined }
+  /** The forge's CLI cannot read the repository, such as without a login; `reason` says why. */
+  | { readonly _tag: 'ForgeNotReachable'; readonly reason: string | undefined };
 
 /** Close an issue of a planet. */
 export interface CloseIssueInput {

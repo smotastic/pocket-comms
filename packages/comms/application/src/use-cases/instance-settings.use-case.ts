@@ -1,6 +1,5 @@
 import {
   defaultOf,
-  forgeHostOf,
   INSTANCE_SETTINGS,
   InvalidInputError,
   isInstanceSettingKey,
@@ -128,14 +127,9 @@ export const makeInstanceSettings = Effect.gen(function* () {
         ),
   ).pipe(Effect.withSpan('InstanceSettings.restart'));
 
-  /**
-   * The forge hosts of the mission bot's tokens: each host with a token, set or not readable, and
-   * the host of the Gitea URL, where missions work until each planet's forge is found (spec 067).
-   */
+  /** The forge hosts of the mission bot's tokens: each host with a token, set or not readable. */
   const botTokensOf = (stored: StoredInstanceSettings): MissionBotTokensDto => {
     const statusOf = new Map<string, MissionBotTokenDto['status']>();
-    const giteaHost = forgeHostOf(stored.values.giteaUrl);
-    if (giteaHost !== undefined) statusOf.set(giteaHost, 'not-set');
     for (const host of stored.unreadableBotTokens) statusOf.set(host, 'unreadable');
     for (const host of Object.keys(stored.botTokens)) statusOf.set(host, 'set');
     return {

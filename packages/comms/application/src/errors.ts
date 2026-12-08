@@ -67,19 +67,28 @@ export class PlanetNotFoundError extends Data.TaggedError('PlanetNotFoundError')
   readonly planet: string;
 }> {}
 
-/** The planet's `origin` is not a repository on the app's Gitea. */
-export class NoGiteaRemoteError extends Data.TaggedError('NoGiteaRemoteError')<{
+/**
+ * The planet's `origin` has no forge Pocket Comms can reach (spec 067); `reason` says why and
+ * names the command that fixes it, when the origin names a host.
+ */
+export class NoForgeError extends Data.TaggedError('NoForgeError')<{
   readonly planet: string;
+  readonly reason?: string | undefined;
 }> {}
 
-/** The app has no Gitea token, so it cannot read issues. */
-export class GiteaNotConfiguredError extends Data.TaggedError('GiteaNotConfiguredError') {}
+/**
+ * The forge's CLI cannot act for the repository: it is not installed, has no login for its host,
+ * or the forge is not supported yet (spec 067). `reason` names the fix.
+ */
+export class ForgeNotReachableError extends Data.TaggedError('ForgeNotReachableError')<{
+  readonly reason?: string | undefined;
+}> {}
 
 /**
- * Gitea cannot be reached, answered an error, refused the token or does not know the
- * repository. `reason` is Gitea's; it never holds the token.
+ * The forge cannot be reached, answered an error, refused the login or does not know the
+ * repository. `reason` is the forge's; it never holds a token.
  */
-export class GiteaUnavailableError extends Data.TaggedError('GiteaUnavailableError')<{
+export class ForgeUnavailableError extends Data.TaggedError('ForgeUnavailableError')<{
   readonly reason: string;
 }> {}
 
@@ -89,7 +98,7 @@ export class IssueNotFoundError extends Data.TaggedError('IssueNotFoundError')<{
 }> {}
 
 /**
- * Gitea has no such pull request, or the app's token cannot read it (spec 031); also a pull
+ * The forge has no such pull request, or its login cannot read it (spec 031); also a pull
  * request an agent has not attached.
  */
 export class PullRequestNotFoundError extends Data.TaggedError('PullRequestNotFoundError')<{
@@ -98,7 +107,7 @@ export class PullRequestNotFoundError extends Data.TaggedError('PullRequestNotFo
   readonly number: number;
 }> {}
 
-/** The input does not name a pull request on this app's Gitea; `reason` says why. */
+/** The input does not name a pull request on a planet's forge; `reason` says why. */
 export class InvalidPullRequestError extends Data.TaggedError('InvalidPullRequestError')<{
   readonly reason: string;
 }> {}

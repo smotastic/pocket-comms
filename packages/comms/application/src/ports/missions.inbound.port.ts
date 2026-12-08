@@ -4,15 +4,15 @@ import type * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type { MissionDto, MissionOutcomeInput, MissionsDto } from '../dto/mission.dto.js';
 import type {
-  GiteaNotConfiguredError,
-  GiteaUnavailableError,
+  ForgeNotReachableError,
+  ForgeUnavailableError,
   IssueNotFoundError,
   MissionNotFoundError,
   MissionRefusedError,
   MissionsStoreError,
   MultiplexerRejectedError,
   MultiplexerUnavailableError,
-  NoGiteaRemoteError,
+  NoForgeError,
   PlanetNotFoundError,
 } from '../errors.js';
 import { makeMissions } from '../use-cases/missions.use-case.js';
@@ -33,10 +33,10 @@ export class MissionsInbound extends Context.Service<
       MissionDto,
       | MissionRefusedError
       | PlanetNotFoundError
-      | NoGiteaRemoteError
+      | NoForgeError
       | IssueNotFoundError
-      | GiteaNotConfiguredError
-      | GiteaUnavailableError
+      | ForgeNotReachableError
+      | ForgeUnavailableError
       | MissionsStoreError
     >;
     readonly list: Effect.Effect<MissionsDto>;

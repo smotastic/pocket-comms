@@ -13,7 +13,7 @@ import { logbookStoresLayer } from './logbook-stores.js';
 const mission = (overrides: Partial<Mission> = {}): Mission => ({
   id: 'm1',
   planet: 'app',
-  repository: { owner: 'owner', name: 'app' },
+  repository: { forge: 'gitea', host: 'gitea', owner: 'owner', name: 'app' },
   issue: { number: 7, title: 'Fix the header', url: 'http://gitea/owner/app/issues/7' },
   lane: 'hop',
   state: 'queued',

@@ -2,14 +2,14 @@ import {
   cutDoc,
   cutIssueBody,
   TRIAGE_VERDICTS,
-  type GiteaRepository,
+  type ForgeRepository,
   type TriageVerdict,
 } from '@pocket-comms/comms-domain';
 import { defineTool, ToolRefusal, type AgentTool } from '@smotastic/pocket-agent';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
-import { GiteaOutbound } from '../ports/gitea.outbound.port.js';
+import { ForgeOutbound } from '../ports/forge.outbound.port.js';
 
 // The tools of Autopilot's triage (spec 038, requirement 7). Three read the planet on Gitea: an
 // issue, a folder and a file of its default branch. One records a verdict in memory. None writes
@@ -55,13 +55,13 @@ export const triageInstructions = (planet: string) =>
  * `verdicts` receives each recorded verdict by issue number.
  */
 export const makeTriageTools = (
-  repository: GiteaRepository,
+  repository: ForgeRepository,
   branch: string,
   listed: ReadonlySet<number>,
   verdicts: Map<number, RecordedVerdict>,
 ) =>
   Effect.gen(function* () {
-    const gitea = yield* GiteaOutbound;
+    const gitea = yield* ForgeOutbound;
 
     const unavailable = () => refuse('Gitea cannot be read now; record what you know.');
 
@@ -83,8 +83,8 @@ export const makeTriageTools = (
             })),
             Effect.catchTags({
               IssueNotFoundError: () => refuse(`There is no issue #${number}.`),
-              GiteaNotConfiguredError: unavailable,
-              GiteaUnavailableError: unavailable,
+              ForgeNotReachableError: unavailable,
+              ForgeUnavailableError: unavailable,
             }),
           ),
       }),

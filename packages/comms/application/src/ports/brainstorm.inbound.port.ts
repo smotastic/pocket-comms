@@ -14,11 +14,11 @@ import type {
 import type {
   BrainstormBusyError,
   BrainstormNotSetUpError,
-  GiteaNotConfiguredError,
-  GiteaUnavailableError,
+  ForgeNotReachableError,
+  ForgeUnavailableError,
   IssueChangedError,
   IssueNotFoundError,
-  NoGiteaRemoteError,
+  NoForgeError,
   ProposalDecidedError,
   ProposalNotFoundError,
 } from '../errors.js';
@@ -63,9 +63,9 @@ export class BrainstormInbound extends Context.Service<
       | ProposalNotFoundError
       | ProposalDecidedError
       | InvalidInputError
-      | NoGiteaRemoteError
-      | GiteaNotConfiguredError
-      | GiteaUnavailableError
+      | NoForgeError
+      | ForgeNotReachableError
+      | ForgeUnavailableError
       | IssueNotFoundError
       | IssueChangedError
     >;

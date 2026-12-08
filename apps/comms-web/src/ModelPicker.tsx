@@ -38,7 +38,12 @@ export const ModelPicker = ({
   const settings = useQuery(modelSettingsQuery(client));
   const choice = settings.data?.[kind];
   return (
-    <Select label={label} value={value} onChange={onChange} {...(error === undefined ? {} : { error })}>
+    <Select
+      label={label}
+      value={value}
+      onChange={onChange}
+      {...(error === undefined ? {} : { error })}
+    >
       <option value="">{defaultLabel(choice)}</option>
       {(choice?.choices ?? []).map((option) => (
         <option key={option.id} value={option.id}>

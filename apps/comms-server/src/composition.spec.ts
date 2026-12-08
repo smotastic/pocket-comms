@@ -2,14 +2,13 @@ import { afterEach, describe, expect, it } from '@effect/vitest';
 import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Layer from 'effect/Layer';
 import { HttpRouter, HttpServer } from 'effect/http';
-import * as Option from 'effect/Option';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { InstanceSettingsOutbound } from '@pocket-comms/comms-application';
-import { InstanceSettings, Repositories } from '@pocket-comms/comms-infrastructure';
+import { Forge, InstanceSettings, Repositories } from '@pocket-comms/comms-infrastructure';
 import * as Effect from 'effect/Effect';
 import { server } from './composition.js';
 
@@ -33,7 +32,35 @@ const repositoriesRoot = () => {
   return root;
 };
 
-// The server as `main.ts` composes it, served in process, with Herdr away and no Gitea token.
+const cli = (stdout: string, stderr = '', code = 0): Forge.CliAnswer => ({
+  code,
+  stdout: Buffer.from(stdout),
+  stderr,
+  missing: false,
+});
+
+/**
+ * A machine whose `tea` is logged in to the Gitea at 127.0.0.1 (the host the alias `gitea`
+ * names), or has no login; `gh` and `glab` are not installed. No test runs a real forge CLI.
+ */
+const fakeForge =
+  (loggedIn: boolean): Forge.CliRunner =>
+  (program, args) =>
+    Effect.succeed(
+      program === 'ssh'
+        ? cli(`hostname ${args[1] === 'gitea' ? '127.0.0.1' : args[1]}\n`)
+        : program !== 'tea'
+          ? { ...cli('', '', 1), missing: true }
+          : args[0] === 'logins'
+            ? cli(
+                JSON.stringify(
+                  loggedIn ? [{ name: 'local', url: 'http://127.0.0.1:9', user: 'owner' }] : [],
+                ),
+              )
+            : cli('[]', 'HTTP/1.1 200 OK\n'),
+    );
+
+// The server as `main.ts` composes it, served in process, with Herdr away and a fake forge CLI.
 // Its settings are in a settings folder of its own; `save` changes them while it runs.
 const serve = (
   planets = mkdtempSync(join(tmpdir(), 'planets-')),
@@ -41,8 +68,8 @@ const serve = (
   speech?: { readonly url: string; readonly model: string },
   multiplexer: 'herdr' | 'hc' = 'herdr',
   seedExclude: ReadonlyArray<string> = [],
-  giteaUrl: Option.Option<string> = Option.some('http://127.0.0.1:9'),
-  /** The one mission bot token a release before spec 067 kept. */
+  teaLoggedIn = true,
+  /** The one mission bot token a release before spec 067 kept, with its Gitea URL. */
   oldBotToken?: string,
 ) => {
   const home = mkdtempSync(join(tmpdir(), 'home-'));
@@ -54,7 +81,7 @@ const serve = (
     projectsFolder: planets,
     worktreesFolder: mkdtempSync(join(tmpdir(), 'worktrees-')),
     ...(seedExclude.length === 0 ? {} : { seedExclusions: seedExclude.join(',') }),
-    ...Option.match(giteaUrl, { onNone: () => ({}), onSome: (url) => ({ giteaUrl: url }) }),
+    ...(oldBotToken === undefined ? {} : { giteaUrl: 'http://127.0.0.1:9' }),
     ...(speech === undefined ? {} : { speechUrl: speech.url, speechModel: speech.model }),
   };
   const settingsDir = join(mkdtempSync(join(tmpdir(), 'settings-')), 'pocket-comms');
@@ -81,6 +108,7 @@ const serve = (
           missionSettings: '/release/mission/claude-settings.json',
           stateDir,
           version: '0.40.0',
+          forgeRun: fakeForge(teaLoggedIn),
         });
       }),
     ).pipe(
@@ -142,14 +170,23 @@ describe('the composed server', () => {
     expect((await serve()('/api/v1/planets')).status).toBe(503);
   });
 
-  it("shows a Gitea planet's issues as not configured without a token", async () => {
+  it("lists a Gitea planet's issues through tea (spec 067)", async () => {
     const response = await serve(repositoriesRoot())('/api/v1/planets/app/issues');
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ _tag: 'NotConfigured' });
+    expect(await response.json()).toEqual({
+      _tag: 'Listed',
+      repository: {
+        forge: 'gitea',
+        owner: 'owner',
+        name: 'app',
+        url: 'http://127.0.0.1:9/owner/app',
+      },
+      issues: [],
+    });
   });
 
-  it('shows no issues for a planet of an instance without a forge (spec 044)', async () => {
+  it('says how to reach the forge of a planet no CLI is logged in to (spec 067)', async () => {
     // Without a forge the seed registers nothing; the owner registered `app` by hand.
     const stateDir = mkdtempSync(join(tmpdir(), 'state-'));
     writeFileSync(
@@ -160,42 +197,14 @@ describe('the composed server', () => {
         planets: [{ name: 'app', autonomy: 'manual', apps: [] }],
       }),
     );
-    const call = serve(repositoriesRoot(), stateDir, undefined, 'herdr', [], Option.none());
+    const call = serve(repositoriesRoot(), stateDir, undefined, 'herdr', [], false);
     const response = await call('/api/v1/planets/app/issues');
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ _tag: 'NoGiteaRemote' });
-  });
-
-  it('reads the issues on a Gitea the owner sets while the server runs, without a restart', async () => {
-    const stateDir = mkdtempSync(join(tmpdir(), 'state-'));
-    writeFileSync(
-      join(stateDir, 'planets.json'),
-      JSON.stringify({
-        version: 1,
-        appsSeeded: true,
-        planets: [{ name: 'app', autonomy: 'manual', apps: [] }],
-      }),
-    );
-    const call = serve(repositoriesRoot(), stateDir, undefined, 'herdr', [], Option.none());
-    expect(await (await call('/api/v1/planets/app/issues')).json()).toEqual({
-      _tag: 'NoGiteaRemote',
+    expect(await response.json()).toEqual({
+      _tag: 'NoForge',
+      reason: expect.stringContaining('tea login add --url https://127.0.0.1'),
     });
-
-    const saved = await call('/api/v1/settings', {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ values: { giteaUrl: 'http://127.0.0.1:9' } }),
-    });
-    expect(saved.status).toBe(200);
-    // The forge is built again in the background.
-    let issues: unknown;
-    for (let attempt = 0; attempt < 50; attempt += 1) {
-      issues = await (await call('/api/v1/planets/app/issues')).json();
-      if (JSON.stringify(issues) !== JSON.stringify({ _tag: 'NoGiteaRemote' })) break;
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    expect(issues).toEqual({ _tag: 'NotConfigured' });
   });
 
   it('starts with a local memory core that keeps a note in the state folder (spec 066)', async () => {
@@ -224,15 +233,8 @@ describe('the composed server', () => {
   });
 
   it("moves the old mission bot token to the Gitea URL's host at the start (spec 067)", async () => {
-    const call = serve(
-      undefined,
-      undefined,
-      undefined,
-      'herdr',
-      [],
-      Option.some('http://127.0.0.1:9'),
-      'old-bot-secret',
-    );
+    // The Gitea URL of the old release names the host; the setting itself is gone after the move.
+    const call = serve(undefined, undefined, undefined, 'herdr', [], true, 'old-bot-secret');
     const response = await call('/api/v1/settings/mission-bot-tokens');
     expect(response.status).toBe(200);
     const text = await response.text();

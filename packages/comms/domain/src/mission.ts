@@ -1,4 +1,5 @@
-import type { GiteaRepository, Issue } from './issue.js';
+import type { ForgeRepository } from './forge.js';
+import type { RepositoryName, Issue } from './issue.js';
 import type { Release } from './profile.js';
 import { compareVersions, type PlannedRelease, touches, versionOfTag } from './release.js';
 
@@ -181,7 +182,8 @@ export const notLiveTags = (mission: Mission): ReadonlyArray<string> => {
 export interface Mission {
   readonly id: string;
   readonly planet: string;
-  readonly repository: GiteaRepository;
+  /** Its planet's repository; one kept before spec 067 has an empty `host`. */
+  readonly repository: ForgeRepository;
   readonly issue: { readonly number: number; readonly title: string; readonly url: string };
   readonly lane: Lane;
   readonly state: MissionState;
@@ -370,7 +372,7 @@ const LANE_STEPS: Record<Lane, string> = {
 export const missionPrompt = (input: {
   readonly lane: Lane;
   readonly issue: Pick<Issue, 'number' | 'title' | 'body'> & { readonly url: string };
-  readonly repository: GiteaRepository;
+  readonly repository: RepositoryName;
   readonly continued: boolean;
 }): string =>
   [
