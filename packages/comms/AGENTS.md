@@ -2,10 +2,10 @@
 
 The backend of pocket-comms: it reads Herdr's agents and the agents' session files and serves
 them over `CommsApi`, it starts new tasks in Herdr worktrees and closes them, it reads,
-closes and marks in progress the planets' Gitea issues, it runs the brainstorm with Pi, which reads the planets' committed code (spec 054) and proposes new issues and edits of existing ones, it keeps the images
-the owner attaches to a prompt or a brainstorm message and attaches the chosen ones to approved issues in Gitea, it pushes a notification to the owner's devices when an agent
+closes and marks in progress the planets' issues on each planet's forge (Gitea, GitHub or GitLab, ADR 0031), it runs the brainstorm with Pi, which reads the planets' committed code (spec 054) and proposes new issues and edits of existing ones, it keeps the images
+the owner attaches to a prompt or a brainstorm message and attaches the chosen ones to approved issues on the forge, it pushes a notification to the owner's devices when an agent
 needs them, it follows the background work and the subagents of Claude agents, and it keeps the
-pull requests agents attach to their conversation and reads their changes from Gitea. Its behaviour is specs 004, 005, 006, 007, 010,
+pull requests agents attach to their conversation and reads their changes from their forge. Its behaviour is specs 004, 005, 006, 007, 010,
 011, 013, 014, 015, 017, 018, 019, 020, 022, 023, 024, 025, 026, 027, 030, 031, 032, 034, 035,
 038, 048, 049, 051, 052, 054, 055 and 056, under `pocket-comms/` in the flight archive (ADR 0023). It keeps the
 memory core, where alerts become to-dos that the owner investigates (spec 051, ADR 0026) and
@@ -57,7 +57,7 @@ The older files still name a planet `project`, the word from before spec 034.
 | Starting an agent and its first prompt, kept as a task start                     | `application` (`src/use-cases/agent-launch.ts`)             |
 | Mission rules (lanes, queue, facts → state, log, first prompt)                   | `domain` (`src/mission.ts`)                                 |
 | Sending missions, the mission queue's loop, abort, resume, outcome               | `application` (`src/use-cases/missions.use-case.ts`)        |
-| The missions file; the mission bot (Gitea as the bot, the worktree's git)        | `infrastructure` (`src/missions`, `src/mission-bot`)        |
+| The missions file; the mission bot (each forge host's bot, the worktree's git)   | `infrastructure` (`src/missions`, `src/mission-bot`)        |
 | The mission agent's Claude settings (auto mode, deny list)                       | `apps/comms-server/mission/claude-settings.json`            |
 | The agent skill of a mission (post, merge and report as the bot)                 | `apps/comms-server/skills/comms-mission`                    |
 | Memory core rules (entries, the file format, alerts → to-dos, the investigation) | `domain` (`src/memory-core.ts`)                             |
@@ -85,7 +85,7 @@ The older files still name a planet `project`, the word from before spec 034.
 | Pi's runtime and login                                                           | `@smotastic/pocket-agent` (ADR 0014), wired by the server   |
 | The brainstorm file                                                              | `infrastructure` (`src/brainstorm`)                         |
 | `AgentsInbound`, `TasksInbound`, `IssuesInbound`, ports, use cases               | `application` (`src/ports`, `src/use-cases`, `src/testing`) |
-| Herdr socket, git, Gitea over HTTP, session files, memory                        | `infrastructure`                                            |
+| Herdr socket, git, the forges through tea, gh and glab, session files, memory    | `infrastructure`                                            |
 | HTTP handlers, problems, identity guard, health, web app route                   | `api`                                                       |
 | Composition root, config, OpenAPI document                                       | `apps/comms-server`                                         |
 | Web app                                                                          | `apps/comms-web`                                            |
@@ -149,23 +149,27 @@ The older files still name a planet `project`, the word from before spec 034.
   `agent.start` may answer before the agent takes input, only `agent.get` finishes the start, and
   until then Herdr refuses a prompt as "not an active named agent". So the socket adapter's
   `prompt` reads the agent first.
-- `GiteaOutbound` reads (also a pull request, its `.diff` and its changed files for spec 031), and writes only `closeIssue` (spec 010), `createIssue` (spec 013),
-  `markInProgress` (spec 015), `updateIssue` (spec 022) and `attachImage` (spec 023): the HTTP
-  adapter sends `GET`, a `PATCH` with exactly `{"state":"closed"}`, a `PATCH` with exactly
-  `{"title","body"}`, a `POST` with exactly `{"title","body"}`, a `POST` that creates the
-  `status/in-progress` label, a `POST` that adds it to an issue and a multipart `POST` of one
-  image to an issue's `assets`; never a `PUT` (it would replace an issue's labels) or a
-  `DELETE`, and it follows no redirect. The token (the Gitea token of Settings) stays in the `Authorization`
-  header; never log it, put it in an error or send it to the browser. Tests use the anonymised
-  fixtures in `infrastructure/src/testing/fixtures` and a local fake server, never a real token.
+- `ForgeOutbound` (ADR 0031) reads (also a pull request, its diff and its changed files for spec
+  031), and writes only `closeIssue` (spec 010), `createIssue` (spec 013), `markInProgress` (spec
+  015), `updateIssue` (spec 022) and `attachImage` (spec 023). Each planet's forge comes from its
+  `origin` (`forge/detect.ts`); the adapters call the host's REST API through the CLI's `api`
+  command as the owner is logged in (`tea api`, `gh api --hostname`, `glab api --hostname`): `GET`,
+  a `PATCH` (GitLab: `PUT` with `state_event=close`) that only closes, a `PATCH`/`PUT` of exactly
+  the title and body, a `POST` of exactly the title and body, a `POST` that creates the
+  `status/in-progress` label and one that adds it to an issue, and one image upload to an issue
+  (none on GitHub, which links the image on this server instead); never a write that replaces an
+  issue's labels, and never a `DELETE`. Pocket Comms keeps no owner token: the CLIs hold them. A
+  token read for one request (Gitea's image upload reads `tea`'s own login) never goes into a log,
+  an error or the browser. Tests use fake CLI executables on `PATH` and recorded answers, never a
+  real CLI or token.
 - Attached pull requests (spec 031) come from agents through the guarded
   `POST /agents/:agent/pull-requests`, which the `comms-attach-pull-request` skill calls with
   `curl` on this machine's tailnet name: the home server is a user-owned tailnet node, so the
   request carries the owner's login. Never add a route outside the guard for it. Only pull
-  requests on the app's Gitea are accepted (`pullRequestOf`); the list keeps the repository,
-  number, URL and time, never a title or state, which are read from Gitea each time. The diff is
+  requests on a planet's forge are accepted (`pullRequestOf`); the list keeps the forge, host,
+  repository, number, URL and time, never a title or state, which are read from the forge each time. The diff is
   read up to `MAX_DIFF_BYTES` and parsed in the domain (`parseUnifiedDiff`); the browser never
-  gets Gitea's token. Every deploy links the skills
+  gets a forge token. Every deploy links the skills
   (this one and the flight skills) into `~/.claude/skills/` and `~/.pi/agent/skills/` with
   `dist/link-skills.js`, through the release's `current` path.
 - Closing an agent removes only a workspace that both Herdr and git know as a linked worktree of
@@ -215,7 +219,7 @@ The older files still name a planet `project`, the word from before spec 034.
   output. The brainstorm is answering before it records what starts a turn and idle before the turn's
   end is recorded, so the sheet reads the state again on those entries.
 - Brainstorm images (spec 023) are images of the image store, numbered across the brainstorm
-  (`brainstormImages`). Pi names them by number; only the owner's choice on the card goes to Gitea,
+  (`brainstormImages`). Pi names them by number; only the owner's choice on the card goes to the forge,
   and only on approval. Each upload is saved on the proposal (`attached`) before the next, so a
   retry never uploads one twice and never creates a second issue; the `## Images` block is
   appended to the body last. Pi gets the bytes only when the runtime `seesImages`. Pi may propose an edit only for an

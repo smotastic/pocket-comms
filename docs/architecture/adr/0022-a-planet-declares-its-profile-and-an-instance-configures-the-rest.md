@@ -1,10 +1,16 @@
 # ADR 0022 — A planet declares its profile, and an instance configures the rest
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by [ADR 0031](0031-each-planets-forge-comes-from-its-origin-and-is-reached-through-its-cli.md))
 - **Date:** 2026-12-03
 - **Related:** ADR 0016; ADR 0018 (amended); ADR 0020 (amended); spec 041;
   [the vision](../../mission-control.md#next-a-cockpit-any-machine-can-run)
 - **Approved by:** the owner's grilling of 2026-12-03 (issue #173, flight rules, section 2)
+
+> **Amendment (2026-12-08, ADR 0031, spec 067).** Pocket Comms supports each planet's forge, not
+> only the app's Gitea: Gitea, GitHub and GitLab, found from the planet's `origin` and reached
+> through `tea`, `gh` or `glab`. An unsupported forge is now a host that no CLI on the machine has a
+> login for; the rules for it below stay. The instance no longer configures Gitea or its tokens,
+> and the GitHub adapter this ADR expected exists.
 
 ## TL;DR
 
