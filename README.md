@@ -82,6 +82,7 @@ These stay in the environment, for the install and for development:
 | `COMMS_SERVICE`        | set by the service                 | A service manager runs the server, so Settings can restart it                                                |
 | `COMMS_CONFIG`         | `~/.config/pocket-comms/comms.env` | The older configuration file, read only by the one-time import                                               |
 | `OTEL_EXPORTER_OTLP_*` | off                                | Traces, metrics and logs over OTLP (ADR 0010)                                                                |
+| `NODE_EXTRA_CA_CERTS`  | none                               | A PEM file of extra CA certificates, such as a corporate proxy's; install and upgrade keep it in the service |
 
 The Gitea token is a secret: set it in Settings, where it is kept encrypted. Create it in Gitea under
 **Settings → Applications → Manage Access Tokens** with the scopes `write:issue` and

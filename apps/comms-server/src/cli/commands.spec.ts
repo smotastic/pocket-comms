@@ -468,6 +468,21 @@ describe('the service keeps what the server reads from the environment', () => {
     expect(unit).toContain('Environment="OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318"');
     expect(unit).not.toContain('never-in-the-unit');
   });
+
+  it('passes the extra CA certificates, so a launchd agent behind a corporate proxy reaches TLS hosts', async () => {
+    const machine = ready('darwin');
+    (machine.system as { env: System['env'] }).env = {
+      PATH: '/usr/bin:/bin',
+      NODE_EXTRA_CA_CERTS: '/Users/owner/certs/corporate.pem',
+    };
+
+    expect(await install(machine.system, SOURCE)).toBe(0);
+
+    const plist = machine.files.get(`${HOME}/Library/LaunchAgents/dev.pocket-comms.server.plist`);
+    expect(plist).toContain(
+      '<key>NODE_EXTRA_CA_CERTS</key>\n\t\t<string>/Users/owner/certs/corporate.pem</string>',
+    );
+  });
 });
 
 describe('install connects the agents', () => {

@@ -50,6 +50,10 @@ server's.
    - **Linux:** a systemd user unit, `~/.config/systemd/user/pocket-comms.service`, log in
      `~/.local/state/pocket-comms/server.log`. Run once `loginctl enable-linger $USER`, so the
      service runs without a login and starts at boot.
+   - **Behind a corporate proxy:** set `NODE_EXTRA_CA_CERTS` to a PEM file with the proxy's CA
+     certificate before you run `install` or `upgrade`, as in
+     `export NODE_EXTRA_CA_CERTS=~/certs/corporate.pem`. The command writes it into the service, so
+     the server and the brainstorm trust the proxy. A deploy the app starts keeps it too.
 
 3. Open the login link in a browser on this machine. It works once, for 10 minutes, and keeps the
    browser signed in for 30 days. `pocket-comms open` prints a new one.

@@ -212,6 +212,8 @@ const KEPT_ENVIRONMENT = new Set([
   'COMMS_STATE_DIR',
   'COMMS_DEPLOY_SCRIPT',
   'PI_CODING_AGENT_DIR',
+  // Node reads it only at start: extra CA certificates, such as a corporate proxy's.
+  'NODE_EXTRA_CA_CERTS',
 ]);
 
 /** Checks what the command needs before it changes anything. */
