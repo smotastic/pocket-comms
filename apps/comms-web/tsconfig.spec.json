@@ -11,5 +11,7 @@
   },
   // The app sources are checked here too: the web build bundles with Vite and emits no
   // declarations that a project reference could use.
-  "include": ["vite.config.ts", "src/**/*.ts", "src/**/*.tsx"]
+  "include": ["vite.config.ts", "src/**/*.ts", "src/**/*.tsx"],
+  // The service worker has its own project with the WebWorker library (tsconfig.sw.json).
+  "exclude": ["src/sw.ts"]
 }

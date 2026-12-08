@@ -9,6 +9,7 @@ import {
   Text,
   TextArea,
 } from '@smotastic/pocket-design';
+import { useReloadHold } from '@smotastic/pocket-design/update';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
@@ -36,6 +37,7 @@ const ImplementForm = ({
 }: Omit<ImplementIssueProps, 'issue' | 'onClose'> & { readonly issue: IssueView }) => {
   const [branch, setBranch] = useState(issue.branch);
   const [additionalInformation, setAdditionalInformation] = useState('');
+  useReloadHold(additionalInformation !== '');
   const start = useMutation({
     mutationFn: () =>
       client.implementIssue(

@@ -2,6 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { cleanup, configure, render } from '@testing-library/react';
 import { MicrophoneProvider, type Microphone } from '@smotastic/pocket-design';
+import {
+  idleUpdateController,
+  UpdateContext,
+  type UpdateController,
+} from '@smotastic/pocket-design/update';
 import { fakeMicrophone } from '@smotastic/pocket-design/testing';
 import {
   RequestError,
@@ -931,11 +936,14 @@ export const renderApp = ({
   path = '/',
   devicePush = fakeDevicePush({ _tag: 'Unsupported' }).push,
   microphone = fakeMicrophone().microphone,
+  updates = idleUpdateController,
 }: {
   readonly client: CommsClient;
   readonly path?: string;
   readonly devicePush?: DevicePush;
   readonly microphone?: Microphone;
+  /** The update controller, such as `fakeUpdateController()`'s, to see the reload holds. */
+  readonly updates?: UpdateController;
 }) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createAppRouter({
@@ -947,7 +955,9 @@ export const renderApp = ({
       <ImageHandlingContext.Provider value={fakeImageHandling}>
         <DevicePushContext.Provider value={devicePush}>
           <MicrophoneProvider microphone={microphone}>
-            <RouterProvider router={router} />
+            <UpdateContext.Provider value={updates}>
+              <RouterProvider router={router} />
+            </UpdateContext.Provider>
           </MicrophoneProvider>
         </DevicePushContext.Provider>
       </ImageHandlingContext.Provider>

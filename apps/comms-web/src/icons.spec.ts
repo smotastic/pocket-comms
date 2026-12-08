@@ -2,13 +2,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-type Icon = {
-  readonly src: string;
-  readonly sizes: string;
-  readonly type: string;
-  readonly purpose?: string;
-};
-
 const pub = join(import.meta.dirname, '..', 'public');
 
 /** The width and height of a PNG, read from its IHDR chunk. */
@@ -47,25 +40,11 @@ describe('the Vesper mark', () => {
   });
 });
 
-describe('the manifest icons', () => {
-  const manifest = JSON.parse(readFileSync(join(pub, 'manifest.webmanifest'), 'utf8')) as {
-    readonly icons: ReadonlyArray<Icon>;
-  };
-
-  it('lists files that exist at the sizes it declares', () => {
-    for (const icon of manifest.icons.filter(({ type }) => type === 'image/png')) {
-      const [width, height] = icon.sizes.split('x').map(Number);
-      expect(pngSize(icon.src.slice(1)), icon.src).toEqual({ width, height });
-    }
-    for (const icon of manifest.icons.filter(({ type }) => type === 'image/svg+xml')) {
-      expect(() => svg(icon.src.slice(1)), icon.src).not.toThrow();
-    }
-  });
-
-  it('offers exactly one maskable icon, the full-bleed one, and for masking only', () => {
-    expect(manifest.icons.filter(({ purpose }) => purpose?.includes('maskable'))).toEqual([
-      { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-    ]);
+// The build's contract check (`pocketPwa`, vite.config.ts) names these icons in the manifest and
+// fails on a wrong size.
+describe('the maskable icon', () => {
+  it('is rendered at its size', () => {
+    expect(pngSize('icon-maskable-512.png')).toEqual({ width: 512, height: 512 });
   });
 
   it('keeps the maskable drawing inside the safe zone of a full-bleed tile', () => {

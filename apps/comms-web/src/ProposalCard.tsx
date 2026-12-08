@@ -11,6 +11,7 @@ import {
   Text,
   TextArea,
 } from '@smotastic/pocket-design';
+import { useReloadHold } from '@smotastic/pocket-design/update';
 import { useState } from 'react';
 import {
   LanePicker,
@@ -89,6 +90,7 @@ export const ProposalCard = ({
   mission,
 }: ProposalCardProps) => {
   const [issue, setIssue] = useState<ProposedIssue>({ planet, title, body });
+  useReloadHold(issue.planet !== planet || issue.title !== title || issue.body !== body);
   const [lane, setLane] = useState<ProposalLane>(suggestedLane?.lane ?? 'none');
   // A image the app no longer keeps cannot go along (spec 023, requirement 10).
   const [choice, setChoice] = useState<ReadonlyArray<string>>(() =>

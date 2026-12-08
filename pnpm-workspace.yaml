@@ -41,6 +41,10 @@ catalog:
   # ADR 0019); a push change is a bump here.
   '@smotastic/pocket-push': 0.1.0
 
+  # The installable web app (pocket-factory ADR 0023): the manifest, the app shell and the
+  # reachability, shared with the other pocket apps; a change is a bump here.
+  '@smotastic/pocket-pwa': 0.1.0
+
   # Web (React)
   '@types/react': ~19.3.0
   '@types/react-dom': ~19.3.0
@@ -67,6 +71,7 @@ catalog:
   # Build & bundling
   '@vitejs/plugin-react': ~6.1.2
   vite: ~8.0.16
+  vite-plugin-pwa: ~2.0.0
 
   # Tooling
   # The shared CI gates (ADR 0013); a CI change is a bump here.
@@ -115,4 +120,5 @@ minimumReleaseAgeExclude:
   - '@smotastic/pocket-ci@0.2.6'
   - '@smotastic/pocket-design@0.67.0'
   - '@smotastic/pocket-push@0.1.0'
+  - '@smotastic/pocket-pwa@0.1.0'
   - '@smotastic/pocket-agent@0.4.0 || 0.6.0'

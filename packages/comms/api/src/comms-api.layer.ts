@@ -35,6 +35,8 @@ export interface CommsServerOptions<E, R> {
   readonly readiness: Effect.Effect<void, E, R>;
   /** The folder of the built web app; without it the server serves the API only. */
   readonly webDist?: string;
+  /** The release's version, which `/health/live` reports; `dev` outside a release. */
+  readonly version?: string;
 }
 
 /** The API routes with the handlers' middleware. The caller provides the inbound ports. */
@@ -73,12 +75,16 @@ export const commsApiLayer = () =>
  * Every route of the server behind the access guard (ADR 0029), and `/login`: the API, its document and browser UI at
  * `/docs`, the health routes and, when built, the web app.
  */
-export const commsServerLayer = <E, R>({ readiness, webDist }: CommsServerOptions<E, R>) =>
+export const commsServerLayer = <E, R>({
+  readiness,
+  webDist,
+  version = 'dev',
+}: CommsServerOptions<E, R>) =>
   Layer.mergeAll(
     commsApiLayer(),
     loginRoute,
     HttpApiScalar.layer(CommsApi, { path: '/docs' }),
-    healthLayer(readiness),
+    healthLayer(readiness, version),
     imageSweepLayer,
     pushWatchLayer,
     webDist === undefined ? Layer.empty : webAppLayer(webDist),

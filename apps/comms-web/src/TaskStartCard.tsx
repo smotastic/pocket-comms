@@ -1,4 +1,5 @@
 import { Alert, Button, Card, Inline, Stack, Text, TextArea } from '@smotastic/pocket-design';
+import { useReloadHold } from '@smotastic/pocket-design/update';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { CommsClient, TaskStartView } from './comms-client.js';
@@ -58,6 +59,7 @@ const StartForm = ({
 }: TaskStartCardProps & { readonly start: TaskStartView }) => {
   const queryClient = useQueryClient();
   const [prompt, setPrompt] = useState(start.prompt);
+  useReloadHold(prompt !== start.prompt);
   const [dismissing, setDismissing] = useState(false);
   const refresh = () =>
     Promise.all([

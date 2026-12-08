@@ -6,13 +6,23 @@ import { HttpRouter, HttpServerResponse } from 'effect/http';
 const READINESS_TIMEOUT = '2 seconds';
 
 /**
- * `/health/live` answers while the process runs; `/health/ready` answers 200 only while
+ * `/health/live` answers while the process runs, with the `version` it runs: an installed web app
+ * reloads when the server runs another version than the page (pocket-factory ADR 0017).
+ * `/health/ready` answers 200 only while
  * `readiness` succeeds in time, for example a `SELECT 1` against the database. Both stay outside
  * `/api/v1` and outside the published document.
  */
-export const healthLayer = <E, R>(readiness: Effect.Effect<void, E, R>) =>
+export const healthLayer = <E, R>(readiness: Effect.Effect<void, E, R>, version: string) =>
   Layer.mergeAll(
-    HttpRouter.add('GET', '/health/live', HttpServerResponse.jsonUnsafe({ status: 'live' })),
+    HttpRouter.add(
+      'GET',
+      '/health/live',
+      HttpServerResponse.jsonUnsafe(
+        { status: 'live', version },
+        // The answer changes with each deploy; no cache may keep it.
+        { headers: { 'cache-control': 'no-store' } },
+      ),
+    ),
     // The check runs with the services of the layer, not of the request, so `R` is provided
     // where the routes are built.
     HttpRouter.use((router) =>

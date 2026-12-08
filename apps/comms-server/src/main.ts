@@ -9,7 +9,7 @@ import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { server } from './composition.js';
-import { HOST, speechSettings } from './config.js';
+import { HOST, releaseVersion, speechSettings } from './config.js';
 import { openSettings } from './settings.js';
 
 // Serves the API and, when `COMMS_WEB_DIST` names the built web app, the app itself, on
@@ -66,6 +66,8 @@ const main = Layer.unwrap(
         ],
         stateDir: boot.stateDir,
         canRestart: boot.service,
+        // The release's `VERSION` file sits next to the build's folder.
+        version: releaseVersion(fileURLToPath(new URL('../VERSION', import.meta.url))),
         ...(process.env['PI_CODING_AGENT_DIR'] === undefined
           ? {}
           : { piAgentDir: process.env['PI_CODING_AGENT_DIR'] }),

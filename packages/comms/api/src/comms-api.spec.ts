@@ -1669,6 +1669,43 @@ describe('the web app', () => {
     },
   );
 
+  // An installed app finds a new version only when the page, the service worker and the manifest
+  // are read fresh, and the hashed assets never are (pocket-factory ADR 0023).
+  const builtApp = () => {
+    const dir = webDist();
+    writeFileSync(join(dir, 'sw.js'), 'self.skipWaiting()');
+    writeFileSync(join(dir, 'registerSW.js'), "navigator.serviceWorker.register('/sw.js')");
+    writeFileSync(join(dir, 'assets', 'index-abc123.js'), 'console.log(2)');
+    return dir;
+  };
+
+  it.each([
+    '/',
+    '/index.html',
+    '/agents/kirk',
+    '/sw.js',
+    '/registerSW.js',
+    '/manifest.webmanifest',
+  ])('sends %s to be read fresh each time', async (path) => {
+    const response = await serve({}, builtApp())(path);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-cache');
+  });
+
+  it('sends the hashed assets to be kept for good', async () => {
+    const response = await serve({}, builtApp())('/assets/index-abc123.js');
+
+    expect(response.headers.get('cache-control')).toContain('immutable');
+  });
+
+  it('answers a missing asset with 404, never with the page kept for good', async () => {
+    const response = await serve({}, builtApp())('/assets/index-gone99.js');
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).not.toContain('immutable');
+  });
+
   it('serves its files when the folder is given with a trailing slash', async () => {
     const call = serve({}, `${webDist()}/`);
 
