@@ -25,7 +25,7 @@ const KEY_FILE = 'settings.key';
 
 const FILE = 'memory-core.json';
 
-const StoredFile = Schema.Struct({
+const RemoteFile = Schema.Struct({
   // 1: the older file, with the token as it is; 2: the token sealed.
   version: Schema.Literals([1, 2]),
   host: Schema.Literals(GIT_HOSTS),
@@ -33,6 +33,11 @@ const StoredFile = Schema.Struct({
   access: Schema.Literals(MEMORY_CORE_ACCESSES),
   token: Schema.optional(Schema.String),
 });
+
+// A local memory core (spec 066) has no host, URL or token.
+const LocalFile = Schema.Struct({ version: Schema.Literal(2), access: Schema.Literal('local') });
+
+const StoredFile = Schema.Union([RemoteFile, LocalFile]);
 
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(StoredFile));
 
@@ -71,8 +76,10 @@ export const layerFile = ({ folder, oldFolder, facts = {} }: FileStoreOptions) =
     ),
   );
 
-  const save = ({ token, ...setting }: StoredMemoryCoreSetting) =>
+  const save = (stored: StoredMemoryCoreSetting) =>
     Effect.gen(function* () {
+      if (stored.access === 'local') return yield* write(stored, undefined);
+      const { token, ...setting } = stored;
       const key = yield* keyOf;
       yield* write(
         setting,
@@ -80,7 +87,7 @@ export const layerFile = ({ folder, oldFolder, facts = {} }: FileStoreOptions) =
       );
     }).pipe(Effect.withSpan('MemoryCoreSettings.save'));
 
-  const write = (setting: Omit<StoredMemoryCoreSetting, 'token'>, sealed: string | undefined) =>
+  const write = (setting: object, sealed: string | undefined) =>
     Effect.tryPromise(async () => {
       await mkdir(folder, { recursive: true, mode: 0o700 });
       const file = { version: 2, ...setting, ...(sealed === undefined ? {} : { token: sealed }) };
@@ -107,6 +114,7 @@ export const layerFile = ({ folder, oldFolder, facts = {} }: FileStoreOptions) =
     const text = yield* readText(oldPath);
     if (text === undefined) return undefined;
     const stored = decode(text);
+    // Only the older remote file (version 1) lived in the state folder.
     if (Option.isNone(stored) || stored.value.version !== 1) {
       return yield* failure(`${FILE} in the state folder is not readable.`);
     }
@@ -124,6 +132,9 @@ export const layerFile = ({ folder, oldFolder, facts = {} }: FileStoreOptions) =
     if (text === undefined) return Option.none<StoredMemoryCoreSetting>();
     const stored = decode(text);
     if (Option.isNone(stored)) return yield* failure(`${FILE} is not readable.`);
+    if (stored.value.access === 'local') {
+      return Option.some<StoredMemoryCoreSetting>({ access: 'local' });
+    }
     const { version, token, ...setting } = stored.value;
     if (token === undefined) return Option.some<StoredMemoryCoreSetting>(setting);
     if (version === 1) return Option.some({ ...setting, token: Redacted.make(token) });

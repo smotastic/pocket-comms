@@ -741,17 +741,28 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
       const failure = state.saveMemoryCoreSettingsFailure;
       state.saveMemoryCoreSettingsFailure = undefined;
       if (failure !== undefined) throw failure;
+      if (setting.access === 'local') {
+        state.memoryCoreSettings = {
+          ...state.memoryCoreSettings,
+          setting: { access: 'local' },
+          author: { name: 'Pocket Comms', email: 'pocket-comms@localhost' },
+          status: { state: 'local', at: '2026-12-08T10:00:00.000Z' },
+        };
+        return state.memoryCoreSettings;
+      }
+      const saved = state.memoryCoreSettings.setting;
       const access = setting.access === 'mission-bot' ? 'mission-bot' : 'token';
       const host = setting.host === 'gitea' || setting.host === 'gitlab' ? setting.host : 'github';
       state.memoryCoreSettings = {
         ...state.memoryCoreSettings,
         setting: {
           host,
-          url: setting.url,
+          url: setting.url ?? '',
           access,
           tokenSet:
             access === 'token' &&
-            (setting.token !== undefined || state.memoryCoreSettings.setting?.tokenSet === true),
+            (setting.token !== undefined ||
+              (saved !== undefined && saved !== null && 'tokenSet' in saved && saved.tokenSet)),
         },
         author: { name: 'smotastic', email: '1+smotastic@users.noreply.github.com' },
         status: { state: 'connected', user: 'smotastic', at: '2026-12-07T10:00:00.000Z' },

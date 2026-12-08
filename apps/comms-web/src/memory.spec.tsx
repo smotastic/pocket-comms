@@ -228,6 +228,21 @@ describe('the memory core screen (spec 052)', () => {
     expect(await screen.findByText('Disk is 91 % full')).toBeTruthy();
   });
 
+  it('lists a local memory core with no alert (spec 066)', async () => {
+    const { client, state } = fakeClient();
+    state.memoryRows = [row()];
+    state.memoryCoreSettings = {
+      ...state.memoryCoreSettings,
+      setting: { access: 'local' },
+      author: { name: 'Pocket Comms', email: 'pocket-comms@localhost' },
+      status: { state: 'local', at: '2026-12-08T10:00:00Z' },
+    };
+    renderApp({ client, path: '/memory?tab=todos' });
+
+    expect(await screen.findByText('Disk is 91 % full')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('shows the error when the memory core cannot be read', async () => {
     const { client, state } = fakeClient();
     state.memoryFailure = new RequestError('The memory core cannot be read.', 503);

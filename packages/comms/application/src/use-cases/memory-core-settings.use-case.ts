@@ -2,8 +2,10 @@ import {
   InvalidInputError,
   parseRemote,
   parseRepositoryUrl,
+  validateLocalSetting,
   validateMemoryCoreSetting,
-  type MemoryCoreSetting,
+  type LocalMemoryCoreSetting,
+  type RemoteMemoryCoreSetting,
 } from '@pocket-comms/comms-domain';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -17,10 +19,12 @@ import { MemoryCoreOutbound, type MemoryCoreRemote } from '../ports/memory-core.
 import {
   MemoryCoreSettingsOutbound,
   type StoredMemoryCoreSetting,
+  type StoredRemoteSetting,
 } from '../ports/memory-core-settings.outbound.port.js';
 
 // The memory core's setting (spec 056). At the start it loads the saved setting, copies
-// `COMMS_MEMORY_CORE` once when there is none, and hands the memory core its repository. A save is
+// `COMMS_MEMORY_CORE` once when there is none, else keeps a local memory core (spec 066), and
+// hands the memory core its repository. A save is
 // checked by the memory core (the git host and git) before the setting is kept. The token never
 // leaves this use case except towards the memory core and the store.
 
@@ -38,7 +42,7 @@ export const makeMemoryCoreSettings = Effect.gen(function* () {
   let useFailure: string | undefined;
 
   /** The repository a saved setting names, with its token; none when it cannot be used. */
-  const remoteOf = (setting: StoredMemoryCoreSetting): MemoryCoreRemote | string => {
+  const remoteOf = (setting: StoredRemoteSetting): MemoryCoreRemote | string => {
     const address = parseRepositoryUrl(setting.host, setting.url);
     if (Result.isFailure(address)) {
       return address.failure.issues.map((issue) => issue.message).join(' ');
@@ -53,7 +57,7 @@ export const makeMemoryCoreSettings = Effect.gen(function* () {
   };
 
   /** The one-time copy of `COMMS_MEMORY_CORE` (requirement 5): the app's Gitea, the mission bot. */
-  const seedOf = (seedUrl: string): MemoryCoreSetting | undefined => {
+  const seedOf = (seedUrl: string): RemoteMemoryCoreSetting | undefined => {
     const repository = parseRemote(seedUrl);
     const gitea = facts().appGiteaUrl?.replace(/\/+$/u, '');
     if (repository === undefined || gitea === undefined) return undefined;
@@ -85,7 +89,20 @@ export const makeMemoryCoreSettings = Effect.gen(function* () {
           'COMMS_MEMORY_CORE is no longer read: the memory core is set in the app. Remove it.',
         );
       }
-    } else if (facts().seedUrl !== undefined) {
+    } else if (facts().seedUrl === undefined) {
+      // A new instance starts with a local memory core (spec 066, requirement 4). When its
+      // setting cannot be kept, the memory core is still local; the next start tries again.
+      const local: LocalMemoryCoreSetting = { access: 'local' };
+      saved = local;
+      yield* memoryCoreSettingsOutbound.save(local).pipe(
+        Effect.tap(() => Effect.logInfo('The memory core starts local, with no remote.')),
+        Effect.catchTag('MemoryCoreSettingsStoreError', (error) =>
+          Effect.logWarning(
+            'The memory core starts local, but its setting cannot be kept; the next start tries again',
+          ).pipe(Effect.annotateLogs({ reason: error.reason })),
+        ),
+      );
+    } else {
       const seed = seedOf(facts().seedUrl ?? '');
       if (seed === undefined) {
         yield* Effect.logWarning(
@@ -106,6 +123,7 @@ export const makeMemoryCoreSettings = Effect.gen(function* () {
       }
     }
     if (saved === undefined) return;
+    if (saved.access === 'local') return yield* memoryCoreOutbound.use('local');
     const remote = remoteOf(saved);
     if (typeof remote === 'string') {
       useFailure = remote;
@@ -117,6 +135,17 @@ export const makeMemoryCoreSettings = Effect.gen(function* () {
     yield* memoryCoreOutbound.use(remote);
   });
 
+  /** The setting as answered: never the token, only whether one is kept. */
+  const viewOf = (setting: StoredMemoryCoreSetting) =>
+    setting.access === 'local'
+      ? { access: 'local' as const }
+      : {
+          host: setting.host,
+          url: setting.url,
+          access: setting.access,
+          tokenSet: setting.access === 'token' && setting.token !== undefined,
+        };
+
   yield* start;
 
   const settings = Effect.gen(function* () {
@@ -125,15 +154,7 @@ export const makeMemoryCoreSettings = Effect.gen(function* () {
     const status =
       failure !== undefined ? { state: 'none' as const, reason: failure } : connection.status;
     return {
-      setting:
-        saved === undefined
-          ? undefined
-          : {
-              host: saved.host,
-              url: saved.url,
-              access: saved.access,
-              tokenSet: saved.access === 'token' && saved.token !== undefined,
-            },
+      setting: saved === undefined ? undefined : viewOf(saved),
       missionBotAvailable:
         facts().missionBotToken !== undefined && facts().appGiteaUrl !== undefined,
       author: connection.author,
@@ -142,7 +163,7 @@ export const makeMemoryCoreSettings = Effect.gen(function* () {
   }).pipe(Effect.withSpan('MemoryCoreSettings.settings'));
 
   /** The token of a save: the one sent, else the saved one for the same host and server. */
-  const tokenFor = (setting: MemoryCoreSetting, sent: string | undefined, server: string) => {
+  const tokenFor = (setting: RemoteMemoryCoreSetting, sent: string | undefined, server: string) => {
     if (setting.access === 'mission-bot') {
       const botToken = facts().missionBotToken;
       return botToken === undefined
@@ -151,27 +172,41 @@ export const makeMemoryCoreSettings = Effect.gen(function* () {
     }
     const given = sent?.trim() ?? '';
     if (given !== '') return Effect.succeed(Redacted.make(given));
+    const kept = saved?.access === 'token' ? saved : undefined;
     const keep =
-      saved !== undefined &&
-      saved.access === 'token' &&
-      saved.token !== undefined &&
-      saved.host === setting.host &&
-      Result.match(parseRepositoryUrl(saved.host, saved.url), {
+      kept?.token !== undefined &&
+      kept.host === setting.host &&
+      Result.match(parseRepositoryUrl(kept.host, kept.url), {
         onFailure: () => false,
         onSuccess: (address) => address.server === server,
       });
-    return keep && saved?.token !== undefined
-      ? Effect.succeed(saved.token)
+    return keep && kept?.token !== undefined
+      ? Effect.succeed(kept.token)
       : Effect.fail(tokenIssue('Give a token for this repository.'));
   };
 
+  /** The owner's save of the local memory core (spec 066, requirements 12, 13 and 16). */
+  const saveLocal = (input: MemoryCoreSettingInputDto) =>
+    Effect.gen(function* () {
+      const local = yield* Effect.fromResult(validateLocalSetting(input));
+      yield* memoryCoreOutbound.connectLocal(memoryCoreSettingsOutbound.save(local));
+      saved = local;
+      loadFailure = undefined;
+      useFailure = undefined;
+      return yield* settings;
+    });
+
   const save = (input: MemoryCoreSettingInputDto) =>
     Effect.gen(function* () {
+      if (input.access === 'local') return yield* saveLocal(input);
       const { setting, address } = yield* Effect.fromResult(
-        validateMemoryCoreSetting(input, {
-          appGiteaUrl: facts().appGiteaUrl,
-          missionBot: facts().missionBotToken !== undefined,
-        }),
+        validateMemoryCoreSetting(
+          { ...input, host: input.host ?? '', url: input.url ?? '' },
+          {
+            appGiteaUrl: facts().appGiteaUrl,
+            missionBot: facts().missionBotToken !== undefined,
+          },
+        ),
       );
       const token = yield* tokenFor(setting, input.token, address.server);
       const stored: StoredMemoryCoreSetting =

@@ -686,3 +686,147 @@ describe('the memory core', { timeout: 30_000 }, () => {
     }),
   );
 });
+
+// A memory core without a remote (spec 066): it commits in the state folder and never pushes.
+describe('the local memory core', { timeout: 30_000 }, () => {
+  const local = (stateDir: string) =>
+    Effect.gen(function* () {
+      const core = yield* adapter(stateDir);
+      yield* core.use('local');
+      return core;
+    });
+
+  it.effect('commits as Pocket Comms with no remote, and reads its entries and history', () =>
+    Effect.gen(function* () {
+      const stateDir = state();
+      const core = yield* local(stateDir);
+      expect((yield* core.connection).status).toMatchObject({ state: 'local' });
+      yield* core.write({ entries: [note()] }, 'Add note worktree-no-git-identity');
+
+      const clone = join(stateDir, 'memory-core');
+      expect(git(clone, 'log', '--format=%an <%ae>|%s').trim()).toBe(
+        'Pocket Comms <pocket-comms@localhost>|Add note worktree-no-git-identity',
+      );
+      expect(git(clone, 'remote').trim()).toBe('');
+      expect((yield* core.entries({ fresh: true })).entries).toEqual([note()]);
+      expect((yield* core.history(5)).length).toBe(1);
+      const connection = yield* core.connection;
+      expect(connection.status).toMatchObject({ state: 'local' });
+      expect(connection.author).toEqual({
+        name: 'Pocket Comms',
+        email: 'pocket-comms@localhost',
+      });
+    }),
+  );
+
+  it.effect('pushes its history to an empty repository when a remote is added', () =>
+    Effect.gen(function* () {
+      const { bare } = forge();
+      const core = yield* local(state());
+      yield* core.write({ entries: [note()] }, 'Add note');
+      yield* core.write({ entries: [note({ id: 'second-note' })] }, 'Add second note');
+
+      yield* core.connect(remoteOf(bare), Effect.void);
+
+      expect(git(bare, 'log', '--format=%s', 'main').trim().split('\n')).toEqual([
+        'Add second note',
+        'Add note',
+      ]);
+      expect((yield* core.connection).status).toMatchObject({ state: 'connected' });
+    }),
+  );
+
+  it.effect('takes a repository with commits while it has no entries', () =>
+    Effect.gen(function* () {
+      const { bare } = forge();
+      const owner = checkout(bare);
+      writeFileSync(join(owner, 'README.md'), '# Memory core\n');
+      git(owner, 'add', '-A');
+      git(owner, 'commit', '-q', '-m', 'Start');
+      git(owner, 'push', '-q', 'origin', 'HEAD:main');
+      const core = yield* local(state());
+      yield* core.entries({ fresh: true });
+
+      yield* core.connect(remoteOf(bare), Effect.void);
+      yield* core.write({ entries: [note()] }, 'Add note');
+
+      expect(git(bare, 'log', '--format=%s', 'main').trim().split('\n')).toEqual([
+        'Add note',
+        'Start',
+      ]);
+    }),
+  );
+
+  it.effect('refuses a repository with commits while it has entries, and keeps them', () =>
+    Effect.gen(function* () {
+      const { bare } = forge();
+      const owner = checkout(bare);
+      writeFileSync(join(owner, 'README.md'), '# Memory core\n');
+      git(owner, 'add', '-A');
+      git(owner, 'commit', '-q', '-m', 'Start');
+      git(owner, 'push', '-q', 'origin', 'HEAD:main');
+      const core = yield* local(state());
+      yield* core.write({ entries: [note()] }, 'Add note');
+      let persisted = false;
+
+      const refused = yield* Effect.flip(
+        core.connect(
+          remoteOf(bare),
+          Effect.sync(() => {
+            persisted = true;
+          }),
+        ),
+      );
+
+      expect(refused._tag).toBe('MemoryCoreMoveRefusedError');
+      expect(refused.reason).toContain('already has entries');
+      expect(persisted).toBe(false);
+      expect((yield* core.entries()).entries).toEqual([note()]);
+      expect((yield* core.connection).status).toMatchObject({ state: 'local' });
+    }),
+  );
+
+  it.effect('goes back to local, keeps an unpushed commit, and no longer pushes', () =>
+    Effect.gen(function* () {
+      const { root, bare } = forge();
+      const stateDir = state();
+      const core = yield* outbound(root, stateDir);
+      yield* core.write({ entries: [todo()] }, 'Add');
+      const hook = join(bare, 'hooks', 'pre-receive');
+      writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+      yield* Effect.flip(core.write({ entries: [note()] }, 'Unpushed'));
+
+      yield* core.connectLocal(Effect.void);
+      yield* core.write({ entries: [note({ id: 'local-note' })] }, 'Local');
+
+      const clone = join(stateDir, 'memory-core');
+      expect(git(clone, 'log', '--format=%s').trim().split('\n')).toEqual([
+        'Local',
+        'Unpushed',
+        'Add',
+      ]);
+      expect(git(clone, 'log', '-1', '--format=%an').trim()).toBe('Pocket Comms');
+      expect(git(bare, 'rev-list', '--count', 'main').trim()).toBe('1');
+      expect((yield* core.connection).status).toMatchObject({ state: 'local' });
+    }),
+  );
+
+  it.effect('changes nothing when a local core is saved as local again', () =>
+    Effect.gen(function* () {
+      const stateDir = state();
+      const core = yield* local(stateDir);
+      yield* core.write({ entries: [note()] }, 'Add note');
+      let persisted = 0;
+
+      yield* core.connectLocal(
+        Effect.sync(() => {
+          persisted += 1;
+        }),
+      );
+
+      expect(persisted).toBe(1);
+      expect((yield* core.entries()).entries).toEqual([note()]);
+      expect(git(join(stateDir, 'memory-core'), 'rev-list', '--count', 'HEAD').trim()).toBe('1');
+    }),
+  );
+});

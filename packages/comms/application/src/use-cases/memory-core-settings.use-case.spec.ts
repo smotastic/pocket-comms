@@ -2,12 +2,17 @@ import { describe, expect, it } from '@effect/vitest';
 import * as Effect from 'effect/Effect';
 import * as Redacted from 'effect/Redacted';
 import { MemoryCoreSettingsInbound } from '../ports/memory-core-settings.inbound.port.js';
+import type { StoredMemoryCoreSetting } from '../ports/memory-core-settings.outbound.port.js';
 import { fakeLayer, FakeState } from '../testing/fakes.js';
 
 /** The inbound port, built (and so started) with the fake state as the test set it. */
 const inbound = MemoryCoreSettingsInbound.pipe(Effect.provide(MemoryCoreSettingsInbound.layer));
 
 const GITHUB = { host: 'github', url: 'https://github.com/smotastic/memory-core.git' } as const;
+
+/** The kept token of a setting on a git host; a local setting has none. */
+const tokenOf = (setting: StoredMemoryCoreSetting | undefined) =>
+  setting !== undefined && 'token' in setting ? setting.token : undefined;
 
 const valueOf = (token: Redacted.Redacted<string> | undefined) =>
   token === undefined ? undefined : Redacted.value(token);
@@ -57,14 +62,41 @@ describe('MemoryCoreSettingsInbound at the start', () => {
     }).pipe(Effect.provide(fakeLayer())),
   );
 
-  it.effect('has no memory core without a setting or a seed', () =>
+  it.effect('starts a local memory core without a setting or a seed', () =>
     Effect.gen(function* () {
       const state = yield* FakeState;
 
-      yield* inbound;
+      const settings = yield* (yield* inbound).settings;
 
       expect(state.memoryCore.remote).toBeUndefined();
-      expect(state.memoryCoreSetting).toBeUndefined();
+      expect(state.memoryCore.local).toBe(true);
+      expect(state.memoryCoreSetting).toEqual({ access: 'local' });
+      expect(settings.setting).toEqual({ access: 'local' });
+      expect(settings.status).toEqual({ state: 'local' });
+      expect(settings.author).toEqual({ name: 'Pocket Comms', email: 'pocket-comms@localhost' });
+    }).pipe(Effect.provide(fakeLayer())),
+  );
+
+  it.effect('still starts local when the local setting cannot be kept', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      state.memoryCoreSettingSaveFailure = 'memory-core.json cannot be written (EACCES).';
+
+      const settings = yield* (yield* inbound).settings;
+
+      expect(state.memoryCore.local).toBe(true);
+      expect(settings.setting).toEqual({ access: 'local' });
+    }).pipe(Effect.provide(fakeLayer())),
+  );
+
+  it.effect('uses a saved local setting', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      state.memoryCoreSetting = { access: 'local' };
+
+      yield* inbound;
+
+      expect(state.memoryCore.local).toBe(true);
     }).pipe(Effect.provide(fakeLayer())),
   );
 
@@ -80,6 +112,8 @@ describe('MemoryCoreSettingsInbound at the start', () => {
         state: 'none',
         reason: 'memory-core.json is not readable.',
       });
+      expect(state.memoryCore.local).toBe(false);
+      expect(state.memoryCoreSetting).toBeUndefined();
     }).pipe(Effect.provide(fakeLayer())),
   );
   it.effect('says why a saved setting cannot be used', () =>
@@ -104,6 +138,45 @@ describe('MemoryCoreSettingsInbound at the start', () => {
   );
 });
 
+describe('MemoryCoreSettingsInbound.save of the local memory core', () => {
+  it.effect('goes back to local from a remote setting', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      state.memoryCoreSetting = { ...GITHUB, access: 'token', token: Redacted.make('ghp_1') };
+
+      const settings = yield* (yield* inbound).save({ access: 'local' });
+
+      expect(state.memoryCoreSetting).toEqual({ access: 'local' });
+      expect(state.memoryCore.local).toBe(true);
+      expect(settings.setting).toEqual({ access: 'local' });
+      expect(settings.status.state).toBe('local');
+    }).pipe(Effect.provide(fakeLayer())),
+  );
+
+  it.effect('names a repository URL sent with the local access, and keeps the old setting', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      const before = { ...GITHUB, access: 'token', token: Redacted.make('ghp_1') } as const;
+      state.memoryCoreSetting = before;
+
+      const error = yield* Effect.flip((yield* inbound).save({ access: 'local', url: GITHUB.url }));
+
+      expect(error._tag).toBe('InvalidInputError');
+      expect(state.memoryCoreSetting).toBe(before);
+    }).pipe(Effect.provide(fakeLayer())),
+  );
+
+  it.effect('names a missing git host and URL for a remote access', () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip((yield* inbound).save({ access: 'token', token: 't' }));
+
+      expect(
+        error._tag === 'InvalidInputError' ? error.issues.map((issue) => issue.field) : [],
+      ).toEqual(['host', 'url']);
+    }).pipe(Effect.provide(fakeLayer())),
+  );
+});
+
 describe('MemoryCoreSettingsInbound.save', () => {
   it.effect('checks and keeps a GitHub setting, and never answers the token', () =>
     Effect.gen(function* () {
@@ -119,7 +192,7 @@ describe('MemoryCoreSettingsInbound.save', () => {
         status: { state: 'connected', user: 'smotastic', at: expect.any(String) },
       });
       expect(JSON.stringify(answer)).not.toContain('ghp_new');
-      expect(valueOf(state.memoryCoreSetting?.token)).toBe('ghp_new');
+      expect(valueOf(tokenOf(state.memoryCoreSetting))).toBe('ghp_new');
     }).pipe(Effect.provide(fakeLayer())),
   );
 
@@ -135,7 +208,7 @@ describe('MemoryCoreSettingsInbound.save', () => {
         access: 'token',
       });
 
-      expect(valueOf(state.memoryCoreSetting?.token)).toBe('ghp_old');
+      expect(valueOf(tokenOf(state.memoryCoreSetting))).toBe('ghp_old');
       expect(state.memoryCoreSetting?.url).toBe('https://github.com/smotastic/other.git');
     }).pipe(Effect.provide(fakeLayer())),
   );
@@ -173,7 +246,8 @@ describe('MemoryCoreSettingsInbound.save', () => {
       );
 
       expect(refused._tag).toBe('InvalidInputError');
-      expect(state.memoryCoreSetting).toBeUndefined();
+      // Only the local memory core the start keeps (spec 066).
+      expect(state.memoryCoreSetting).toEqual({ access: 'local' });
     }).pipe(Effect.provide(fakeLayer())),
   );
 
@@ -228,7 +302,9 @@ describe('MemoryCoreSettingsInbound.save', () => {
         url: 'http://localhost:3000/smotastic/memory-core.git',
         access: 'mission-bot',
       });
-      expect(answer.setting?.tokenSet).toBe(false);
+      expect(
+        answer.setting !== undefined && 'tokenSet' in answer.setting && answer.setting.tokenSet,
+      ).toBe(false);
       expect(answer.author?.name).toBe('mission-bot');
     }).pipe(Effect.provide(fakeLayer())),
   );

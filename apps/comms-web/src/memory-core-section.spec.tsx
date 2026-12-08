@@ -16,6 +16,13 @@ const GITHUB: MemoryCoreSettingsView = {
   status: { state: 'connected', user: 'smotastic', at: '2026-12-07T10:00:00.000Z' },
 };
 
+const LOCAL: MemoryCoreSettingsView = {
+  setting: { access: 'local' },
+  missionBotAvailable: true,
+  author: { name: 'Pocket Comms', email: 'pocket-comms@localhost' },
+  status: { state: 'local', at: '2026-12-08T10:00:00.000Z' },
+};
+
 const open = (settings?: MemoryCoreSettingsView) => {
   const fake = fakeClient();
   if (settings !== undefined) fake.state.memoryCoreSettings = settings;
@@ -189,5 +196,49 @@ describe("Settings' memory core (spec 056)", () => {
       ),
     ).toBeDefined();
     expect((await termsOf()).Repository).toBe('https://github.com/smotastic/memory-core.git');
+  });
+
+  it('shows a local memory core as Local only, with its author', async () => {
+    open(LOCAL);
+
+    expect(await termsOf()).toEqual({
+      Where: 'Local only',
+      'Commits by': 'Pocket Comms <pocket-comms@localhost>',
+      Status: 'Local only',
+    });
+  });
+
+  it('saves Local only without a URL or a token, and says it is never pushed', async () => {
+    const fake = open(GITHUB);
+    await userEvent.click(await screen.findByRole('button', { name: 'Change the memory core' }));
+    const change = await form();
+
+    await userEvent.click(within(change).getByRole('radio', { name: 'Local only' }));
+
+    expect(within(change).queryByLabelText('Repository URL')).toBeNull();
+    expect(within(change).queryByLabelText('Token')).toBeNull();
+    expect(
+      within(change).getByText(
+        'The memory core stays on this machine and is never pushed. Its entries and history stay.',
+      ),
+    ).toBeDefined();
+    await userEvent.click(within(change).getByRole('button', { name: 'Check and save' }));
+
+    await waitFor(() => expect(fake.calls.savedMemoryCoreSettings).toEqual([{ access: 'local' }]));
+    expect((await termsOf()).Where).toBe('Local only');
+  });
+
+  it('says what adding a remote does to a local memory core', async () => {
+    open(LOCAL);
+    await userEvent.click(await screen.findByRole('button', { name: 'Change the memory core' }));
+    const change = await form();
+
+    await userEvent.click(within(change).getByRole('radio', { name: 'GitHub' }));
+
+    expect(
+      within(change).getByText(
+        'An empty repository gets the local history. A repository with commits is taken only while the local memory core has no entries.',
+      ),
+    ).toBeDefined();
   });
 });

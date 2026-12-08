@@ -41,6 +41,7 @@ import {
   commitAuthor,
   gitHostName,
   isSameRepository,
+  LOCAL_AUTHOR,
   type CommitAuthor,
   type GitHost,
   type GitHostUser,
@@ -342,6 +343,8 @@ export class FakeState extends Context.Service<
       pushFailure: string | undefined;
       /** The repository the memory core uses (spec 056), set by `use` and `connect`. */
       remote: MemoryCoreRemote | undefined;
+      /** Whether the memory core is the local one (spec 066), set by `use` and `connectLocal`. */
+      local: boolean;
       status: MemoryCoreStatus;
       author: CommitAuthor | undefined;
       /** Why git cannot reach a repository a connect tries, when it cannot. */
@@ -352,6 +355,8 @@ export class FakeState extends Context.Service<
     /** The memory core's saved setting (spec 056) and why its store fails, when it does. */
     memoryCoreSetting: StoredMemoryCoreSetting | undefined;
     memoryCoreSettingFailure: string | undefined;
+    /** Why only the save of the memory core setting fails, when it does. */
+    memoryCoreSettingSaveFailure: string | undefined;
     /** What the instance offers the memory core's setting. */
     memoryCoreFacts: MemoryCoreInstanceFacts;
     /** The git hosts' users by token value (spec 056); any other token is refused. */
@@ -1153,12 +1158,29 @@ const memoryCore = (fake: FakeState['Service']): MemoryCoreOutbound['Service'] =
     status: fake.memoryCore.status,
     author: fake.memoryCore.author,
   })),
-  use: (remote) =>
+  use: (target) =>
     Effect.sync(() => {
-      fake.memoryCore.remote = remote;
-      fake.memoryCore.configured = remote !== undefined;
-      fake.memoryCore.status = remote === undefined ? { state: 'none' } : { state: 'unchecked' };
-      fake.memoryCore.author = undefined;
+      const core = fake.memoryCore;
+      core.local = target === 'local';
+      core.remote = target === 'local' ? undefined : target;
+      core.configured = target !== undefined;
+      core.status =
+        target === undefined
+          ? { state: 'none' }
+          : target === 'local'
+            ? { state: 'local' }
+            : { state: 'unchecked' };
+      core.author = target === 'local' ? LOCAL_AUTHOR : undefined;
+    }),
+  connectLocal: (persist) =>
+    Effect.gen(function* () {
+      yield* persist;
+      const core = fake.memoryCore;
+      core.local = true;
+      core.remote = undefined;
+      core.configured = true;
+      core.status = { state: 'local' };
+      core.author = LOCAL_AUTHOR;
     }),
   connect: (remote, persist) =>
     Effect.gen(function* () {
@@ -1168,8 +1190,9 @@ const memoryCore = (fake: FakeState['Service']): MemoryCoreOutbound['Service'] =
         return yield* new MemoryCoreError({ reason: core.unreachable });
       }
       const moves =
-        core.remote !== undefined &&
-        !isSameRepository(core.remote.address.cloneUrl, remote.address.cloneUrl);
+        core.local ||
+        (core.remote !== undefined &&
+          !isSameRepository(core.remote.address.cloneUrl, remote.address.cloneUrl));
       if (moves && core.moveRefused !== undefined) {
         return yield* new MemoryCoreMoveRefusedError({ reason: core.moveRefused });
       }
@@ -1177,6 +1200,7 @@ const memoryCore = (fake: FakeState['Service']): MemoryCoreOutbound['Service'] =
       const author = commitAuthor(remote.host, remote.address.serverHost, user);
       const at = new Date(yield* Clock.currentTimeMillis).toISOString();
       core.remote = remote;
+      core.local = false;
       core.configured = true;
       core.status = { state: 'connected', user: user.login, at };
       core.author = author;
@@ -1369,6 +1393,7 @@ export const fakeLayer = () => {
           failure: undefined,
           pushFailure: undefined,
           remote: undefined,
+          local: false,
           status: { state: 'unchecked' },
           author: undefined,
           unreachable: undefined,
@@ -1376,6 +1401,7 @@ export const fakeLayer = () => {
         },
         memoryCoreSetting: undefined,
         memoryCoreSettingFailure: undefined,
+        memoryCoreSettingSaveFailure: undefined,
         memoryCoreFacts: {
           appGiteaUrl: 'http://localhost:3000',
           missionBotToken: Redacted.make('bot-token'),
@@ -1592,13 +1618,12 @@ export const fakeLayer = () => {
                   ),
             ),
             save: (setting) =>
-              Effect.suspend(() =>
-                fake.memoryCoreSettingFailure === undefined
+              Effect.suspend(() => {
+                const failure = fake.memoryCoreSettingFailure ?? fake.memoryCoreSettingSaveFailure;
+                return failure === undefined
                   ? Effect.sync(() => void (fake.memoryCoreSetting = setting))
-                  : Effect.fail(
-                      new MemoryCoreSettingsStoreError({ reason: fake.memoryCoreSettingFailure }),
-                    ),
-              ),
+                  : Effect.fail(new MemoryCoreSettingsStoreError({ reason: failure }));
+              }),
           }),
           Context.add(AutopilotOutbound, {
             load: Effect.sync(() => fake.autopilot),

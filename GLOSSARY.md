@@ -279,8 +279,9 @@ _Avoid_: queue, pending, drafts
 
 **Memory core**:
 The one git repository of an instance that holds the agents' memory as Markdown files: the
-planets' to-dos and the notes of agents and the brainstorm. Only Pocket Comms writes it; it is
-never a planet, and it holds no personal life admin (ADR 0030).
+planets' to-dos and the notes of agents and the brainstorm. It is local (on this machine only,
+never pushed) or on a git host (spec 066). Only Pocket Comms writes it; it is never a planet, and it
+holds no personal life admin (ADR 0030).
 _Avoid_: brain, second brain, knowledge base, vault
 
 **Git host**:

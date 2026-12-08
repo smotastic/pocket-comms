@@ -3,7 +3,8 @@ import * as Result from 'effect/Result';
 import { InvalidInputError } from './errors.js';
 
 // The memory core's setting (spec 056): the git host, the repository and the access the owner
-// chooses in the app. The rules here are pure; the token is never part of them.
+// chooses in the app, or a local memory core with no remote (spec 066). The rules here are pure;
+// the token is never part of them.
 
 export const GIT_HOSTS = ['gitea', 'github', 'gitlab'] as const;
 
@@ -15,12 +16,27 @@ export const MEMORY_CORE_ACCESSES = ['token', 'mission-bot'] as const;
 /** How Pocket Comms reaches the repository: a token the owner gives, or the mission bot. */
 export type MemoryCoreAccess = (typeof MEMORY_CORE_ACCESSES)[number];
 
-export interface MemoryCoreSetting {
+/** A memory core on a git host (spec 056). */
+export interface RemoteMemoryCoreSetting {
   readonly host: GitHost;
   /** The repository's HTTP or HTTPS clone URL, as the owner gave it. */
   readonly url: string;
   readonly access: MemoryCoreAccess;
 }
+
+/** A memory core with no remote: it commits in the state folder and never pushes (spec 066). */
+export interface LocalMemoryCoreSetting {
+  readonly access: 'local';
+}
+
+export type MemoryCoreSetting = RemoteMemoryCoreSetting | LocalMemoryCoreSetting;
+
+/** Whether a setting is the local memory core. */
+export const isLocalSetting = (setting: MemoryCoreSetting): setting is LocalMemoryCoreSetting =>
+  setting.access === 'local';
+
+/** The author of a local memory core's commits, which have no token user (spec 066, req. 3). */
+export const LOCAL_AUTHOR = { name: 'Pocket Comms', email: 'pocket-comms@localhost' } as const;
 
 /** Where a repository lives, read from its clone URL. */
 export interface RepositoryAddress {
@@ -143,7 +159,7 @@ export const validateMemoryCoreSetting = (
   input: { readonly host: string; readonly url: string; readonly access: string },
   facts: MemoryCoreFacts,
 ): Result.Result<
-  { readonly setting: MemoryCoreSetting; readonly address: RepositoryAddress },
+  { readonly setting: RemoteMemoryCoreSetting; readonly address: RepositoryAddress },
   InvalidInputError
 > => {
   const issues: Array<FieldIssue> = [];
@@ -172,6 +188,27 @@ export const validateMemoryCoreSetting = (
     return Result.fail(new InvalidInputError({ issues }));
   }
   return Result.succeed({ setting: { host, url: input.url.trim(), access }, address });
+};
+
+/**
+ * Checks a local setting the owner sends (spec 066, requirement 16): a repository URL or a token
+ * with it is an issue that names the field.
+ */
+export const validateLocalSetting = (input: {
+  readonly host?: string | undefined;
+  readonly url?: string | undefined;
+  readonly token?: string | undefined;
+}): Result.Result<LocalMemoryCoreSetting, InvalidInputError> => {
+  const issues: Array<FieldIssue> = [];
+  if ((input.url ?? '').trim() !== '') {
+    issues.push(urlIssue('A local memory core has no repository URL; leave it out.'));
+  }
+  if ((input.token ?? '').trim() !== '') {
+    issues.push({ field: 'token', message: 'A local memory core needs no token; leave it out.' });
+  }
+  return issues.length > 0
+    ? Result.fail(new InvalidInputError({ issues }))
+    : Result.succeed({ access: 'local' });
 };
 
 /** The user a token belongs to, as the git host's API gives it. */
@@ -238,7 +275,10 @@ const normalized = (url: string): string => {
 /** Whether two clone URLs name one repository, whatever their trailing `.git` or slash. */
 export const isSameRepository = (a: string, b: string): boolean => normalized(a) === normalized(b);
 
-/** The memory core's state (spec 056, requirement 18), with the time it was found, when known. */
+/**
+ * The memory core's state (spec 056, requirement 18; `local` since spec 066), with the time it was
+ * found, when known.
+ */
 export type MemoryCoreStatus =
   | {
       readonly state: 'none';
@@ -246,5 +286,6 @@ export type MemoryCoreStatus =
       readonly at?: string | undefined;
     }
   | { readonly state: 'unchecked'; readonly at?: string | undefined }
+  | { readonly state: 'local'; readonly at?: string | undefined }
   | { readonly state: 'connected'; readonly user: string; readonly at: string }
   | { readonly state: 'failing'; readonly reason: string; readonly at: string };

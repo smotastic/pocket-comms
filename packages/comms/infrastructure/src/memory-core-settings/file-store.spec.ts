@@ -2,6 +2,7 @@ import { describe, expect, it } from '@effect/vitest';
 import {
   MemoryCoreSettingsOutbound,
   MemoryCoreSettingsStoreError,
+  type StoredMemoryCoreSetting,
 } from '@pocket-comms/comms-application';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -18,6 +19,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { layerFile } from './file-store.js';
+
+/** The value of a kept token; a local setting has none. */
+const tokenOf = (setting: StoredMemoryCoreSetting) =>
+  'token' in setting && setting.token !== undefined ? Redacted.value(setting.token) : undefined;
 
 const folder = () => join(mkdtempSync(join(tmpdir(), 'comms-state-')), 'state');
 
@@ -43,7 +48,7 @@ describe('the memory core setting file store', () => {
 
       const loaded = yield* (yield* store(path)).load;
       const setting = Option.getOrThrow(loaded);
-      expect({ ...setting, token: setting.token && Redacted.value(setting.token) }).toEqual({
+      expect({ ...setting, token: tokenOf(setting) }).toEqual({
         host: 'github',
         url: 'https://github.com/a/b.git',
         access: 'token',
@@ -54,6 +59,19 @@ describe('the memory core setting file store', () => {
       expect(text).not.toContain('ghp_secret');
       expect(JSON.parse(text)).toMatchObject({ version: 2, host: 'github', access: 'token' });
       expect(statSync(file).mode & 0o777).toBe(0o600);
+    }),
+  );
+
+  it.effect('keeps a local memory core with only its access', () =>
+    Effect.gen(function* () {
+      const path = folder();
+      yield* (yield* store(path)).save({ access: 'local' });
+
+      expect(Option.getOrThrow(yield* (yield* store(path)).load)).toEqual({ access: 'local' });
+      expect(JSON.parse(readFileSync(join(path, 'memory-core.json'), 'utf-8'))).toEqual({
+        version: 2,
+        access: 'local',
+      });
     }),
   );
 
@@ -89,7 +107,7 @@ describe('the memory core setting file store', () => {
         Effect.provide(layerFile({ folder: path, oldFolder: old })),
       );
       const setting = Option.getOrThrow(yield* settings.load);
-      expect(setting.token && Redacted.value(setting.token)).toBe('ghp_old');
+      expect(tokenOf(setting)).toBe('ghp_old');
       expect(existsSync(join(old, 'memory-core.json'))).toBe(false);
       expect(readFileSync(join(path, 'memory-core.json'), 'utf-8')).not.toContain('ghp_old');
     }),

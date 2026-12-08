@@ -114,9 +114,7 @@ describe('the New task sheet', () => {
     await userEvent.click(within(sheet).getByRole('radio', { name: 'Pi' }));
 
     const picker = within(sheet).getByRole('combobox', { name: 'Model' });
-    expect(
-      await within(picker).findByRole('option', { name: 'openai/gpt-6-luna' }),
-    ).toBeDefined();
+    expect(await within(picker).findByRole('option', { name: 'openai/gpt-6-luna' })).toBeDefined();
     expect(within(picker).queryByRole('option', { name: 'Opus' })).toBeNull();
   });
 

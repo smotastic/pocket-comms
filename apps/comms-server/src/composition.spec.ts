@@ -186,6 +186,31 @@ describe('the composed server', () => {
     expect(issues).toEqual({ _tag: 'NotConfigured' });
   });
 
+  it('starts with a local memory core that keeps a note in the state folder (spec 066)', async () => {
+    const stateDir = mkdtempSync(join(tmpdir(), 'state-'));
+    const call = serve(undefined, stateDir);
+
+    const settings = await call('/api/v1/memory/settings');
+    expect(await settings.json()).toMatchObject({
+      setting: { access: 'local' },
+      status: { state: 'local' },
+    });
+    const created = await call('/api/v1/memory/notes', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        id: 'local-note',
+        summary: 'A note on this machine.',
+        planet: null,
+        tags: [],
+        body: '# A note on this machine',
+      }),
+    });
+
+    expect(created.status).toBe(201);
+    expect(existsSync(join(stateDir, 'memory-core', 'notes', 'local-note.md'))).toBe(true);
+  });
+
   it('refuses a restart when no service manager runs it', async () => {
     const response = await serve()('/api/v1/settings/restart', { method: 'POST' });
     expect(response.status).toBe(409);

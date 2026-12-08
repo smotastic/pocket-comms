@@ -4,7 +4,9 @@ import {
   commitAuthor,
   gitUsername,
   isSameRepository,
+  LOCAL_AUTHOR,
   parseRepositoryUrl,
+  validateLocalSetting,
   validateMemoryCoreSetting,
 } from './memory-core-setting.js';
 
@@ -124,6 +126,29 @@ describe('validateMemoryCoreSetting', () => {
   ] as const)('refuses the mission bot for %s', (_, host, url, given) => {
     const result = validateMemoryCoreSetting({ host, url, access: 'mission-bot' }, given);
     expect(issuesOf(result)).toEqual(['access']);
+  });
+});
+
+describe('validateLocalSetting', () => {
+  it('accepts the local access alone', () => {
+    const result = validateLocalSetting({});
+    expect(Result.isSuccess(result) && result.success).toEqual({ access: 'local' });
+  });
+
+  it('accepts empty fields with the local access', () => {
+    expect(Result.isSuccess(validateLocalSetting({ host: '', url: ' ', token: '' }))).toBe(true);
+  });
+
+  it('names a repository URL and a token sent with the local access', () => {
+    expect(
+      issuesOf(validateLocalSetting({ url: 'https://github.com/a/b.git', token: 'secret' })),
+    ).toEqual(['url', 'token']);
+  });
+});
+
+describe('LOCAL_AUTHOR', () => {
+  it('is Pocket Comms on localhost', () => {
+    expect(LOCAL_AUTHOR).toEqual({ name: 'Pocket Comms', email: 'pocket-comms@localhost' });
   });
 });
 
