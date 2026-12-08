@@ -1088,7 +1088,8 @@ const missionBot = (fake: FakeState['Service']): MissionBotOutbound['Service'] =
       if (!fake.bot.configured) {
         return Effect.fail(
           new MissionBotError({
-            reason: 'Missions have no bot token (COMMS_MISSION_GITEA_TOKEN).',
+            reason:
+              'Missions have no bot token: set the mission bot token of the forge host in Settings.',
           }),
         );
       }

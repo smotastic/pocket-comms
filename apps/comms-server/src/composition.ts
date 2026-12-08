@@ -68,7 +68,7 @@ import * as Option from 'effect/Option';
 import * as Stream from 'effect/Stream';
 import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Redacted from 'effect/Redacted';
-import type { InstanceSettings as Settings } from '@pocket-comms/comms-domain';
+import { missionBotTokenOf, type InstanceSettings as Settings } from '@pocket-comms/comms-domain';
 import { join } from 'node:path';
 
 // The composition root of the server: it wires the adapters. It holds no business logic.
@@ -128,7 +128,9 @@ const forgeOf = (settings: Settings) => ({
   url: settings.giteaUrl,
   token: settings.giteaToken,
   hosts: settings.giteaHosts,
-  missionBotToken: settings.missionBotToken,
+  // Until each planet's forge is found from its origin, the bot works on the app's Gitea with the
+  // token of its host (spec 067).
+  missionBotToken: missionBotTokenOf(settings),
 });
 
 /** The brainstorm's settings under the names the agent package reads (ADR 0014). */

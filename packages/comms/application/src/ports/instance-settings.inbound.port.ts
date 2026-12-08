@@ -5,6 +5,7 @@ import * as Layer from 'effect/Layer';
 import type {
   InstanceSettingsChangeDto,
   InstanceSettingsDto,
+  MissionBotTokensDto,
 } from '../dto/instance-settings.dto.js';
 import type { InstanceSettingsStoreError, RestartUnavailableError } from '../errors.js';
 import { makeInstanceSettings } from '../use-cases/instance-settings.use-case.js';
@@ -20,6 +21,15 @@ export class InstanceSettingsInbound extends Context.Service<
       input: InstanceSettingsChangeDto,
     ) => Effect.Effect<InstanceSettingsDto, InvalidInputError | InstanceSettingsStoreError>;
     readonly restart: Effect.Effect<void, RestartUnavailableError>;
+    /** The mission bot's tokens per forge host (spec 067); never a token. */
+    readonly botTokens: Effect.Effect<MissionBotTokensDto>;
+    readonly replaceBotToken: (
+      host: string,
+      token: string,
+    ) => Effect.Effect<MissionBotTokensDto, InvalidInputError | InstanceSettingsStoreError>;
+    readonly removeBotToken: (
+      host: string,
+    ) => Effect.Effect<MissionBotTokensDto, InvalidInputError | InstanceSettingsStoreError>;
   }
 >()('comms/application/InstanceSettingsInbound') {
   static readonly layer = Layer.effect(InstanceSettingsInbound, makeInstanceSettings);

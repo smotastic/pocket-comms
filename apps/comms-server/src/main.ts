@@ -38,7 +38,7 @@ const main = Layer.unwrap(
         tailscale: settings.allowedLogin ?? 'off',
         gitea: settings.giteaUrl ?? 'none',
         giteaToken: settings.giteaToken === undefined ? 'not set' : 'set',
-        missionToken: settings.missionBotToken === undefined ? 'not set' : 'set',
+        missionTokens: Object.keys(settings.missionBotTokens).join(', ') || 'none',
         deployScript: Option.getOrElse(boot.deployScript, () => 'not set'),
         flightArchive: settings.flightArchive ?? 'not set',
         logbook: settings.databaseUrl === undefined ? 'not set up' : 'set',

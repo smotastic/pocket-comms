@@ -18,6 +18,8 @@ const setup = (allowedLogin: string | undefined) => {
           values: allowedLogin === undefined ? {} : { allowedLogin },
           secrets: {},
           unreadable: [],
+          botTokens: {},
+          unreadableBotTokens: [],
           problem: undefined,
         }),
         changes: Stream.empty,

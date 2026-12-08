@@ -10,4 +10,7 @@ export const typedSettings = (stored: StoredInstanceSettings, home: string): Ins
       Object.entries(stored.secrets).map(([name, value]) => [name, Redacted.value(value)]),
     ),
     home,
+    Object.fromEntries(
+      Object.entries(stored.botTokens).map(([host, value]) => [host, Redacted.value(value)]),
+    ),
   );

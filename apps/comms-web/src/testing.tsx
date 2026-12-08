@@ -47,6 +47,7 @@ import {
   type ConversationView,
   type MemoryCoreSettingRequestView,
   type InstanceSettingsView,
+  type MissionBotTokensView,
   type InstanceSettingsChangeView,
   type MemoryCoreSettingsView,
   type ModelSettingsView,
@@ -176,6 +177,7 @@ export interface FakeState {
   saveMemoryCoreSettingsFailure?: RequestError;
   /** The instance's settings, and a failure for their next change. */
   instanceSettings: InstanceSettingsView;
+  missionBotTokens: MissionBotTokensView;
   changeInstanceSettingsFailure?: RequestError;
   changeModelFailure?: RequestError;
   /** Each agent's usage by its ref; an agent without one has no conversation (404). */
@@ -249,6 +251,12 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
       missionBotAvailable: true,
       author: undefined,
       status: { state: 'none' },
+    },
+    missionBotTokens: {
+      hosts: [
+        { host: 'github.com', status: 'not-set' },
+        { host: 'localhost', status: 'set' },
+      ],
     },
     instanceSettings: {
       settings: [
@@ -395,6 +403,8 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     savedMemoryCoreSettings: [] as Array<MemoryCoreSettingRequestView>,
     changedInstanceSettings: [] as Array<InstanceSettingsChangeView>,
     restarts: 0,
+    replacedBotTokens: [] as Array<[string, string]>,
+    removedBotTokens: [] as Array<string>,
     changedModels: [] as Array<[string, string]>,
     usageSince: [] as Array<number>,
   };
@@ -734,6 +744,26 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     },
     restartServer: async () => {
       calls.restarts += 1;
+    },
+    missionBotTokens: async () => state.missionBotTokens,
+    replaceMissionBotToken: async (host, token) => {
+      calls.replacedBotTokens.push([host, token]);
+      const others = state.missionBotTokens.hosts.filter((entry) => entry.host !== host);
+      state.missionBotTokens = {
+        hosts: [...others, { host, status: 'set' as const }].sort((a, b) =>
+          a.host.localeCompare(b.host),
+        ),
+      };
+      return state.missionBotTokens;
+    },
+    removeMissionBotToken: async (host) => {
+      calls.removedBotTokens.push(host);
+      state.missionBotTokens = {
+        hosts: state.missionBotTokens.hosts.map((entry) =>
+          entry.host === host ? { host, status: 'not-set' as const } : entry,
+        ),
+      };
+      return state.missionBotTokens;
     },
     memoryCoreSettings: async () => state.memoryCoreSettings,
     saveMemoryCoreSettings: async (setting) => {

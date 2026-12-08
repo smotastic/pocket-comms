@@ -253,6 +253,8 @@ export type {
   InstanceSettingDto,
   InstanceSettingsChangeDto,
   InstanceSettingsDto,
+  MissionBotTokenDto,
+  MissionBotTokensDto,
 } from './dto/instance-settings.dto.js';
 export { LocalAccessOutbound } from './ports/local-access.outbound.port.js';
 export { AccessInbound } from './ports/access.inbound.port.js';

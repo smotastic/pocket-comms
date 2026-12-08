@@ -3668,6 +3668,62 @@
         "required": ["id", "planet", "issue", "lane", "state", "sentAt"],
         "type": "object"
       },
+      "MissionBotTokenRequest": {
+        "additionalProperties": false,
+        "description": "The mission bot's new token for a forge host.",
+        "properties": {
+          "token": {
+            "description": "The mission bot's token for the host.",
+            "examples": ["…"],
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": ["token"],
+        "type": "object"
+      },
+      "MissionBotTokenView": {
+        "additionalProperties": false,
+        "description": "The mission bot's token of one forge host; never the token.",
+        "properties": {
+          "host": {
+            "description": "The forge host the token is for.",
+            "examples": ["github.com"],
+            "type": "string"
+          },
+          "status": {
+            "description": "`set`, `not-set`, or `unreadable` when it does not decrypt.",
+            "enum": ["set", "not-set", "unreadable"],
+            "examples": ["set"],
+            "type": "string"
+          }
+        },
+        "required": ["host", "status"],
+        "type": "object"
+      },
+      "MissionBotTokensView": {
+        "additionalProperties": false,
+        "description": "The mission bot's tokens per forge host (spec 067); never a token.",
+        "properties": {
+          "hosts": {
+            "description": "Every forge host with a mission bot token, and the app's Gitea host, sorted by name.",
+            "examples": [
+              [
+                {
+                  "host": "localhost",
+                  "status": "set"
+                }
+              ]
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MissionBotTokenView"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["hosts"],
+        "type": "object"
+      },
       "MissionOutcomeRequest": {
         "additionalProperties": false,
         "description": "What a mission's agent reports at its end.",
@@ -12508,6 +12564,198 @@
         },
         "security": [],
         "summary": "Change the instance's settings",
+        "tags": ["Settings"]
+      }
+    },
+    "/api/v1/settings/mission-bot-tokens": {
+      "get": {
+        "description": "Each forge host with a mission bot token, and the app's Gitea host, with whether its token is set; never a token (spec 067).",
+        "operationId": "settings.botTokens",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissionBotTokensView"
+                }
+              }
+            },
+            "description": "The mission bot's tokens per forge host (spec 067); never a token."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "List the mission bot's tokens",
+        "tags": ["Settings"]
+      }
+    },
+    "/api/v1/settings/mission-bot-tokens/{host}": {
+      "delete": {
+        "description": "Removes the token and answers the list; a host without a token stays as it is. `422` when the host is not a host name. `503` when the settings folder cannot be written.",
+        "operationId": "settings.removeBotToken",
+        "parameters": [
+          {
+            "description": "A forge host name, such as `github.com` or `git.example.com`.",
+            "example": "github.com",
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "description": "A forge host name, such as `github.com` or `git.example.com`.",
+              "examples": ["github.com"],
+              "maxLength": 253,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissionBotTokensView"
+                }
+              }
+            },
+            "description": "The mission bot's tokens per forge host (spec 067); never a token."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Remove the mission bot's token of a host",
+        "tags": ["Settings"]
+      },
+      "put": {
+        "description": "Keeps the token sealed in the settings folder and answers the list. `422` names the host or the token that fails its check. `503` when the settings folder cannot be written.",
+        "operationId": "settings.replaceBotToken",
+        "parameters": [
+          {
+            "description": "A forge host name, such as `github.com` or `git.example.com`.",
+            "example": "github.com",
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "description": "A forge host name, such as `github.com` or `git.example.com`.",
+              "examples": ["github.com"],
+              "maxLength": 253,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MissionBotTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissionBotTokensView"
+                }
+              }
+            },
+            "description": "The mission bot's tokens per forge host (spec 067); never a token."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Replace the mission bot's token of a host",
         "tags": ["Settings"]
       }
     },

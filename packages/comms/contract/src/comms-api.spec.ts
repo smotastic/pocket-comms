@@ -135,6 +135,8 @@ describe('CommsApi', () => {
       '/api/v1/push/subscriptions/remove',
       '/api/v1/quick-replies',
       '/api/v1/settings',
+      '/api/v1/settings/mission-bot-tokens',
+      '/api/v1/settings/mission-bot-tokens/{host}',
       '/api/v1/settings/restart',
       '/api/v1/speech',
       '/api/v1/speech/transcriptions',

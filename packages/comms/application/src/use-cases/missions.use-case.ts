@@ -983,7 +983,8 @@ export const makeMissions = Effect.gen(function* () {
   ) {
     if (!bot.configured) {
       return yield* new MissionRefusedError({
-        reason: 'Missions have no bot token (COMMS_MISSION_GITEA_TOKEN).',
+        reason:
+          'Missions have no bot token: set the mission bot token of the forge host in Settings.',
       });
     }
     const { planet, repository } = yield* issuePlanet(planetName);

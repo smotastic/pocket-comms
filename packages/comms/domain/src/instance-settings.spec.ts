@@ -1,9 +1,12 @@
 import { describe, expect, it } from '@effect/vitest';
 import * as Result from 'effect/Result';
 import {
+  forgeHostOf,
   INSTANCE_SETTINGS,
   instanceSettingsOf,
+  missionBotTokenOf,
   settingOf,
+  validateForgeHost,
   validateSetting,
   type InstanceSettingKey,
 } from './instance-settings.js';
@@ -39,7 +42,6 @@ describe('INSTANCE_SETTINGS', () => {
         'COMMS_GITEA_HOSTS',
         'COMMS_GITEA_TOKEN',
         'COMMS_GITEA_URL',
-        'COMMS_MISSION_GITEA_TOKEN',
         'COMMS_MULTIPLEXER',
         'COMMS_PORT',
         'COMMS_PROJECTS_ROOT',
@@ -58,7 +60,7 @@ describe('INSTANCE_SETTINGS', () => {
   it('marks the secrets and the settings that need a restart', () => {
     const secrets = INSTANCE_SETTINGS.filter((setting) => setting.secret).map((s) => s.key);
     expect(secrets.slice().sort()).toEqual(
-      ['brainstormApiKey', 'databaseUrl', 'giteaToken', 'missionBotToken'].slice().sort(),
+      ['brainstormApiKey', 'databaseUrl', 'giteaToken'].slice().sort(),
     );
     const restart = INSTANCE_SETTINGS.filter((setting) => setting.needsRestart).map((s) => s.key);
     expect(restart.slice().sort()).toEqual(['databaseUrl', 'port'].slice().sort());
@@ -159,6 +161,12 @@ describe('instanceSettingsOf', () => {
     expect(settings.giteaToken).toBe('secret');
   });
 
+  it('reads the mission bot tokens per forge host', () => {
+    const settings = instanceSettingsOf({}, {}, home, { localhost: 'bot' });
+    expect(settings.missionBotTokens).toEqual({ localhost: 'bot' });
+    expect(instanceSettingsOf({}, {}, home).missionBotTokens).toEqual({});
+  });
+
   it('uses the default for a stored value that does not validate', () => {
     expect(instanceSettingsOf({ port: 'abc', multiplexer: 'tmux' }, {}, home)).toMatchObject({
       port: 4410,
@@ -170,5 +178,53 @@ describe('instanceSettingsOf', () => {
 describe('settingOf', () => {
   it('finds a setting by its key', () => {
     expect(settingOf('port')).toMatchObject({ group: 'access', envName: 'COMMS_PORT' });
+  });
+});
+
+describe('validateForgeHost', () => {
+  it('takes a host name, lowercased and trimmed', () => {
+    expect(validateForgeHost(' GitHub.com ')).toEqual(Result.succeed('github.com'));
+    expect(validateForgeHost('localhost')).toEqual(Result.succeed('localhost'));
+    expect(validateForgeHost('git.home-lab.example')).toEqual(
+      Result.succeed('git.home-lab.example'),
+    );
+  });
+
+  it('refuses anything that is not a host name, and names the host', () => {
+    for (const raw of ['', 'http://github.com', 'github.com:22', 'a b', '-x.com', 'x..com']) {
+      const result = validateForgeHost(raw);
+      expect(Result.isFailure(result) ? result.failure.issues[0]?.field : 'none').toBe('host');
+    }
+  });
+});
+
+describe('forgeHostOf', () => {
+  it('is the host name of a forge URL, without its port', () => {
+    expect(forgeHostOf('http://localhost:3000')).toBe('localhost');
+    expect(forgeHostOf('https://Git.Example.com/sub')).toBe('git.example.com');
+  });
+
+  it('is none without a URL or for one that does not read', () => {
+    expect(forgeHostOf(undefined)).toBeUndefined();
+    expect(forgeHostOf('not a url')).toBeUndefined();
+  });
+});
+
+describe('missionBotTokenOf', () => {
+  it("is the bot token of the forge URL's host", () => {
+    const settings = instanceSettingsOf({ giteaUrl: 'http://localhost:3000' }, {}, '/home/me', {
+      localhost: 'bot',
+      'github.com': 'other',
+    });
+    expect(missionBotTokenOf(settings)).toBe('bot');
+  });
+
+  it('is none without a forge URL or without a token for its host', () => {
+    expect(
+      missionBotTokenOf(instanceSettingsOf({}, {}, '/h', { localhost: 'bot' })),
+    ).toBeUndefined();
+    expect(
+      missionBotTokenOf(instanceSettingsOf({ giteaUrl: 'http://git.home' }, {}, '/h', {})),
+    ).toBeUndefined();
   });
 });

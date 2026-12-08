@@ -151,6 +151,8 @@ const accessLayer = AccessInbound.layer.pipe(
           values: { allowedLogin: 'smotastic@' },
           secrets: {},
           unreadable: [],
+          botTokens: {},
+          unreadableBotTokens: [],
           problem: undefined,
         }),
         changes: Stream.empty,
@@ -3248,6 +3250,57 @@ describe('the settings endpoints', () => {
       restart: Effect.fail(new RestartUnavailableError({ reason: 'No service manager.' })),
     });
     expect((await refused('/api/v1/settings/restart', { method: 'POST' })).status).toBe(409);
+  });
+
+  it("lists, replaces and removes the mission bot's tokens per host, never a token", async () => {
+    const tokens = { hosts: [{ host: 'github.com', status: 'set' as const }] };
+    const replaced: Array<[string, string]> = [];
+    const removed: Array<string> = [];
+    const call = withSettings({
+      botTokens: Effect.succeed(tokens),
+      replaceBotToken: (host, token) =>
+        Effect.sync(() => {
+          replaced.push([host, token]);
+          return tokens;
+        }),
+      removeBotToken: (host) =>
+        Effect.sync(() => {
+          removed.push(host);
+          return { hosts: [] };
+        }),
+    });
+    const listed = await call('/api/v1/settings/mission-bot-tokens');
+    expect(listed.status).toBe(200);
+    expect(await listed.json()).toEqual(tokens);
+    const put = await call('/api/v1/settings/mission-bot-tokens/github.com', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: 'bot-secret' }),
+    });
+    expect(put.status).toBe(200);
+    expect(JSON.stringify(await put.json())).not.toContain('bot-secret');
+    expect(replaced).toEqual([['github.com', 'bot-secret']]);
+    const deleted = await call('/api/v1/settings/mission-bot-tokens/github.com', {
+      method: 'DELETE',
+    });
+    expect(deleted.status).toBe(200);
+    expect(removed).toEqual(['github.com']);
+  });
+
+  it('names the host of a bot token that fails its check', async () => {
+    const call = withSettings({
+      replaceBotToken: () =>
+        Effect.fail(
+          new InvalidInputError({ issues: [{ field: 'host', message: 'Give a host name.' }] }),
+        ),
+    });
+    const response = await call('/api/v1/settings/mission-bot-tokens/bad_host', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: 't' }),
+    });
+    expect(response.status).toBe(422);
+    expect(JSON.stringify(await response.json())).toContain('host');
   });
 
   it('needs the allowed login', async () => {

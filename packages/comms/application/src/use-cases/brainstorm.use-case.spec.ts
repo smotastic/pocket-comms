@@ -1402,7 +1402,7 @@ describe('images in the brainstorm', () => {
           expect(proposalIn(yield* entries(brainstorm))).toMatchObject({
             state: { _tag: 'created', number: 12 },
             mission:
-              'Not sent on a mission: Missions have no bot token (COMMS_MISSION_GITEA_TOKEN).',
+              'Not sent on a mission: Missions have no bot token: set the mission bot token of the forge host in Settings.',
           });
         }),
       arrange,

@@ -131,4 +131,30 @@ describe("Settings' instance settings", () => {
 
     expect(await screen.findByText('Port: Give a port number from 1 to 65535.')).toBeDefined();
   });
+
+  it("lists the mission bot's token per forge host, and replaces and removes one", async () => {
+    const fake = open();
+    const user = userEvent.setup();
+
+    expect(await screen.findByText('Mission bot token for localhost: Set')).toBeDefined();
+    expect(screen.getByText('Mission bot token for github.com: Not set')).toBeDefined();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Replace the mission bot token for github.com' }),
+    );
+    await user.type(screen.getByLabelText('New mission bot token for github.com'), 'gh-bot');
+    await user.click(
+      within(
+        screen.getByRole('form', { name: 'Replace the mission bot token for github.com' }),
+      ).getByRole('button', { name: 'Save' }),
+    );
+    await waitFor(() => expect(fake.calls.replacedBotTokens).toEqual([['github.com', 'gh-bot']]));
+    expect(await screen.findByText('Mission bot token for github.com: Set')).toBeDefined();
+    expect(screen.queryByText('gh-bot')).toBeNull();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Remove the mission bot token for localhost' }),
+    );
+    await waitFor(() => expect(fake.calls.removedBotTokens).toEqual(['localhost']));
+  });
 });
