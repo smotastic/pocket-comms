@@ -38,7 +38,7 @@ reads Herdr's own agent list, so it needs no server.
 
 ## Sessions and resume
 
-The layout brings two more mods from the same build:
+The layout brings three more mods from the same build:
 
 - **pocket-sessions** is the sidebar's list, in place of Herdr's own spaces list, under the title
   Sessions. Each Herdr space has a colored avatar. A space on a worktree shows under the space of
@@ -47,6 +47,12 @@ The layout brings two more mods from the same build:
   A space with more than one tab lists its tabs under it; its chevron folds them. Hover a space
   for **+**, a new tab in it. Click to switch, right-click for its menu, drag to reorder. With
   other machines connected, each machine gets a header.
+- **pocket-agents** is the sidebar's agents list, in place of Herdr's own. The icon in its header
+  switches between two views. **Priority** has the sections Needs you, Done, Working and Idle.
+  **Grouped by repo** puts the agents of all worktrees of one git repository in one group, named
+  after the repository; Herdr's own list makes one group per space. Each row names its space,
+  which is the worktree. Pinned agents come first, sub-agents show as a tree under their parent,
+  and each group folds.
 - **pocket-resume** shows nothing. While Claude Code runs in a terminal of a space, the mod keeps
   Claude Code's session id. After a reboot, a logout or a herdr-core restart, a lost terminal comes
   back as a new shell; the mod then types `cd <folder> && claude --resume <id>` into it, with the
@@ -72,7 +78,7 @@ ssh <host> "~/.local/share/pocket-comms/current/bin/pocket-comms herdr" | tar -x
 ```
 
 `pocket-comms herdr` (ADR 0027) writes the mods of the running release as a gzipped tar to stdout:
-`mods/pocket-comms/`, `mods/pocket-sessions/`, `mods/pocket-resume/`, `layouts/pocket-comms.json`, `themes/pocket-neon.json` and
+`mods/pocket-comms/`, `mods/pocket-sessions/`, `mods/pocket-agents/`, `mods/pocket-resume/`, `layouts/pocket-comms.json`, `themes/pocket-neon.json` and
 `backgrounds/pocket-comms/`. The layout's `server` prop is, in this order, `--server <url>`, or the
 host's tailnet name when a Tailscale login is set in Settings. When Herdr runs on the same machine
 as the server, write the files directly with `pocket-comms herdr --to ~/.config/herdr-app`; without
@@ -118,7 +124,7 @@ of your own, give the column's block that id.
 
 - `pnpm nx run comms-herdr:build`, then
   `herdr-app check apps/comms-herdr/dist/herdr-app/mods/<mod>` for `pocket-comms`,
-  `pocket-sessions` and `pocket-resume` on a machine with Herdr. A
+  `pocket-sessions`, `pocket-agents` and `pocket-resume` on a machine with Herdr. A
   check draws the whole column with an example address and reads nothing.
 - In the running app, `herdr-app status` shows a mod or layout error, and
   `herdr-app shot /tmp/comms.png` saves what the window shows.
