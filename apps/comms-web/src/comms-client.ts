@@ -158,12 +158,12 @@ export interface CommsClient {
   readonly overview: () => Promise<OverviewView>;
   /** The pull requests attached to the agent (spec 031), with their title and state now. */
   readonly pullRequests: (ref: string) => Promise<ReadonlyArray<AttachedPullRequestView>>;
-  /** The changed files of an attached pull request, read from Gitea now. */
+  /** The changed files of an attached pull request, read from its forge now. */
   readonly pullRequestChanges: (
     ref: string,
     pullRequest: PullRequestRef,
   ) => Promise<PullRequestChangesView>;
-  /** Removes the pull request from the agent's list; Gitea does not change. */
+  /** Removes the pull request from the agent's list; the forge does not change. */
   readonly removePullRequest: (ref: string, pullRequest: PullRequestRef) => Promise<void>;
   readonly agent: (ref: string) => Promise<AgentView>;
   readonly conversation: (ref: string) => Promise<ConversationView>;

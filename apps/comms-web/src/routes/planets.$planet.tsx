@@ -1,7 +1,7 @@
 import { createFileRoute, useRouterState } from '@tanstack/react-router';
 import { PlanetPage } from '../PlanetPage.js';
 
-/** `/planets/$planet` shows a planet's agents and open Gitea issues. */
+/** `/planets/$planet` shows a planet's agents and open issues on its forge. */
 export const Route = createFileRoute('/planets/$planet')({
   component: function Planet() {
     const { client } = Route.useRouteContext();

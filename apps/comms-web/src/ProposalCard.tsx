@@ -44,7 +44,7 @@ export type ProposalCardProps = ProposedIssue & {
   readonly images?: ReadonlyArray<BrainstormImage>;
   /** The chosen images by id: the ones Pi named while open, the owner's choice afterwards. */
   readonly chosen?: ReadonlyArray<string>;
-  /** The chosen images that are attached to the issue in Gitea. */
+  /** The chosen images that are attached to the issue on its forge. */
   readonly attached?: ReadonlyArray<{ readonly image: string }>;
   /**
    * Called with the issue as the owner edited it and the chosen images; while `attaching`, it

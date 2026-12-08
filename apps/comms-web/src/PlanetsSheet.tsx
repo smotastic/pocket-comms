@@ -37,6 +37,7 @@ import {
   preflightQuery,
 } from './comms-queries.js';
 import { stillWorking, useCloseIssue } from './CloseIssue.js';
+import { FORGE_NAMES, type ForgeKind } from './forge-names.js';
 import { ImplementIssue } from './ImplementIssue.js';
 import { IssueCard } from './IssueCard.js';
 import { groupIssues, shownLabels } from './issue-groups.js';
@@ -90,6 +91,7 @@ const agentsOn = (issue: IssueView) =>
 const IssueItem = ({
   client,
   planet,
+  forge,
   issue,
   asking,
   onAsk,
@@ -99,6 +101,8 @@ const IssueItem = ({
 }: {
   readonly client: CommsClient;
   readonly planet: string;
+  /** The planet's forge, as its issue list names it. */
+  readonly forge: ForgeKind;
   readonly issue: IssueView;
   /** Whether the card asks to close the issue. */
   readonly asking: boolean;
@@ -162,7 +166,7 @@ const IssueItem = ({
               text: (
                 <Stack gap="xs">
                   <Text as="span" size="sm">
-                    {`Close #${issue.number} in Gitea?`}
+                    {`Close #${issue.number} on ${FORGE_NAMES[forge]}?`}
                     {working.length === 0
                       ? ''
                       : ` ${working.join(', ')} ${working.length === 1 ? 'keeps' : 'keep'} running.`}
@@ -244,6 +248,7 @@ const IssueList = ({
               key={issue.number}
               client={client}
               planet={planet}
+              forge={list.repository.forge}
               issue={issue}
               asking={asking === issue.number}
               onAsk={(ask) => setAsking(ask ? issue.number : undefined)}

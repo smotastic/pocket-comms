@@ -404,7 +404,7 @@ export const problems = {
       notFoundProblem({
         slug: 'pull-request-not-found',
         title: 'Pull request not found',
-        detail: `${error.owner}/${error.name} #${error.number} is not a pull request Gitea can read, or not one attached to this agent.`,
+        detail: `${error.owner}/${error.name} #${error.number} is not a pull request its forge can read, or not one attached to this agent.`,
       }),
     ),
   invalidPullRequest: (error: { readonly reason: string }) =>

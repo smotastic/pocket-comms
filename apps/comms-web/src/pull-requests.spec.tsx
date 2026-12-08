@@ -18,6 +18,7 @@ const pr = (
   number: number,
   extra: Partial<AttachedPullRequestView> = {},
 ): AttachedPullRequestView => ({
+  forge: 'gitea',
   owner: 'smotastic',
   name: 'pocket-comms',
   number,
@@ -141,6 +142,42 @@ describe('the attached pull requests', () => {
       'http://gitea.test/smotastic/pocket-comms/pulls/99',
     );
     expect(await axeViolations(document.body)).toEqual([]);
+  });
+
+  it("names a GitLab merge request's forge and links its files to GitLab's diffs page", async () => {
+    const mr = pr(12, {
+      forge: 'gitlab',
+      owner: 'group/sub',
+      url: 'https://gitlab.example.com/group/sub/app/-/merge_requests/12',
+    });
+    open([mr], [['group/sub/pocket-comms#12', changes(12, { pullRequest: mr })]]);
+
+    await userEvent.click(
+      within(await openMore()).getByRole('button', { name: /^pocket-comms #12/u }),
+    );
+
+    const sheet = await screen.findByRole('dialog', { name: 'group/sub/pocket-comms #12' });
+    expect(await within(sheet).findByRole('link', { name: 'Open in GitLab' })).toHaveProperty(
+      'href',
+      'https://gitlab.example.com/group/sub/app/-/merge_requests/12',
+    );
+    const files = within(sheet).getAllByRole('link', { name: /Open the file in GitLab/u });
+    expect(files.length).toBeGreaterThan(0);
+    expect(files[0]?.getAttribute('href')).toBe(
+      'https://gitlab.example.com/group/sub/app/-/merge_requests/12/diffs',
+    );
+  });
+
+  it('names no forge for a pull request kept before forges were known', async () => {
+    const old = pr(5, { forge: undefined });
+    open([old], [['smotastic/pocket-comms#5', changes(5, { pullRequest: old })]]);
+
+    await userEvent.click(
+      within(await openMore()).getByRole('button', { name: /^pocket-comms #5/u }),
+    );
+
+    const sheet = await screen.findByRole('dialog', { name: 'smotastic/pocket-comms #5' });
+    expect(await within(sheet).findByRole('link', { name: 'Open in the forge' })).toBeDefined();
   });
 
   it('says when the whole pull request is too large', async () => {

@@ -700,7 +700,11 @@ export default class PocketComms extends View {
           branch: issue.branch,
         })),
       );
-    } else this.issues.set(planet, `${planet} has no Gitea repository the app can read.`);
+    } else {
+      // The planet has no forge Pocket Comms reaches, or its CLI cannot reach it (spec 067).
+      const reason = outcome.value.reason === undefined ? '' : ` ${outcome.value.reason}`;
+      this.issues.set(planet, `${planet} has no forge Pocket Comms can reach.${reason}`);
+    }
   }
 
   /** Opens a planet and reads its open issues, or collapses it. */

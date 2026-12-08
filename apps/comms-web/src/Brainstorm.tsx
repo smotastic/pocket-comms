@@ -39,7 +39,7 @@ import { voiceLabels, voiceNotice } from './voice.js';
 
 // The brainstorm: one ongoing brainstorm with Pi, opened from the top bars. Pi proposes new issues
 // and edits of existing ones, and the owner decides on each. The owner's messages may attach
-// images, which go to Gitea with the proposals the owner chooses them for (spec 023). Pi's reply
+// images, which go to the planet's forge with the proposals the owner chooses them for (spec 023). Pi's reply
 // streams in, and each tool it runs shows as a row (spec 026).
 
 type Ready = Extract<BrainstormStateView, { readonly _tag: 'Ready' }>;
