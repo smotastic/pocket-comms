@@ -6,14 +6,11 @@ import {
   IssueNotFoundError,
   PullRequestNotFoundError,
   type IssueImage,
-  type PullRequestAddress,
 } from '@pocket-comms/comms-application';
 import {
   IN_PROGRESS_LABEL,
   IN_PROGRESS_LABEL_STYLE,
   isInProgressLabel,
-  parsePullRequestPath,
-  parseRemote,
   pullRequestState,
   type ChangedFile,
   type ChangedFileKind,
@@ -26,9 +23,7 @@ import {
 } from '@pocket-comms/comms-domain';
 import type * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
-import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
-import * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
 
 // Gitea's REST API (`/api/v1`) through `tea api` as `tea` is logged in on the machine (spec 067).

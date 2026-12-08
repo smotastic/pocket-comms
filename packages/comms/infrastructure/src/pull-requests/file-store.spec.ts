@@ -60,7 +60,13 @@ describe('the attached pull requests file store', () => {
     Effect.gen(function* () {
       const path = folder();
       mkdirSync(path, { recursive: true });
-      const { forge: _forge, host: _host, ...legacy } = lists['session-1'][0]!;
+      const legacy = {
+        owner: 'smotastic',
+        name: 'pocket-comms',
+        number: 99,
+        url: 'http://gitea.test/smotastic/pocket-comms/pulls/99',
+        attachedAt: 1,
+      };
       writeFileSync(
         join(path, 'pull-requests.json'),
         JSON.stringify({ version: 1, agents: { 'session-1': [legacy] } }),
