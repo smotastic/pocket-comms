@@ -394,6 +394,8 @@ export class FakeState extends Context.Service<
     /** The mission bot: whether it has a token, the repositories it may not push to, why it fails, and every call as `<method> <owner>/<name> [<detail>]`. */
     readonly bot: {
       configured: boolean;
+      /** Forge hosts with no bot token, though the bot has one for another host (spec 067). */
+      readonly noTokenHosts: Set<string>;
       readonly noPush: Set<string>;
       /** Repositories whose issues the bot's token may not write (no `write:issue`). */
       readonly noIssueWrite: Set<string>;
@@ -1159,11 +1161,13 @@ const missionBot = (fake: FakeState['Service']): MissionBotOutbound['Service'] =
     get configured() {
       return fake.bot.configured;
     },
+    configuredFor: (repository) =>
+      fake.bot.configured && !fake.bot.noTokenHosts.has(repository.host),
     settingsPath: '/release/mission/claude-settings.json',
     facts: (repository) =>
       Effect.sync(() =>
-        !fake.bot.configured
-          ? { _tag: 'NoToken' as const }
+        !fake.bot.configured || fake.bot.noTokenHosts.has(repository.host)
+          ? { _tag: 'NoToken' as const, host: repository.host }
           : {
               _tag: 'Read' as const,
               canPush: !fake.bot.noPush.has(name(repository)),
@@ -1479,6 +1483,7 @@ export const fakeLayer = () => {
         missionsFailure: undefined,
         bot: {
           configured: true,
+          noTokenHosts: new Set(),
           noPush: new Set(),
           noIssueWrite: new Set(),
           failure: undefined,

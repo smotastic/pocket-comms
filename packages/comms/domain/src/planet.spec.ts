@@ -283,6 +283,15 @@ describe('the effective autonomy level', () => {
 });
 
 describe('the mission bot check', () => {
+  it('names the forge host that needs a bot token', () => {
+    expect(check(read({ bot: { _tag: 'NoToken', host: 'github.com' } }), 'mission-bot')).toEqual({
+      check: 'mission-bot',
+      passed: false,
+      reason:
+        'Missions have no bot token for github.com: set its mission bot token in Settings, under The forge.',
+    });
+  });
+
   it('fails without a token, without push, and with the reason when Gitea cannot say', () => {
     expect(check(read({ bot: { _tag: 'NoToken' } }), 'mission-bot')).toEqual({
       check: 'mission-bot',

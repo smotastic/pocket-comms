@@ -52,7 +52,7 @@ describe('sending a mission', () => {
       expect(yield* send('app', 7, 'hop').pipe(Effect.flip)).toEqual(
         new MissionRefusedError({
           reason:
-            'Missions have no bot token: set the mission bot token of the forge host in Settings.',
+            'Missions have no bot token for gitea: set its mission bot token in Settings, under The forge.',
         }),
       );
       state.bot.configured = true;

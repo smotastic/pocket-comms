@@ -338,27 +338,33 @@ describe('PlanetsInbound.preflight', () => {
         check: 'mission-bot',
         passed: false,
         reason:
-          'Missions have no bot token: set the mission bot token of the forge host in Settings.',
+          'Missions have no bot token for gitea: set its mission bot token in Settings, under The forge.',
       });
       expect(preflight.autonomy).toEqual({ chosen: 'missions', effective: 'manual' });
     }).pipe(Effect.provide(layer())),
   );
 
-  it.effect('is no-go for missions on GitLab and GitHub, where the bot works not yet', () =>
+  it.effect('asks the bot of a GitLab planet, and names the host that has no bot token', () =>
     Effect.gen(function* () {
       const state = yield* FakeState;
       ready(state);
       state.origins.set('app', 'git@gitlab.test:owner/app.git');
       state.registry = { planets: [{ name: 'app', autonomy: 'missions' }] };
 
-      const preflight = yield* PlanetsInbound.use((inbound) => inbound.preflight('app'));
+      const withToken = yield* PlanetsInbound.use((inbound) => inbound.preflight('app', true));
+      expect(withToken.checks.find((check) => check.check === 'mission-bot')).toMatchObject({
+        passed: true,
+      });
+
+      state.bot.noTokenHosts.add('gitlab.test');
+      const preflight = yield* PlanetsInbound.use((inbound) => inbound.preflight('app', true));
 
       expect(preflight.checks[0]).toMatchObject({ check: 'forge', passed: true });
       expect(preflight.checks.find((check) => check.check === 'mission-bot')).toEqual({
         check: 'mission-bot',
         passed: false,
         reason:
-          'The mission bot works only on Gitea so far: missions and Autopilot on GitLab stay off until it reaches GitLab.',
+          'Missions have no bot token for gitlab.test: set its mission bot token in Settings, under The forge.',
       });
       expect(preflight.autonomy).toEqual({ chosen: 'missions', effective: 'manual' });
     }).pipe(Effect.provide(layer())),
