@@ -10,10 +10,10 @@ import { runCli, type CliRunner } from './cli.js';
 // (spec 067): `gh api --hostname <host>` for GitHub and `glab api --hostname <host>` for GitLab.
 // `--include` writes the status line and the headers before the body on stdout; both CLIs exit
 // with 1 on an answer of 400 or more and still print it. A JSON body goes in a private file of
-// its own, so no argument limit cuts a long issue text. No token passes through here: each CLI
-// uses its own login.
+// its own, so no argument limit cuts a long issue text. The owner's actions pass no token: each
+// CLI uses its own login. The mission bot passes its token in `env`, for that one command only.
 
-export type ApiMethod = 'GET' | 'PATCH' | 'POST' | 'PUT';
+export type ApiMethod = 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT';
 
 /** An answer of the forge: its status and its body. */
 export interface ApiAnswer {
@@ -48,6 +48,8 @@ export interface ApiCliOptions {
   readonly forgeName: string;
   readonly host: string;
   readonly run?: CliRunner;
+  /** More environment for every command, such as the mission bot's token (spec 067). */
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 const STATUS_LINE = /^HTTP\/\S+\s+(\d{3})/u;
@@ -69,7 +71,7 @@ export const splitAnswer = (output: Buffer): ApiAnswer | undefined => {
 const lastLine = (text: string) => text.trim().split('\n').at(-1)?.trim() ?? '';
 
 /** The API of `host` through `gh api` or `glab api`. */
-export const apiCli = ({ program, forgeName, host, run = runCli }: ApiCliOptions) => {
+export const apiCli = ({ program, forgeName, host, run = runCli, env }: ApiCliOptions) => {
   const unavailable = (reason: string) => new ForgeUnavailableError({ reason });
 
   const withBody = <A>(body: unknown, use: (args: ReadonlyArray<string>) => Effect.Effect<A>) =>
@@ -111,6 +113,7 @@ export const apiCli = ({ program, forgeName, host, run = runCli }: ApiCliOptions
           {
             timeoutMs: Duration.toMillis(Duration.fromInputUnsafe(deadline)),
             maxBytes: limit + HEADER_ROOM,
+            ...(env === undefined ? {} : { env }),
           },
         ),
       );

@@ -1,1 +1,1 @@
-export { layer, type BotTarget, type MissionBotOptions } from './layer.js';
+export { layer, type MissionBotOptions } from './layer.js';

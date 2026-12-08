@@ -125,19 +125,26 @@ export interface ServerOptions {
 /** The name of the forge's adapter group, as `LiveSettings` announces its new builds. */
 const FORGE = 'forge adapters';
 
+/** A Gitea the mission bot works on, its host, and the bot's token there. */
+interface BotTarget {
+  readonly url: string;
+  readonly host: string;
+  readonly token: Redacted.Redacted<string>;
+}
+
 /**
- * Where the mission bot works until it works on every forge (spec 067): the Gitea of the first
- * `tea` login whose host has a mission bot token, with that token.
+ * The Gitea of the first `tea` login whose host has a mission bot token, with that token: the
+ * memory core's mission bot (spec 056), and the host of missions kept before spec 067.
  */
 const botTargetOf = (
   logins: ReadonlyArray<TeaLogin>,
   tokens: Readonly<Record<string, string>>,
-): Option.Option<MissionBot.BotTarget> => {
+): Option.Option<BotTarget> => {
   const login = logins.find((each) => tokens[each.host] !== undefined);
   const token = login === undefined ? undefined : tokens[login.host];
   return login === undefined || token === undefined
     ? Option.none()
-    : Option.some({ url: login.url, token: Redacted.make(token) });
+    : Option.some({ url: login.url, host: login.host, token: Redacted.make(token) });
 };
 
 /** The brainstorm's settings under the names the agent package reads (ADR 0014). */
@@ -191,7 +198,12 @@ export const services = ({
           return Layer.mergeAll(
             Forge.layer({ detection, ...(forgeRun === undefined ? {} : { run: forgeRun }) }),
             MissionBot.layer({
-              target,
+              tokenFor: (host) => Option.map(Option.fromNullishOr(tokens[host]), Redacted.make),
+              anyToken: () => Object.keys(tokens).length > 0,
+              giteaUrlFor: (host) =>
+                detection.current().tea.logins.find((login) => login.host === host)?.url,
+              defaultHost: () => Option.getOrUndefined(target())?.host,
+              ...(forgeRun === undefined ? {} : { run: forgeRun }),
               stateDir,
               settingsPath: missionSettings,
               statusLine:
