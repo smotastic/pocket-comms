@@ -52,7 +52,7 @@
           "id": "current-work",
           "type": "block",
           "size": {
-            "px": 228
+            "px": 32
           },
           "content": {
             "mod": "pocket-comms",

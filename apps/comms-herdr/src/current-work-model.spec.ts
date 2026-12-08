@@ -4,6 +4,7 @@ import {
   answered,
   cardOf,
   EMPTY_WORK,
+  commsRefOf,
   focusOn,
   needsAsk,
   REFRESH_MS,
@@ -31,8 +32,8 @@ const ok = (value: Work): Outcome<Work> => ({ ok: true, value });
 const shown = (work: Work, agent = 't2b'): WorkState =>
   answered(focusOn(EMPTY_WORK, agent, 0), agent, ok(work), 0);
 
-describe('the current work card', () => {
-  it('shows the mission’s issue and its pull requests with their states', () => {
+describe('the current work line', () => {
+  it('shows the mission’s issue and one chip per pull request', () => {
     const card = cardOf(
       shown({
         issue: {
@@ -48,32 +49,19 @@ describe('the current work card', () => {
 
     expect(card).toEqual({
       agent: 'comms-fix-212',
-      lines: [
-        {
-          kind: 'issue',
-          number: '#212',
-          title: 'Relay Station times out',
-          source: 'from the mission',
-          url: `${G}/issues/212`,
-          readable: true,
-        },
-        {
-          kind: 'pull-request',
-          number: '#258',
-          title: 'fix: retry the ping',
-          state: 'open',
-          url: `${G}/pulls/258`,
-          readable: true,
-        },
-        {
-          kind: 'pull-request',
-          number: '#255',
-          title: 'test: slow',
-          state: 'merged',
-          url: `${G}/pulls/255`,
-          readable: true,
-        },
+      lead: {
+        kind: 'issue',
+        number: '#212',
+        title: 'Relay Station times out',
+        source: 'from the mission',
+        url: `${G}/issues/212`,
+        readable: true,
+      },
+      chips: [
+        { number: '#258', state: 'open', url: `${G}/pulls/258`, title: 'fix: retry the ping' },
+        { number: '#255', state: 'merged', url: `${G}/pulls/255`, title: 'test: slow' },
       ],
+      more: 0,
       note: undefined,
     });
   });
@@ -82,31 +70,20 @@ describe('the current work card', () => {
     const card = cardOf(
       shown({
         issue: { number: 251, url: `${G}/issues/251`, source: 'branch', title: 'PRs in Herdr' },
-        pullRequests: [pr(252, 'feat: card', 'open')],
-      }),
-      'x',
-    );
-
-    expect(card.lines[0]).toMatchObject({ number: '#251', source: 'from the branch name' });
-  });
-
-  it('says that the branch has no issue, and still lists the pull requests', () => {
-    const card = cardOf(shown({ pullRequests: [pr(249, 'feat: diff', 'merged')] }), 'x');
-
-    expect(card.lines[0]).toEqual({ kind: 'quiet', text: 'No issue for this branch' });
-    expect(card.lines[1]).toMatchObject({ kind: 'pull-request', number: '#249' });
-  });
-
-  it('says that no pull request is attached', () => {
-    const card = cardOf(
-      shown({
-        issue: { number: 251, url: `${G}/issues/251`, source: 'branch', title: 'PRs' },
         pullRequests: [],
       }),
       'x',
     );
 
-    expect(card.lines.at(-1)).toEqual({ kind: 'quiet', text: 'No pull request attached' });
+    expect(card.lead).toMatchObject({ number: '#251', source: 'from the branch name' });
+    expect(card.chips).toEqual([]);
+  });
+
+  it('says that the branch has no issue, and still shows the pull requests', () => {
+    const card = cardOf(shown({ pullRequests: [pr(249, 'feat: diff', 'merged')] }), 'x');
+
+    expect(card.lead).toEqual({ kind: 'quiet', text: 'No issue' });
+    expect(card.chips.map((chip) => chip.number)).toEqual(['#249']);
   });
 
   it('shows a pull request or an issue the forge cannot read by its number', () => {
@@ -126,32 +103,23 @@ describe('the current work card', () => {
       'x',
     );
 
-    expect(card.lines).toEqual([
+    expect(card.lead).toMatchObject({ title: 'The forge cannot read it', readable: false });
+    expect(card.chips).toEqual([
       {
-        kind: 'issue',
-        number: '#251',
-        title: 'The forge cannot read it',
-        source: 'from the branch name',
-        url: `${G}/issues/251`,
-        readable: false,
-      },
-      {
-        kind: 'pull-request',
         number: '#250',
-        title: 'The forge cannot read it',
         state: undefined,
         url: `${G}/pulls/250`,
-        readable: false,
+        title: 'The forge cannot read it',
       },
     ]);
   });
 
-  it('shows at most 4 pull requests and counts the others', () => {
+  it('shows at most 2 chips and counts the others', () => {
     const many = [260, 259, 257, 256, 254, 253].map((number) => pr(number, 't', 'open'));
     const card = cardOf(shown({ pullRequests: many }), 'x');
 
-    expect(card.lines.filter((line) => line.kind === 'pull-request')).toHaveLength(4);
-    expect(card.lines.at(-1)).toEqual({ kind: 'quiet', text: '+2 more' });
+    expect(card.chips).toHaveLength(2);
+    expect(card.more).toBe(4);
   });
 
   it('says that the focused terminal runs no agent', () => {
@@ -159,7 +127,9 @@ describe('the current work card', () => {
 
     expect(cardOf(state, undefined)).toEqual({
       agent: undefined,
-      lines: [{ kind: 'quiet', text: 'The focused terminal runs no agent' }],
+      lead: { kind: 'quiet', text: 'The focused terminal runs no agent' },
+      chips: [],
+      more: 0,
       note: undefined,
     });
   });
@@ -184,9 +154,11 @@ describe('when the card asks Pocket Comms', () => {
   it('forgets the last agent’s work when the focus moves, until the new answer comes', () => {
     const state = focusOn(shown({ pullRequests: [pr(1, 't', 'open')] }, 't2b'), 't2f', 10);
 
-    expect(cardOf(state, 'other').lines).toEqual([
-      { kind: 'quiet', text: 'Reading the current work…' },
-    ]);
+    expect(cardOf(state, 'other').lead).toEqual({
+      kind: 'quiet',
+      text: 'Reading the current work…',
+    });
+    expect(cardOf(state, 'other').chips).toEqual([]);
   });
 
   it('drops an answer for an agent that no longer has the focus', () => {
@@ -205,7 +177,7 @@ describe('when the card asks Pocket Comms', () => {
     );
 
     const card = cardOf(after, 'x');
-    expect(card.lines[1]).toMatchObject({ number: '#252' });
+    expect(card.chips[0]).toMatchObject({ number: '#252' });
     expect(card.note).toBe('Cannot reach Pocket Comms');
     expect(needsAsk(after, 't2b', REFRESH_MS + 1)).toBe(false);
   });
@@ -230,5 +202,12 @@ describe('when the card asks Pocket Comms', () => {
     );
 
     expect(cardOf(answered(failed, 't2b', ok({ pullRequests: [] }), 1), 'x').note).toBeUndefined();
+  });
+});
+
+describe('the agent the card asks for', () => {
+  it('is the address, without the machine a Herdr window on another computer puts first', () => {
+    expect(commsRefOf('t2b')).toBe('t2b');
+    expect(commsRefOf('mini/t2b')).toBe('t2b');
   });
 });

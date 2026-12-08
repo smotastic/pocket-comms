@@ -63,6 +63,7 @@ import { heroOf } from './hero-model.js';
 import {
   answered,
   cardOf,
+  commsRefOf,
   EMPTY_WORK,
   FOCUS_MS,
   focusOn,
@@ -403,7 +404,7 @@ export default class PocketComms extends View {
       });
       let outcome: Outcome<typeof CurrentWork.Type>;
       try {
-        outcome = await Promise.race([comms.currentWork(agent), late]);
+        outcome = await Promise.race([comms.currentWork(commsRefOf(agent)), late]);
       } catch (error) {
         outcome = { ok: false, notice: { kind: 'refused', text: misunderstood(error) } };
       } finally {
