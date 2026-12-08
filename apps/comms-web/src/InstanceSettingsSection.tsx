@@ -4,6 +4,7 @@ import {
   Form,
   Inline,
   Input,
+  SaveStatus,
   SectionHeader,
   SegmentedControl,
   Stack,
@@ -22,7 +23,8 @@ import { instanceSettingsKey, instanceSettingsQuery } from './comms-queries.js';
 
 // The instance's settings on the Settings screen (ADR 0028): one section per group. A plain
 // setting is edited in its group's form; a secret is never shown, only whether it is set, and can
-// be replaced or removed. A setting that needs a restart says so, with a Restart button.
+// be replaced or removed. A save says that it worked beside its Save button; a setting that needs
+// a restart says so there too, and the top of the section offers a Restart button.
 
 const GROUPS: ReadonlyArray<{
   readonly id: string;
@@ -95,6 +97,8 @@ const useChange = (client: CommsClient) => {
     onSuccess: (answer) => queryClient.setQueryData(instanceSettingsKey, answer),
   });
 };
+
+type Change = ReturnType<typeof useChange>;
 
 const STATUS_TEXT = {
   set: 'Set',
@@ -172,13 +176,30 @@ const SecretRow = ({
           )}
         </Inline>
       )}
+      {change.isSuccess ? (
+        <SaveStatus
+          state="saved"
+          label={change.variables.secrets?.[setting.key] === null ? 'Removed' : 'Saved'}
+        />
+      ) : null}
       {change.error === null ? null : <Alert>{reasonOf(change.error)}</Alert>}
     </Stack>
   );
 };
 
-/** The plain settings of one group in one form; only changed settings are sent. */
-const PlainForm = ({
+/** What a save of plain settings says: whether one of them waits for a restart. */
+const savedLabel = (change: Change, settings: ReadonlyArray<InstanceSettingView>) => {
+  const keys = Object.keys(change.variables?.values ?? {});
+  return settings.some((setting) => setting.needsRestart && keys.includes(setting.key))
+    ? 'Saved. Takes effect after a restart.'
+    : 'Saved';
+};
+
+/**
+ * The plain settings of one group in one form; only changed settings are sent. The save lives
+ * here, not in the form: a saved value starts the form again, and the save's answer stays.
+ */
+const PlainSettings = ({
   client,
   title,
   settings,
@@ -188,6 +209,31 @@ const PlainForm = ({
   readonly settings: ReadonlyArray<InstanceSettingView>;
 }) => {
   const change = useChange(client);
+  return (
+    <Stack gap="sm">
+      <PlainForm
+        // A new saved value starts the form again from it.
+        key={JSON.stringify(settings.map((setting) => setting.value ?? null))}
+        change={change}
+        title={title}
+        settings={settings}
+      />
+      {change.isSuccess ? <SaveStatus state="saved" label={savedLabel(change, settings)} /> : null}
+      {change.error === null ? null : <Alert>{reasonOf(change.error)}</Alert>}
+    </Stack>
+  );
+};
+
+/** The form of a group's plain settings. */
+const PlainForm = ({
+  change,
+  title,
+  settings,
+}: {
+  readonly change: Change;
+  readonly title: string;
+  readonly settings: ReadonlyArray<InstanceSettingView>;
+}) => {
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>(() =>
     Object.fromEntries(settings.map((setting) => [setting.key, setting.value ?? ''])),
   );
@@ -205,50 +251,47 @@ const PlainForm = ({
     setDrafts((current) => ({ ...current, [key]: value }));
   };
   return (
-    <Stack gap="sm">
-      <Form
-        aria-label={`${title} settings`}
-        onSubmit={(event: FormEvent) => {
-          event.preventDefault();
-          const values = changed();
-          if (Object.keys(values).length > 0) change.mutate({ values });
-        }}
-        actions={
-          <Button type="submit" pending={change.isPending} pendingLabel="Saving">
-            Save
-          </Button>
-        }
-      >
-        {settings.map((setting) => {
-          const label = labelOf(setting);
-          const hint = setting.needsRestart ? 'Takes effect after a restart.' : undefined;
-          if (setting.kind === 'choice' && setting.choices !== undefined) {
-            const options = setting.choices.map((choice) => ({ id: choice, label: choice }));
-            return (
-              <SegmentedControl
-                key={setting.key}
-                label={label}
-                options={options}
-                selected={drafts[setting.key] || setting.defaultValue || options[0]?.id || ''}
-                onSelect={(next) => edit(setting.key, next)}
-              />
-            );
-          }
+    <Form
+      aria-label={`${title} settings`}
+      onSubmit={(event: FormEvent) => {
+        event.preventDefault();
+        const values = changed();
+        if (Object.keys(values).length > 0) change.mutate({ values });
+      }}
+      actions={
+        <Button type="submit" pending={change.isPending} pendingLabel="Saving">
+          Save
+        </Button>
+      }
+    >
+      {settings.map((setting) => {
+        const label = labelOf(setting);
+        const hint = setting.needsRestart ? 'Takes effect after a restart.' : undefined;
+        if (setting.kind === 'choice' && setting.choices !== undefined) {
+          const options = setting.choices.map((choice) => ({ id: choice, label: choice }));
           return (
-            <Input
+            <SegmentedControl
               key={setting.key}
               label={label}
-              autoComplete="off"
-              {...(hint === undefined ? {} : { description: hint })}
-              placeholder={setting.defaultValue ?? 'Not set'}
-              value={drafts[setting.key] ?? ''}
-              onChange={(event) => edit(setting.key, event.target.value)}
+              options={options}
+              selected={drafts[setting.key] || setting.defaultValue || options[0]?.id || ''}
+              onSelect={(next) => edit(setting.key, next)}
             />
           );
-        })}
-      </Form>
-      {change.error === null ? null : <Alert>{reasonOf(change.error)}</Alert>}
-    </Stack>
+        }
+        return (
+          <Input
+            key={setting.key}
+            label={label}
+            autoComplete="off"
+            {...(hint === undefined ? {} : { description: hint })}
+            placeholder={setting.defaultValue ?? 'Not set'}
+            value={drafts[setting.key] ?? ''}
+            onChange={(event) => edit(setting.key, event.target.value)}
+          />
+        );
+      })}
+    </Form>
   );
 };
 
@@ -314,13 +357,7 @@ const Loaded = ({
             {group.about}
           </Text>
           {plain.length === 0 ? null : (
-            <PlainForm
-              // A new saved value starts the form again from it.
-              key={JSON.stringify(plain.map((setting) => setting.value ?? null))}
-              client={client}
-              title={group.title}
-              settings={plain}
-            />
+            <PlainSettings client={client} title={group.title} settings={plain} />
           )}
           {secrets.map((setting) => (
             <SecretRow key={setting.key} client={client} setting={setting} />

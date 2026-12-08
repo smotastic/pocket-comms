@@ -38,6 +38,51 @@ describe("Settings' instance settings", () => {
     );
   });
 
+  it('says that a save worked, and the form keeps the saved value', async () => {
+    const fake = open();
+    const user = userEvent.setup();
+    const machine = await screen.findByRole('form', { name: 'The machine settings' });
+
+    await user.click(within(machine).getByRole('radio', { name: 'hc' }));
+    await user.click(within(machine).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(fake.calls.changedInstanceSettings).toEqual([{ values: { multiplexer: 'hc' } }]),
+    );
+    expect(await screen.findByText('Saved')).toBeDefined();
+    const saved = screen.getByRole('form', { name: 'The machine settings' });
+    expect(within(saved).getByRole('radio', { name: 'hc' }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
+    expect(screen.queryByText('Restart')).toBeNull();
+  });
+
+  it('says beside the form when a saved setting needs a restart', async () => {
+    open();
+    const user = userEvent.setup();
+    const access = await screen.findByRole('form', { name: 'Access settings' });
+
+    await user.type(within(access).getByLabelText(/^Port/u), '4500');
+    await user.click(within(access).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Saved. Takes effect after a restart.')).toBeDefined();
+  });
+
+  it('says that a replaced secret was saved', async () => {
+    open();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Replace the Gitea token' }));
+    await user.type(screen.getByLabelText('New Gitea token'), 'new-token');
+    await user.click(
+      within(screen.getByRole('form', { name: 'Replace the Gitea token' })).getByRole('button', {
+        name: 'Save',
+      }),
+    );
+
+    expect(await screen.findByText('Saved')).toBeDefined();
+  });
+
   it('replaces and removes a secret without ever showing it', async () => {
     const fake = open();
     const user = userEvent.setup();

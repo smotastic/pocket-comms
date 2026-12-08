@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 import { InstanceSettingsOutbound } from '@pocket-comms/comms-application';
 import * as Context from 'effect/Context';
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import * as Layer from 'effect/Layer';
@@ -23,7 +24,7 @@ class Greeter extends Context.Service<
 
 const folder = () => join(mkdtempSync(join(tmpdir(), 'comms-live-')), 'settings');
 
-const greeterLayer = (builds: Array<string>, closed: Array<string>) =>
+const greeterLayer = (builds: Array<string>, closed: Array<string>, endless = false) =>
   reloading({
     name: 'greeter',
     select: (settings) => settings.speechModel ?? 'none',
@@ -32,23 +33,34 @@ const greeterLayer = (builds: Array<string>, closed: Array<string>) =>
         ? Layer.effect(Greeter, Effect.die('cannot build'))
         : Layer.effect(
             Greeter,
-            Effect.acquireRelease(
-              Effect.sync(() => {
-                builds.push(model);
-                return Greeter.of({
-                  name: Effect.succeed(model),
-                  greet: (who) => Effect.succeed(`${model} greets ${who}`),
-                  names: Stream.make(model),
-                  label: model,
-                });
-              }),
-              () => Effect.sync(() => closed.push(model)),
-            ),
+            Effect.gen(function* () {
+              const closing = Deferred.makeUnsafe<void>();
+              yield* Effect.addFinalizer(() =>
+                Effect.sync(() => closed.push(model)).pipe(
+                  Effect.andThen(Deferred.succeed(closing, undefined)),
+                ),
+              );
+              builds.push(model);
+              return Greeter.of({
+                name: Effect.succeed(model),
+                greet: (who) => Effect.succeed(`${model} greets ${who}`),
+                // An endless stream fails when its build closes, as a closed socket may.
+                names: endless
+                  ? Stream.concat(
+                      Stream.make(model),
+                      Stream.fromEffect(
+                        Deferred.await(closing).pipe(Effect.andThen(Effect.die(`${model} closed`))),
+                      ),
+                    )
+                  : Stream.make(model),
+                label: model,
+              });
+            }),
           ),
   });
 
-const setup = (builds: Array<string>, closed: Array<string>) =>
-  greeterLayer(builds, closed).pipe(
+const setup = (builds: Array<string>, closed: Array<string>, endless = false) =>
+  greeterLayer(builds, closed, endless).pipe(
     Layer.provideMerge(LiveSettings.layer('/home/me')),
     Layer.provideMerge(InstanceSettings.layerFile({ folder: folder() })),
   );
@@ -85,6 +97,23 @@ describe('reloading', () => {
       expect(builds).toEqual(['none', 'whisper']);
       expect((yield* LiveSettings).current().port).toBe(4500);
     }).pipe(Effect.provide(setup(builds, closed)));
+  });
+
+  it.effect('moves a running stream onto the new build', () => {
+    const builds: Array<string> = [];
+    const closed: Array<string> = [];
+    return Effect.gen(function* () {
+      const greeter = yield* Greeter;
+      const settings = yield* InstanceSettingsOutbound;
+      const seen = yield* greeter.names.pipe(Stream.take(3), Stream.runCollect, Effect.forkChild);
+      yield* settle;
+      yield* settings.save({ values: { speechModel: 'whisper' } });
+      yield* settle;
+      yield* settings.save({ values: { speechModel: 'parakeet' } });
+      yield* settle;
+      expect(yield* Fiber.join(seen)).toEqual(['none', 'whisper', 'parakeet']);
+      expect(closed).toEqual(['none', 'whisper']);
+    }).pipe(Effect.provide(setup(builds, closed, true)));
   });
 
   it.effect('keeps the old group when a new build fails', () => {

@@ -84,9 +84,8 @@ const ATTRIBUTION = { name: 'pocket-comms', url: 'https://github.com/smotastic/p
 
 export interface ServerOptions {
   /**
-   * The settings as the server starts. The settings that need a restart (the port, the
-   * multiplexer, the sockets and the database) are read from here; the others are read live from
-   * the settings folder (ADR 0028).
+   * The settings as the server starts. The settings that need a restart (the port and the
+   * database) are read from here; the others are read live from the settings folder (ADR 0028).
    */
   readonly settings: Settings;
   /** The home folder that holds the agents' session files, and the settings' defaults. */
@@ -148,7 +147,7 @@ const brainstormEnvironment = (settings: Settings, piAgentDir: string | undefine
 };
 
 /**
- * The adapters: Herdr or hc over its socket, session files below `home`, git below the projects
+ * The adapters: Herdr or hc over its socket (built again when the machine's settings change), session files below `home`, git below the projects
  * folder, Gitea over HTTP, Pi in process with the brainstorm's settings (ADR 0014), the stores in
  * `stateDir`, the logbook in its database when there is one, Web Push to the devices, the speech
  * service of voice messages when set up, and memory for the rest. The forge, the flight archive,
@@ -205,16 +204,26 @@ export const services = ({
       );
     },
   });
-  const multiplexerLayer = Layer.unwrap(
-    LiveSettings.use((liveSettings) => {
-      const agentArgs = () => liveSettings.current().agentArguments;
-      return Effect.succeed(
-        settings.multiplexer === 'hc'
-          ? Hc.layerSocket({ path: settings.hcSocket, agentArgs })
-          : Herdr.layerSocket({ path: settings.herdrSocket, agentArgs }),
-      );
-    }),
-  );
+  // A changed multiplexer or socket builds the multiplexer's adapter again, without a restart.
+  const multiplexerLayer = reloading({
+    name: 'multiplexer',
+    home,
+    select: (current) =>
+      current.multiplexer === 'hc'
+        ? { multiplexer: 'hc' as const, socket: current.hcSocket }
+        : { multiplexer: 'herdr' as const, socket: current.herdrSocket },
+    build: ({ multiplexer, socket }) =>
+      Layer.unwrap(
+        LiveSettings.use((liveSettings) => {
+          const agentArgs = () => liveSettings.current().agentArguments;
+          return Effect.succeed(
+            multiplexer === 'hc'
+              ? Hc.layerSocket({ path: socket, agentArgs })
+              : Herdr.layerSocket({ path: socket, agentArgs }),
+          );
+        }),
+      ),
+  });
   const repositoriesLayer = Layer.unwrap(
     LiveSettings.use((liveSettings) =>
       Effect.succeed(
