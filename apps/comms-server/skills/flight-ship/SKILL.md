@@ -31,12 +31,25 @@ Types: `feat` (behaviour a user or caller can observe) · `fix` · `refactor` ·
 
 ## Pull request
 
-1. Push only to `origin` (Gitea; a GitHub copy is a mirror). Never `--no-verify`.
-2. Open it with `tea` (`gh` does not work on Gitea); add `--login <name> --repo <owner>/<repo>`
-   when `tea` matches no login:
+1. Push only to `origin`, the planet's own remote. Never `--no-verify`.
+2. Open it on the planet's **forge**, the git host of its `origin`, with that forge's CLI as it is
+   logged in on this machine: `tea` on Gitea, `gh` on GitHub (GitHub Enterprise too), `glab` on
+   GitLab (a self-hosted GitLab too). The host of `origin` says which: `github.com` is GitHub,
+   `gitlab.com` is GitLab, and any other host is the forge whose CLI has a login for it (`tea
+logins list`, `gh auth status --hostname <host>`, `glab auth status --hostname <host>`); an ssh
+   alias names its real host in `ssh -G <alias>`. The base is the planet's default branch, never a
+   name you assume:
 
    ```bash
-   tea pulls create --head '<branch>' --base master --title '<title>' --description-file body.md
+   git remote set-head origin --auto >/dev/null
+   base="$(git symbolic-ref --short refs/remotes/origin/HEAD | sed 's#^origin/##')"
+   # Gitea; add --login <name> --repo <owner>/<repo> when tea matches no login:
+   tea pulls create --head '<branch>' --base "$base" --title '<title>' --description-file body.md
+   # GitHub:
+   gh pr create --head '<branch>' --base "$base" --title '<title>' --body-file body.md
+   # GitLab:
+   glab mr create --source-branch '<branch>' --target-branch "$base" --title '<title>' \
+     --description "$(cat body.md)" --yes
    ```
 
    The body has `## TL;DR`, `## Impact` (migrations, breaking changes, risks, follow-ups, the
@@ -69,11 +82,16 @@ Types: `feat` (behaviour a user or caller can observe) · `fix` · `refactor` ·
   When any step fails, the checkout stays: fix the cause and run the block again. Never remove a
   checkout with commits that are not pushed.
 
+- Wait for CI on the forge: `gh pr checks <number> --watch` on GitHub, `glab ci status` on the
+  branch on GitLab, and the commit status of the branch's head on Gitea (`tea api
+repos/<owner>/<repo>/commits/<sha>/status`).
 - When CI is green and no stop of the flight rules is open, squash-merge. The title becomes the
   commit on the default branch:
 
   ```bash
-  tea pulls merge <number> --style squash --title '<title>'
+  tea pulls merge <number> --style squash --title '<title>'   # Gitea
+  gh pr merge <number> --squash --subject '<title>'            # GitHub
+  glab mr merge <number> --squash --squash-message '<title>' --yes   # GitLab
   ```
 
 - A branch behind the default branch is updated by merging the default branch into it, never by
