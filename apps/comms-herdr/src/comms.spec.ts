@@ -55,6 +55,26 @@ describe('comms through the typed client over Herdr', () => {
     expect(tailnet.calls[0]?.options?.headers?.['authorization']).toBeUndefined();
   });
 
+  it("reads an agent's current work, and a refusal of an unknown agent", async () => {
+    const work = {
+      issue: { number: 251, url: 'http://localhost:3000/o/r/issues/251', source: 'branch' },
+      pullRequests: [
+        { owner: 'o', name: 'r', number: 252, url: 'http://localhost:3000/o/r/pulls/252' },
+      ],
+    };
+    const { fetch } = herdr({
+      '/api/v1/agents/t2b/work': { status: 200, body: work },
+      '/api/v1/agents/t9/work': {
+        status: 404,
+        body: problem(404, 'agent-not-found', 'Agent not found', 'No agent t9.'),
+      },
+    });
+    const comms = makeComms(BASE, fetch);
+
+    expect(await comms.currentWork('t2b')).toEqual({ ok: true, value: work });
+    expect(await comms.currentWork('t9')).toMatchObject({ ok: false, notice: { kind: 'refused' } });
+  });
+
   it('reads the missions', async () => {
     const { fetch } = herdr({
       '/api/v1/missions': { status: 200, body: { queue: [MISSION], log: [], newCount: 0 } },
