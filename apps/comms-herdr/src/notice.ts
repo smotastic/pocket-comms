@@ -12,7 +12,12 @@ export interface Notice {
 
 export type Outcome<A> =
   | { readonly ok: true; readonly value: A }
-  | { readonly ok: false; readonly notice: Notice };
+  | {
+      readonly ok: false;
+      readonly notice: Notice;
+      /** The message of each field a validation problem names (spec 065, requirement 7). */
+      readonly fields?: Readonly<Record<string, string>>;
+    };
 
 const hasTitle = (
   error: unknown,
@@ -35,6 +40,21 @@ export const noticeOf = (baseUrl: string, error: unknown): Notice => {
   }
   if (hasTitle(error)) return { kind: 'refused', text: error.detail ?? error.title };
   return { kind: 'refused', text: misunderstood(error) };
+};
+
+/** The fields a validation problem names, each with its first message; none for other errors. */
+export const fieldsOf = (error: unknown): Readonly<Record<string, string>> | undefined => {
+  if (typeof error !== 'object' || error === null || !('errors' in error)) return undefined;
+  if (!Array.isArray(error.errors)) return undefined;
+  const fields: Record<string, string> = {};
+  const errors: ReadonlyArray<unknown> = error.errors;
+  for (const one of errors) {
+    if (typeof one !== 'object' || one === null) continue;
+    if (!('field' in one) || !('message' in one)) continue;
+    if (typeof one.field !== 'string' || typeof one.message !== 'string') continue;
+    fields[one.field] ??= one.message;
+  }
+  return Object.keys(fields).length === 0 ? undefined : fields;
 };
 
 /** The line for an answer or an error the mod cannot read, with the error's first words. */

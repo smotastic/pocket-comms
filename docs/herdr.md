@@ -19,6 +19,12 @@ two rows: the neon sign and Hide, then the tabs BRAINSTORM, PLANETS, MISSIONS an
   **Details**, which opens the planet dialog: preflight with each check and its reason, the
   autonomy level with its control (manual, missions, autopilot), the deploy checks and apps, the
   planet's missions, its agents and its open issues with the start panel. Esc or Close shuts it.
+  **+ Task** on a planet's header, or in its planet dialog, opens the **New task** dialog of that
+  planet, as the web app's New task: type the task (its first line is the title), check the
+  branch (made from the task until you edit it), choose Claude, Pi or No agent and the model, and
+  press **Create**. "What happens" says what Create does. A field Pocket Comms refuses shows its
+  reason under it. After Create the dialog shows the branch, the worktree and whether the agent
+  got the task; **Go to it** shows the new space in Herdr. Images cannot go with the task here.
 - **Missions:** Mission Control: the running mission, the queue in its order and the newest 10 of
   the mission log, with Remove, Resume, Abort, Deploy and Resume planet where the web app offers
   them. Each asks for a confirmation first.

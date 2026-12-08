@@ -18,6 +18,8 @@ export interface MissionsScreen {
   readonly togglePlanet: (planet: string, cx: Context) => void;
   /** Opens the planet's dialog (spec 063). */
   readonly openPlanet: (planet: string, cx: Context) => void;
+  /** Opens the planet's New task dialog (spec 065). */
+  readonly newTask: (planet: string, cx: Context) => void;
   /** The issue whose start panel is open, and its notes. */
   readonly startKey: string | undefined;
   readonly notes: TextareaState | undefined;
@@ -204,6 +206,13 @@ const planetSection = (screen: MissionsScreen, planet: PlanetRow): Element => {
         )
         .when(Array.isArray(issues), (el) =>
           el.child(div().text_size(11).text_color(NEON.label).child(String(list.length))),
+        )
+        .child(
+          button(`task-${planet.name}`, '+ Task', 'secondary', (cx) => {
+            // As Details: the button opens the dialog only, not the planet.
+            cx.stop_propagation();
+            screen.newTask(planet.name, cx);
+          }),
         )
         .child(
           button(`details-${planet.name}`, 'Details', 'quiet', (cx) => {

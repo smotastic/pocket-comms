@@ -15,6 +15,7 @@ import {
   run,
   window as appWindow,
   shared,
+  spaces,
   writeTextFile,
 } from 'herdr';
 import { type Scene, SCENES, sceneOf, withScene } from './scenes.js';
@@ -30,7 +31,24 @@ import {
 import { controlOf, type MissionAction } from './mission-control-model.js';
 import { agentsOf, missionsOf } from './planet-model.js';
 import { planetDialog } from './ui/planet-dialog.js';
-import type { Overview, Preflight } from '@pocket-comms/comms-contract';
+import type { ModelSettings, Overview, Preflight, TaskCreated } from '@pocket-comms/comms-contract';
+import {
+  type AgentChoice,
+  branchOf,
+  canCreate,
+  EMPTY_FORM,
+  modelOptions,
+  type NewTaskForm,
+  placeFields,
+  requestOf,
+  resultLines,
+  spaceFor,
+  whatHappens,
+  withAgent,
+  withBranch,
+  withTask,
+} from './new-task-model.js';
+import { taskDialog } from './ui/task-dialog.js';
 import { controlTab } from './ui/control-tab.js';
 import { logTab } from './ui/log-tab.js';
 import { heroOf } from './hero-model.js';
@@ -134,6 +152,17 @@ export default class PocketComms extends View {
   /** The issue whose start panel is open, and its notes. */
   private startKey: string | undefined;
   private notes: TextareaState | undefined;
+  /** The planet this view shows a New task dialog for (props.mode "task", spec 065), else none. */
+  private taskMode: string | undefined;
+  private taskForm: NewTaskForm = EMPTY_FORM;
+  private taskInput: TextareaState | undefined;
+  private branchInput: InputState | undefined;
+  private modelSettings: typeof ModelSettings.Type | undefined;
+  private taskFields: Readonly<Record<string, string>> = {};
+  private created: typeof TaskCreated.Type | undefined;
+  /** The model choices could not be read: Default is all the dialog offers. */
+  private modelsFailed = false;
+  private goNotice: string | undefined;
 
   override init(_props: unknown, cx: AsyncContext) {
     // The hero reads only Herdr's live agents: no server, no reads.
@@ -143,6 +172,10 @@ export default class PocketComms extends View {
     if (propOf(props(), 'mode') === 'planet' && planet !== undefined) this.planetMode = planet;
     this.server = serverOf(props()) ?? (checking() ? CHECK_SERVER : undefined);
     if (this.server === undefined) return;
+    if (propOf(props(), 'mode') === 'task' && planet !== undefined) {
+      this.initTask(planet, cx);
+      return;
+    }
     this.input = InputState.new({ placeholder: 'Tell Pi an idea…' });
     this.input.on('change', () => {
       this.text = this.input?.value() ?? '';
@@ -166,7 +199,155 @@ export default class PocketComms extends View {
     this.timer?.cancel();
     this.input?.release();
     this.notes?.release();
+    this.taskInput?.release();
+    this.branchInput?.release();
     await this.comms?.dispose();
+  }
+
+  /**
+   * The New task dialog: the task and branch fields, and the model choices read once. The branch
+   * follows the task until the owner types in it (requirement 4).
+   */
+  private initTask(planet: string, cx: AsyncContext) {
+    this.taskMode = planet;
+    const task = TextareaState.new({
+      placeholder: 'What should be done? The first line becomes the title.',
+      rows: 5,
+    });
+    task.set_auto_grow(5, 14);
+    const branch = InputState.new({ placeholder: 'Made from the task' });
+    task.on('change', (_event, cx) => {
+      this.taskForm = withTask(this.taskForm, task.value());
+      this.edited('task');
+      if (this.taskForm.branch === undefined) branch.set_value(branchOf(this.taskForm));
+      cx.notify();
+    });
+    branch.on('change', (_event, cx) => {
+      const value = branch.value();
+      // The branch set from the task is not the owner's edit.
+      if (this.taskForm.branch === undefined && value === branchOf(this.taskForm)) return;
+      this.taskForm = withBranch(this.taskForm, value);
+      this.edited('branch');
+      cx.notify();
+    });
+    this.taskInput = task;
+    this.branchInput = branch;
+    if (checking()) return;
+    task.focus();
+    const comms = makeComms(this.server ?? '', herdrFetchOf(globalThis), tokenOf(props()));
+    this.comms = comms;
+    cx.spawn(async (cx) => {
+      const outcome = await comms.models();
+      if (outcome.ok) this.modelSettings = outcome.value;
+      else this.modelsFailed = true;
+      cx.notify();
+    });
+  }
+
+  /** An edited field drops its refusal, and the failure above the fields goes with it. */
+  private edited(...names: ReadonlyArray<string>) {
+    const fields = { ...this.taskFields };
+    for (const name of names) delete fields[name];
+    this.taskFields = fields;
+    this.notices.delete('task');
+  }
+
+  /** Opens a planet's New task dialog over the window (spec 065, requirements 1 and 2). */
+  private openTask(planet: string) {
+    const token = tokenOf(props());
+    openOverlay({
+      mod: 'pocket-comms',
+      kind: 'dialog',
+      width: 560,
+      height: 0.8,
+      props: {
+        mode: 'task',
+        planet,
+        server: this.server,
+        ...(token === undefined ? {} : { token }),
+      },
+    });
+  }
+
+  /** Closes the dialog this view is, if it is one. */
+  private closeSelf() {
+    const overlay = propOf(props(), 'overlay');
+    if (overlay !== undefined) closeOverlay(overlay);
+  }
+
+  /** Sends the new task once; a refused field shows under it, the typed text stays. */
+  private createTask(cx: Context) {
+    const planet = this.taskMode;
+    if (planet === undefined || !canCreate(this.taskForm)) return;
+    const request = requestOf(planet, this.taskForm);
+    this.taskFields = {};
+    this.act(
+      cx,
+      'task',
+      (comms) => comms.createTask(request),
+      (outcome) => {
+        if (outcome.ok) this.created = outcome.value;
+        else this.taskFields = outcome.fields ?? {};
+      },
+    );
+  }
+
+  /** Shows the new task's space in Herdr and closes the dialog; Herdr never moves by itself. */
+  private goToTask(cx: Context) {
+    const created = this.created;
+    if (created === undefined) return;
+    const id = spaceFor(spaces(), created);
+    if (id === undefined) {
+      this.goNotice =
+        'The new space is not in this Herdr window yet; it shows in the sidebar soon.';
+      cx.notify();
+      return;
+    }
+    run('space.select', { id });
+    this.closeSelf();
+  }
+
+  private renderTask(planet: string) {
+    const task = this.taskInput;
+    const branch = this.branchInput;
+    if (task === undefined || branch === undefined) return div();
+    // A refused field shows under its field; the failure above the fields names only the rest.
+    const placed = placeFields(this.taskFields);
+    const failed = this.notices.get('task');
+    const notice =
+      failed === undefined || Object.keys(this.taskFields).length === 0
+        ? failed
+        : placed.rest.length === 0
+          ? undefined
+          : { kind: failed.kind, text: placed.rest.join(' ') };
+    return taskDialog({
+      planet,
+      form: this.taskForm,
+      task,
+      branch,
+      models: modelOptions(this.modelSettings, this.taskForm.agent),
+      whatHappens: whatHappens(planet, this.taskForm, this.modelSettings),
+      canCreate: canCreate(this.taskForm),
+      creating: this.busy.has('task'),
+      notice,
+      fields: placed.shown,
+      modelsFailed: this.modelsFailed,
+      result: this.created === undefined ? undefined : resultLines(this.created),
+      goNotice: this.goNotice,
+      chooseAgent: (agent: AgentChoice, cx) => {
+        this.taskForm = withAgent(this.taskForm, agent);
+        this.edited('agent', 'model');
+        cx.notify();
+      },
+      chooseModel: (model, cx) => {
+        this.taskForm = { ...this.taskForm, model };
+        this.edited('model');
+        cx.notify();
+      },
+      create: (cx) => this.createTask(cx),
+      goToIt: (cx) => this.goToTask(cx),
+      close: () => this.closeSelf(),
+    });
   }
 
   /** Reads (when asked), then sets the next tick; a read that throws does not stop the ticks. */
@@ -187,7 +368,7 @@ export default class PocketComms extends View {
 
   private async read() {
     const comms = this.comms;
-    if (comms === undefined || this.closed) return;
+    if (comms === undefined || this.closed || this.taskMode !== undefined) return;
     if (this.planetMode !== undefined) {
       await this.readPlanet(comms, this.planetMode);
       return;
@@ -612,6 +793,7 @@ export default class PocketComms extends View {
       notices: this.notices,
       togglePlanet: (planet, cx) => this.togglePlanet(cx, planet),
       openPlanet: (planet) => this.openPlanet(planet),
+      newTask: (planet) => this.openTask(planet),
       startKey: this.startKey,
       notes: this.notes,
       toggleStart: (planet, number, cx) => this.toggleStart(cx, planet, number),
@@ -638,9 +820,11 @@ export default class PocketComms extends View {
       notice: this.notice,
       notices: this.notices,
       choose: (level, cx) => this.chooseLevel(cx, planet, level),
-      close: () => {
-        const overlay = propOf(props(), 'overlay');
-        if (overlay !== undefined) closeOverlay(overlay);
+      close: () => this.closeSelf(),
+      // The New task dialog takes this one's place (requirement 2).
+      newTask: () => {
+        this.openTask(planet);
+        this.closeSelf();
       },
       rows,
     });
@@ -673,6 +857,7 @@ export default class PocketComms extends View {
 
   override render() {
     if (this.hero) return heroView(heroOf(agents().map((agent) => agent.status)));
+    if (this.taskMode !== undefined) return this.renderTask(this.taskMode);
     if (this.planetMode !== undefined) return this.renderPlanet(this.planetMode);
     const root = v_flex().size_full().relative().bg(NEON.veil).text_color(NEON.text);
     if (this.server === undefined || this.input === undefined) {
