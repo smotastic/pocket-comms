@@ -37,10 +37,10 @@
     "input": "#5d58a8",
     "muted": "#aaa6dc",
     "dim": "#5d58a8",
-    "working": "#3df0ff",
-    "blocked": "#ffc857",
-    "done": "#3dffa8",
-    "idle": "#5d58a8",
+    "working": "#ffc857",
+    "blocked": "#f0529c",
+    "done": "#3df0ff",
+    "idle": "#3df0ff",
     "unknown": "#3a2a6b"
   }
 }
