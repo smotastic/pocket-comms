@@ -30,6 +30,7 @@ import type {
 } from './comms-client.js';
 import { issuesKey, issuesQuery, overviewQuery, planetsQuery } from './comms-queries.js';
 import { CloseIssue } from './CloseIssue.js';
+import { FORGE_NAMES } from './forge-names.js';
 import { SendOnMission } from './SendOnMission.js';
 import { ImplementIssue } from './ImplementIssue.js';
 import { groupIssues, shownLabels } from './issue-groups.js';
@@ -43,9 +44,6 @@ import { ago } from './since.js';
 import { StartAgentSheet, type WorktreeToStart } from './StartAgentSheet.js';
 import { startedNotice } from './started.js';
 import { StatusBadge } from './StatusBadge.js';
-
-/** The forge's name as the app shows it (spec 067). */
-const FORGE_NAMES = { gitea: 'Gitea', github: 'GitHub', gitlab: 'GitLab' } as const;
 
 export interface PlanetPageProps {
   readonly client: CommsClient;
@@ -342,6 +340,7 @@ export const PlanetPage = ({
       <CloseIssue
         client={client}
         planet={planet}
+        forge={repository?.forge}
         issue={closing}
         onClose={() => setClosing(undefined)}
         onClosed={(number) => {

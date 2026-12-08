@@ -1,6 +1,6 @@
 # ADR 0025 — A standalone install from a release tarball and one configuration file
 
-- **Status:** Accepted (amended by [ADR 0028](0028-settings-live-in-the-settings-folder-with-encrypted-secrets.md) and [ADR 0029](0029-local-access-with-a-login-link-next-to-tailscale.md))
+- **Status:** Accepted (amended by [ADR 0028](0028-settings-live-in-the-settings-folder-with-encrypted-secrets.md) and [ADR 0029](0029-local-access-with-a-login-link-next-to-tailscale.md) and [ADR 0031](0031-each-planets-forge-comes-from-its-origin-and-is-reached-through-its-cli.md))
 - **Date:** 2026-12-03
 - **Related:** ADR 0015; ADR 0020 (amended); ADR 0022; ADR 0024; spec 044
   (`pocket-comms/044-standalone-install` in the flight archive);
@@ -18,6 +18,11 @@
 > the allowed login into the settings folder. Tailscale is optional: the login link and the local
 > access token let in the machine itself (ADR 0029), so `COMMS_ALLOWED_LOGIN` is no longer
 > required.
+
+> **Amendment (2026-12-08, ADR 0031, spec 067).** An instance has no Gitea URL any more: each
+> planet's forge comes from its `origin`, and the machine needs the forge CLIs of its planets,
+> logged in (`tea login add`, `gh auth login`, `glab auth login`). The release tarball is still
+> attached to the home server's Gitea release.
 
 ## TL;DR
 

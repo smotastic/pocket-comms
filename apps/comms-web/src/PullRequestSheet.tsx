@@ -12,8 +12,9 @@ import {
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AttachedPullRequestView, CommsClient, PullRequestRef } from './comms-client.js';
 import { pullRequestChangesQuery, pullRequestsKey } from './comms-queries.js';
+import { forgeName } from './forge-names.js';
 import {
-  CODE_DIFF_LABELS,
+  codeDiffLabels,
   pullRequestDetail,
   pullRequestTitle,
   toCodeDiffFile,
@@ -57,7 +58,7 @@ const OpenSheet = ({
     ...pullRequestChangesQuery(client, agentRef, pullRequest),
     placeholderData: keepPreviousData,
   });
-  // The changes carry the pull request as Gitea has it now, so the header follows a Refresh.
+  // The changes carry the pull request as its forge has it now, so the header follows a Refresh.
   const current = changes.data?.pullRequest ?? listed;
   const title = pullRequestTitle(pullRequest);
   const refresh = () => {
@@ -89,7 +90,7 @@ const OpenSheet = ({
       notices={
         current === undefined ? null : (
           <LinkButton href={current.url} external variant="secondary" size="sm">
-            Open in Gitea
+            {`Open in ${forgeName(current.forge)}`}
           </LinkButton>
         )
       }
@@ -111,9 +112,9 @@ const OpenSheet = ({
           <CodeDiff
             label={`Changes of ${title}`}
             files={changes.data.files.map((file) =>
-              toCodeDiffFile(file, changes.data.pullRequest.url),
+              toCodeDiffFile(file, changes.data.pullRequest.url, changes.data.pullRequest.forge),
             )}
-            labels={CODE_DIFF_LABELS}
+            labels={codeDiffLabels(changes.data.pullRequest.forge)}
           />
         </Stack>
       )}
@@ -122,7 +123,7 @@ const OpenSheet = ({
 };
 
 /**
- * A pull request's changed files and diff (spec 031), read from Gitea: a sheet from the bottom over
+ * A pull request's changed files and diff (spec 031), read from its forge: a sheet from the bottom over
  * the conversation, which stays where it was. Refresh reads the changes and the pull request again.
  */
 export const PullRequestSheet = ({ pullRequest, ...props }: PullRequestSheetProps) =>

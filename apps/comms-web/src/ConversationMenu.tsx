@@ -22,7 +22,7 @@ export interface MenuPullRequests {
   readonly list: ReadonlyArray<AttachedPullRequestView>;
   /** Opens the pull request's changes. */
   readonly onOpen: (pullRequest: AttachedPullRequestView) => void;
-  /** Removes it from the agent's list; Gitea does not change. */
+  /** Removes it from the agent's list; the forge does not change. */
   readonly onRemove: (pullRequest: AttachedPullRequestView) => Promise<void>;
 }
 
@@ -49,7 +49,7 @@ const RemoveConfirmation = ({
     >
       <Stack gap="sm">
         <Text tone="muted">
-          It leaves this conversation in pocket-comms. The pull request stays as it is in Gitea.
+          It leaves this conversation in pocket-comms. The pull request stays as it is on its forge.
         </Text>
         {failure === undefined ? null : <Alert>{failure}</Alert>}
         <Button variant="secondary" onClick={onCancel}>

@@ -103,6 +103,12 @@ One git repository the owner works on and has registered with Mission Control; t
 repositories below the projects root that are not registered are not planets.
 _Avoid_: project, repository (in prose, for a planet), repo, workspace group
 
+**Forge**:
+The git host of a planet's `origin` (Gitea, GitHub or GitLab, also GitHub Enterprise and a
+self-hosted GitLab) and the CLI that reaches it: `tea`, `gh` or `glab`, logged in on the machine.
+It holds the planet's issues, pull requests and CI (ADR 0031).
+_Avoid_: the app's Gitea, provider, remote (that is git's name for one repository)
+
 **Workspace**:
 One place where agents run, usually on a worktree of a planet; workspaces without a planet fall
 under **Other**.
@@ -130,7 +136,7 @@ The worktrees and agents working on one issue's branch.
 _Avoid_: issue branch, progress
 
 **Pull request**:
-A proposed change to a planet on the app's Gitea, with its changed files.
+A proposed change to a planet on its forge, with its changed files; on GitLab, a merge request.
 _Avoid_: PR, MR, merge request (in prose)
 
 **Attached pull request**:
@@ -174,7 +180,8 @@ The missions waiting for their turn.
 _Avoid_: countdown, backlog, queue (unqualified)
 
 **Mission bot**:
-The Gitea user as whom every mission commits, pushes, comments and merges.
+The forge user as whom every mission on a forge host commits, pushes, comments and merges; one per
+forge host, each with its own token (ADR 0031).
 _Avoid_: bot account, service user, agent user
 
 **Held mission**:
@@ -287,7 +294,7 @@ _Avoid_: brain, second brain, knowledge base, vault
 **Git host**:
 The server software that holds the memory core's repository: Gitea, GitHub or GitLab, also
 self-hosted. The owner chooses it in Settings, with the repository and a token (spec 056).
-_Avoid_: forge (that is the instance's Gitea), provider, remote
+_Avoid_: forge (that is a planet's git host), provider, remote
 
 **Entry**:
 One Markdown file in the memory core; its kind is **to-do** or **note**.
@@ -336,7 +343,8 @@ _Avoid_: client, subscriber, device (for the pocket buddy)
 
 **Instance**:
 One running Pocket Comms with its own settings folder, state folder, logbook, flight archive and
-memory core; instances share nothing. An instance without a Gitea URL has no forge.
+memory core; instances share nothing. Its planets' forges come from their origins and the forge
+CLIs logged in on its machine (ADR 0031).
 _Avoid_: deployment, server (for the whole install), tenant
 
 **Release tarball**:

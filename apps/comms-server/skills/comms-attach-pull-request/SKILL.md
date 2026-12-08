@@ -1,6 +1,6 @@
 ---
 name: comms-attach-pull-request
-description: Attach a Gitea pull request to this agent's pocket-comms conversation, so the owner can read its changes on their phone. Use right after creating a pull request, or when the owner asks to attach an existing one. Needs to run inside Herdr or hc.
+description: Attach a pull request (a GitLab merge request too) of a planet's forge to this agent's pocket-comms conversation, so the owner can read its changes on their phone. Use right after creating a pull request, or when the owner asks to attach an existing one. Needs to run inside Herdr or hc.
 ---
 
 # Attach a pull request to this agent's pocket-comms conversation
@@ -10,14 +10,17 @@ conversation, with their changed files and diff. Attach each pull request you cr
 existing one the owner asks you to attach. Attaching the same one again changes nothing, so it is
 safe to repeat.
 
-Only pull requests on the app's Gitea can be attached (spec 031 of pocket-comms).
+Pull requests on any planet's forge can be attached: Gitea, GitHub or GitLab (spec 031, spec 067 of
+pocket-comms). A GitLab merge request counts as a pull request here.
 
 ## Attach
 
-Run this once per pull request, with its Gitea page as `PR_URL`:
+Run this once per pull request, with its page on the planet's forge as `PR_URL`, such as
+`https://<gitea>/<owner>/<repo>/pulls/<number>`, `https://github.com/<owner>/<repo>/pull/<number>`
+or `https://<gitlab>/<group>/<sub>/<repo>/-/merge_requests/<number>`:
 
 ```sh
-PR_URL='http://localhost:3000/<owner>/<repo>/pulls/<number>'
+PR_URL='<the pull request page on the planet'"'"'s forge>'
 # The server: COMMS_URL, else this machine's own with the local access token, else Tailscale.
 settings="${COMMS_SETTINGS_DIR:-$HOME/.config/pocket-comms}"
 auth=()
@@ -60,12 +63,12 @@ The first line is the HTTP status, then the body.
 
 - `200`: attached. The body is the pull request with its `title` and `state`. Tell the owner in
   one line, such as "Attached owner/repo #12 to this conversation in pocket-comms."
-- `422`: the address is not a pull request on the app's Gitea. Its `errors[0].message` says why.
-- `404`: Gitea has no such pull request, or the app cannot read it; or the agent is unknown.
-- `409`: this agent has no conversation, already has 20 pull requests attached, or the server has
-  no Gitea token set up.
+- `422`: the address is not a pull request on a planet's forge. Its `errors[0].message` says why.
+- `404`: the forge has no such pull request, or the app cannot read it; or the agent is unknown.
+- `409`: this agent has no conversation, already has 20 pull requests attached, or the forge's CLI
+  on the server's machine is missing or not logged in for the forge's host.
 - `403`: the request did not come through the owner's tailnet login.
-- `503`: Gitea or the server's state cannot be reached now.
+- `503`: the forge or the server's state cannot be reached now.
 
 On any status but `200`, do not retry and do not work around it: tell the owner the status and the
 body's `detail` (or `errors[0].message`), and carry on with your task.
@@ -75,5 +78,5 @@ body's `detail` (or `errors[0].message`), and carry on with your task.
 - `COMMS_URL` overrides the server's address, such as `https://host.tailnet.ts.net`. Without it, on the server's own machine the skill uses `127.0.0.1` with the local access token of the settings folder (`COMMS_SETTINGS_DIR`, default `~/.config/pocket-comms`); elsewhere
   the address is this machine's tailnet name.
 - Through Tailscale the request carries no token: the owner's Tailscale login is the access
-  check; on the server's own machine it sends the local access token. The server reads Gitea
-  with its own token.
+  check; on the server's own machine it sends the local access token. The server reads the forge
+  through the forge's CLI (`tea`, `gh` or `glab`) as it is logged in on the server's machine.

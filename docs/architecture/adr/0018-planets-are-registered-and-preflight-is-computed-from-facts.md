@@ -1,9 +1,14 @@
 # ADR 0018 — Planets are registered, and preflight is computed from facts
 
-- **Status:** Accepted (amended by [ADR 0022](0022-a-planet-declares-its-profile-and-an-instance-configures-the-rest.md) and [ADR 0024](0024-the-logbook-lives-in-postgresql.md))
+- **Status:** Accepted (amended by [ADR 0022](0022-a-planet-declares-its-profile-and-an-instance-configures-the-rest.md) and [ADR 0024](0024-the-logbook-lives-in-postgresql.md) and [ADR 0031](0031-each-planets-forge-comes-from-its-origin-and-is-reached-through-its-cli.md))
 - **Date:** 2026-11-26
 - **Related:** ADR 0016; spec 034; [the vision](../../mission-control.md)
 - **Approved by:** the owner's grilling of 2026-11-26 (flight rules, section 2)
+
+> **Amendment (2026-12-08, ADR 0031, spec 067).** Preflight's facts come from each planet's own
+> forge (Gitea, GitHub or GitLab), found from its `origin` and read through the forge's CLI, not
+> from the app's Gitea. The forge check fails when the CLI is missing or has no login for the
+> host. The seed registers every repository whose `origin` has a supported forge.
 
 ## TL;DR
 

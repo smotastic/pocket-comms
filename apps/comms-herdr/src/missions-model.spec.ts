@@ -18,7 +18,7 @@ describe('the planets as the Missions tab shows them', () => {
       open: new Set(['pocket-home', 'pocket-lens']),
       issues: new Map<string, ReadonlyArray<{ number: number; title: string }> | string>([
         ['pocket-home', [{ number: 12, title: 'Dark mode' }]],
-        ['pocket-lens', 'pocket-lens has no Gitea repository the app can read.'],
+        ['pocket-lens', 'pocket-lens has no forge Pocket Comms can reach.'],
       ]),
       missions: undefined,
     });
@@ -30,7 +30,7 @@ describe('the planets as the Missions tab shows them', () => {
       {
         name: 'pocket-lens',
         open: true,
-        issues: 'pocket-lens has no Gitea repository the app can read.',
+        issues: 'pocket-lens has no forge Pocket Comms can reach.',
         ...none,
       },
     ]);

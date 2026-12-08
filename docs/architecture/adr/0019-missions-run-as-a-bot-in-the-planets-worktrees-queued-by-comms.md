@@ -1,6 +1,6 @@
 # ADR 0019 — Missions run as a bot in the planets' worktrees, queued by Pocket Comms
 
-- **Status:** Accepted (amended by ADR 0026 and spec 056)
+- **Status:** Accepted (amended by ADR 0026 and spec 056 and [ADR 0031](0031-each-planets-forge-comes-from-its-origin-and-is-reached-through-its-cli.md))
 - **Date:** 2026-11-27
 - **Related:** ADR 0016, ADR 0018; spec 035; [the vision](../../mission-control.md)
 - **Approved by:** the owner's grilling of 2026-11-27 (flight rules, section 2)
@@ -9,6 +9,11 @@
 > (ADR 0026) only when the owner chooses it in Settings for a repository on the app's Gitea; with a
 > token the memory core commits as the token's user. The memory core no longer uses the bot's
 > credential file.
+
+> **Amendment (2026-12-08, ADR 0031, spec 067).** The mission bot is the forge user of each
+> planet's forge host, one token per host (`missionBotToken@<host>`), not one Gitea user. Its
+> actions go to the planet's forge with that host's token for one command, and a mission's
+> worktree pushes to the planet's own `origin`. A host without a bot token has missions refused.
 
 ## TL;DR
 

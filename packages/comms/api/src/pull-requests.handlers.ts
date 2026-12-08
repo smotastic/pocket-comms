@@ -9,7 +9,7 @@ const lookup = {
   MultiplexerUnavailableError: problems.herdrUnavailable,
 } as const;
 
-const gitea = {
+const forge = {
   ForgeNotReachableError: problems.forgeNotReachable,
   ForgeUnavailableError: problems.forgeUnavailable,
 } as const;
@@ -32,7 +32,7 @@ export const pullRequestsHandlers = HttpApiBuilder.group(
         pullRequestsInbound.attach(params.agent, payload).pipe(
           Effect.catchTags({
             ...lookup,
-            ...gitea,
+            ...forge,
             NoConversationError: problems.noConversation,
             InvalidPullRequestError: problems.invalidPullRequest,
             InvalidInputError: problems.invalidInput,
@@ -63,7 +63,7 @@ export const pullRequestsHandlers = HttpApiBuilder.group(
         pullRequestsInbound.changes(params.agent, refOf(params)).pipe(
           Effect.catchTags({
             ...lookup,
-            ...gitea,
+            ...forge,
             PullRequestNotFoundError: problems.pullRequestNotFound,
             PullRequestsStoreError: problems.pullRequestsUnavailable,
           }),

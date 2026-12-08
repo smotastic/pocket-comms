@@ -8,7 +8,7 @@ export const MAX_PROPOSAL_IMAGES = 5;
 export interface BrainstormImage {
   readonly id: string;
   readonly number: number;
-  /** The app still keeps the image, so it can go to Gitea. */
+  /** The app still keeps the image, so it can go to the forge. */
   readonly available: boolean;
   readonly src: string;
 }

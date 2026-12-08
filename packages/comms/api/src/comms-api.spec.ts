@@ -2354,6 +2354,32 @@ describe('the pull requests routes', () => {
     expect(await changes.json()).toMatchObject({ tooLarge: false, files: [{ path: 'a.ts' }] });
   });
 
+  it('takes a GitLab owner in nested groups as one escaped path segment, and its forge', async () => {
+    const removed: Array<unknown> = [];
+    const nested = {
+      forge: 'gitlab' as const,
+      owner: 'group/sub',
+      name: 'app',
+      number: 12,
+      url: 'https://gitlab.example.com/group/sub/app/-/merge_requests/12',
+      title: 'feat: nested',
+      state: 'open' as const,
+    };
+    const call = only({
+      list: () => Effect.succeed([nested]),
+      remove: (ref, pullRequest) => Effect.sync(() => void removed.push([ref, pullRequest])),
+    });
+
+    const list = await call('/api/v1/agents/kirk/pull-requests');
+    const remove = await call('/api/v1/agents/kirk/pull-requests/group%2Fsub/app/12', {
+      method: 'DELETE',
+    });
+
+    expect(await list.json()).toEqual({ pullRequests: [nested] });
+    expect(remove.status).toBe(204);
+    expect(removed).toEqual([['kirk', { owner: 'group/sub', name: 'app', number: 12 }]]);
+  });
+
   it('answers 404 for the changes of a pull request the agent has not attached', async () => {
     const call = only({
       changes: (_, pullRequest) => Effect.fail(new PullRequestNotFoundError(pullRequest)),

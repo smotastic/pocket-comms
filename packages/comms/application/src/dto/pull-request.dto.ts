@@ -1,10 +1,12 @@
-import type { ChangedFile, PullRequestState } from '@pocket-comms/comms-domain';
+import type { ChangedFile, Forge, PullRequestState } from '@pocket-comms/comms-domain';
 
 /**
- * A pull request attached to an agent. Its title and state are read from Gitea at the time; when
- * Gitea cannot read it now, `unavailable` says why and the two are absent.
+ * A pull request attached to an agent. Its title and state are read from its forge at the time;
+ * when the forge cannot read it now, `unavailable` says why and the two are absent.
  */
 export interface AttachedPullRequestDto {
+  /** The planet's forge (spec 067). */
+  readonly forge?: Forge;
   readonly owner: string;
   readonly name: string;
   readonly number: number;

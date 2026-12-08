@@ -328,7 +328,7 @@ describe('closing an issue from the planets sheet', () => {
 
     await userEvent.click(within(eight).getByRole('button', { name: 'Close #8' }));
 
-    expect(within(eight).getByText('Close #8 in Gitea?')).toBeDefined();
+    expect(within(eight).getByText('Close #8 on Gitea?')).toBeDefined();
     expect(within(eight).queryByText('enhancement · ui')).toBeNull();
     expect(calls.closed).toEqual([]);
     await userEvent.click(within(eight).getByRole('button', { name: 'Cancel' }));
@@ -360,7 +360,7 @@ describe('closing an issue from the planets sheet', () => {
 
     await userEvent.click(within(seven).getByRole('button', { name: 'Close #7' }));
 
-    expect(within(seven).getByText('Close #7 in Gitea? beta-7 keeps running.')).toBeDefined();
+    expect(within(seven).getByText('Close #7 on Gitea? beta-7 keeps running.')).toBeDefined();
   });
 
   it('shows why closing failed and keeps the issue', async () => {
@@ -401,7 +401,7 @@ describe('closing an issue from the planets sheet', () => {
     await userEvent.click(entry(sheet, 'beta'));
 
     const again = await within(sheet).findByRole('article', { name: '#8 feat: issue list' });
-    expect(within(again).queryByText('Close #8 in Gitea?')).toBeNull();
+    expect(within(again).queryByText('Close #8 on Gitea?')).toBeNull();
   });
 });
 

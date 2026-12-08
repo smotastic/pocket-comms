@@ -1,10 +1,15 @@
 # ADR 0028 — Settings live in the settings folder, with encrypted secrets
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by [ADR 0031](0031-each-planets-forge-comes-from-its-origin-and-is-reached-through-its-cli.md))
 - **Date:** 2026-12-07
 - **Related:** ADR 0024; ADR 0025 (amended); ADR 0026 (amended); ADR 0029; spec 058
   (`pocket-comms/058-settings-in-the-app` in the flight archive)
 - **Approved by:** the owner's grilling of 2026-12-07 (flight rules, section 2)
+
+> **Amendment (2026-12-08, ADR 0031, spec 067).** The settings `giteaUrl`, `giteaToken`,
+> `giteaHosts` and `missionBotToken` are removed. The mission bot has one sealed token per forge
+> host in `secrets.json` (`missionBotToken@<host>`); the first start moves the old token to the
+> host of the old `giteaUrl`, once.
 
 ## TL;DR
 

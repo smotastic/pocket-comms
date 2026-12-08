@@ -8,11 +8,14 @@ import {
   Text,
 } from '@smotastic/pocket-design';
 import { useMutation } from '@tanstack/react-query';
+import { forgeName, type ForgeKind } from './forge-names.js';
 import type { CommsClient, IssueView } from './comms-client.js';
 
 export interface CloseIssueProps {
   readonly client: CommsClient;
   readonly planet: string;
+  /** The planet's forge, when its issue list names it. */
+  readonly forge?: ForgeKind | undefined;
   /** The issue to close; none closes the sheet. */
   readonly issue: IssueView | undefined;
   readonly onClose: () => void;
@@ -25,7 +28,7 @@ export const stillWorking = (issue: IssueView) =>
     work.agents.length === 0 ? [work.branch] : work.agents.map((agent) => agent.ref),
   );
 
-/** Closes an issue in Gitea; the Close sheet and the planets sheet ask first. */
+/** Closes an issue on the planet's forge; the Close sheet and the planets sheet ask first. */
 export const useCloseIssue = (
   client: CommsClient,
   planet: string,
@@ -40,6 +43,7 @@ export const useCloseIssue = (
 const CloseForm = ({
   client,
   planet,
+  forge,
   issue,
   onClose,
   onClosed,
@@ -65,7 +69,7 @@ const CloseForm = ({
         </>
       }
     >
-      <Text tone="muted">The issue is closed in Gitea. It can be reopened there.</Text>
+      <Text tone="muted">{`The issue is closed on ${forgeName(forge)}. It can be reopened there.`}</Text>
       {working.length === 0 ? null : (
         <Text>Still worked on: {working.join(', ')}. Closing leaves them running.</Text>
       )}
@@ -78,7 +82,14 @@ const CloseForm = ({
  * The Close sheet (spec 010): the issue and a confirmation, so a stray tap never closes it. The
  * worktrees and agents on the issue stay as they are.
  */
-export const CloseIssue = ({ client, planet, issue, onClose, onClosed }: CloseIssueProps) => (
+export const CloseIssue = ({
+  client,
+  planet,
+  forge,
+  issue,
+  onClose,
+  onClosed,
+}: CloseIssueProps) => (
   <Sheet
     open={issue !== undefined}
     label={issue === undefined ? 'Close issue' : `Close #${issue.number}`}
@@ -98,6 +109,7 @@ export const CloseIssue = ({ client, planet, issue, onClose, onClosed }: CloseIs
         key={issue.number}
         client={client}
         planet={planet}
+        forge={forge}
         issue={issue}
         onClose={onClose}
         onClosed={onClosed}

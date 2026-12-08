@@ -44,7 +44,7 @@ export type IssueEditCardProps = IssueText & {
   readonly images?: ReadonlyArray<BrainstormImage>;
   /** The chosen images by id: the ones Pi named while open, the owner's choice afterwards. */
   readonly chosen?: ReadonlyArray<string>;
-  /** The chosen images that are attached to the issue in Gitea. */
+  /** The chosen images that are attached to the issue on its forge. */
   readonly attached?: ReadonlyArray<{ readonly image: string }>;
   /** Called with the title and body as the owner edited them, and the chosen images. */
   /** Pi's lane and its reason; the picker starts there (spec 035). */

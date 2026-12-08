@@ -10,14 +10,15 @@ server's.
 
 ## Prerequisites
 
-| What          | Why                                                                              |
-| ------------- | -------------------------------------------------------------------------------- |
-| Node.js 26+   | Runs the server and the `pocket-comms` command; the tarball holds no Node.js     |
-| git           | Planets, worktrees and task starts                                               |
-| hc (or Herdr) | The multiplexer that runs the agents (ADR 0015)                                  |
-| PostgreSQL    | Optional: the logbook's database (ADR 0024); create a database and a user for it |
-| Tailscale     | Optional: the way in from the phone; without it, only this machine uses the app  |
-| Claude or Pi  | The coding agents the multiplexer starts                                         |
+| What          | Why                                                                                                |
+| ------------- | -------------------------------------------------------------------------------------------------- |
+| Node.js 26+   | Runs the server and the `pocket-comms` command; the tarball holds no Node.js                       |
+| git           | Planets, worktrees and task starts                                                                 |
+| hc (or Herdr) | The multiplexer that runs the agents (ADR 0015)                                                    |
+| PostgreSQL    | Optional: the logbook's database (ADR 0024); create a database and a user for it                   |
+| Tailscale     | Optional: the way in from the phone; without it, only this machine uses the app                    |
+| Claude or Pi  | The coding agents the multiplexer starts                                                           |
+| tea, gh, glab | The CLIs of your planets' forges (Gitea, GitHub, GitLab), logged in as you; only the ones you need |
 
 ## Install
 
@@ -58,14 +59,21 @@ server's.
 3. Open the login link in a browser on this machine. It works once, for 10 minutes, and keeps the
    browser signed in for 30 days. `pocket-comms open` prints a new one.
 
-4. Set the rest in the app, under **Settings**: the forge (a Gitea URL and its tokens), the flight
+4. Log in the forge CLIs of your planets as yourself (ADR 0031): `tea login add` for a Gitea,
+   `gh auth login` for GitHub (`--hostname <host>` for GitHub Enterprise), `glab auth login` for
+   GitLab (`--hostname <host>` for a self-hosted GitLab). Each planet's forge comes from its
+   `origin`; Pocket Comms keeps no token of yours.
+
+5. Set the rest in the app, under **Settings**: the mission bot's token per forge host, the flight
    archive, the logbook's database URL, the brainstorm's model and speech. Secrets are kept
    encrypted with the settings key in the settings folder, and the app never shows them again. The
    port and the database URL take effect after the **Restart** button that Settings then shows;
-   the other settings, the multiplexer and its sockets too, take effect when you save them. Without a Gitea URL the instance has no forge: every planet stays at
-   manual, with no missions and no Autopilot.
+   the other settings, the multiplexer and its sockets too, take effect when you save them. A
+   planet whose host no forge CLI has a login for stays at manual, and preflight's forge check
+   names the command that fixes it; a planet whose host has no mission bot token gets no missions
+   and no Autopilot.
 
-5. Optional: use the app from the phone. Set the Tailscale login in Settings and expose the server on
+6. Optional: use the app from the phone. Set the Tailscale login in Settings and expose the server on
    the tailnet, once, by hand. **Never use Funnel**: it would put the agents on the internet.
 
    ```sh
@@ -79,14 +87,17 @@ is read once, when the settings folder is new; after that it can be removed.
 The service runs on the `node` and the `PATH` of the shell that ran `install`, so the agents find
 git, hc, Claude and Pi there.
 
-## A GitHub repository as a manual planet
+## A GitHub or GitLab repository as a planet
 
-1. Clone the repository below the projects folder of Settings, such as
+1. Log in its forge's CLI: `gh auth login` (or `glab auth login --hostname <host>`).
+2. Clone the repository below the projects folder of Settings, such as
    `git clone git@github.com:<owner>/<repo>.git ~/Development/projects/<repo>`.
-2. Open the app, open the planets sheet, and tap **Register** beside the repository under
-   _Other repositories_. Its forge is not supported, so it stays at **manual**: task starts,
-   agents, conversations, the flight archive and the logbook work; missions and Autopilot do not.
-3. Start a task on it. The agent's entries appear in the logbook (_Agents_).
+3. Open the app, open the planets sheet, and tap **Register** beside the repository under
+   _Other repositories_. Its page shows its open issues and preflight; the forge check says
+   "GitHub as <you>". A GitLab project in nested groups (`group/sub/repo`) works the same way.
+4. For missions and Autopilot, set the mission bot's token of its host (such as `github.com`) in
+   **Settings → The forge**, then choose the planet's level.
+5. Start a task on it. The agent's entries appear in the logbook (_Agents_).
 
 The repository needs no pnpm: a planet declares its own verify command in its planet profile, the
 `json mission-control` block of its `AGENTS.md` (ADR 0022).
@@ -98,7 +109,7 @@ folder and never pushed, so they work at once (spec 066). Add a remote later as 
 repository gets the local history; a repository with commits is taken only while the local memory
 core has no entries. **Local only** in the same form goes back to a local memory core.
 
-The memory core (to-dos and notes) needs no Gitea. Create an empty repository, and a token that may
+The memory core (to-dos and notes) needs no forge CLI. Create an empty repository, and a token that may
 push to it only (GitHub: a fine-grained token with Contents: read and write; GitLab: a project
 access token with `write_repository` and `read_api`). Open the app, then **Settings** and **Memory
 core**, choose the git host, give the clone URL and the token, and tap **Check and save** (spec
@@ -154,6 +165,13 @@ A deploy runs in this order:
 To roll back by hand, set `POCKET_COMMS_VERSION` to the older tag and run
 `scripts/install-comms.sh update`. Only tags from `comms-v0.34.1` on have a tarball that this flow
 can install.
+
+**The release with ADR 0031 (spec 067) needs `tea` logged in first.** The forge comes from each
+planet's `origin` and is read through `tea`, as the service's user is logged in; the Gitea URL and
+token of the settings are gone. Before you deploy that release on the home server, check that
+`tea logins list` there shows a login for the Gitea's host (`localhost`). When it does not, run
+`tea login add --name local --url http://localhost:3000 --token <your token>`; until then its
+planets stay at manual. The old mission bot token moves to the host `localhost` by itself.
 
 **An upgrade runs the old release's command.** `install-comms.sh` calls the `pocket-comms` command
 of the running release, so a new upgrade step (such as connecting the agents) runs only from the

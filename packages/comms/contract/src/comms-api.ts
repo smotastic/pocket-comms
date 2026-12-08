@@ -683,7 +683,7 @@ export const Preflight = Schema.Struct({
   }),
   checks: Schema.Array(PreflightCheck).annotate({
     description: 'Every check, in their fixed order.',
-    examples: [[{ check: 'forge', passed: true, reason: "The repository is on the app's Gitea." }]],
+    examples: [[{ check: 'forge', passed: true, reason: 'Gitea as smotastic.' }]],
   }),
   autonomy: Schema.Struct({
     chosen: Schema.Literals(AUTONOMY_LEVELS).annotate({
@@ -754,7 +754,7 @@ export const Preflight = Schema.Struct({
 }).annotate({
   identifier: 'Preflight',
   description:
-    "Whether the planet is ready for missions, computed from facts on the planet's Gitea.",
+    "Whether the planet is ready for missions, computed from facts on the planet's forge.",
 });
 
 export const ChooseAutonomyRequest = Schema.Struct({
@@ -933,7 +933,7 @@ export const Mission = Schema.Struct({
       examples: ['Fix the header'],
     }),
     url: Schema.String.annotate({
-      description: "The issue's page in Gitea.",
+      description: "The issue's page on its forge.",
       examples: ['http://localhost:3000/smotastic/pocket-home/issues/7'],
     }),
   }).annotate({
@@ -959,7 +959,7 @@ export const Mission = Schema.Struct({
     Schema.Struct({
       number: Schema.Int.annotate({ description: "The pull request's number.", examples: [12] }),
       url: Schema.String.annotate({
-        description: "The pull request's page in Gitea.",
+        description: "The pull request's page on its forge.",
         examples: ['http://localhost:3000/smotastic/pocket-home/pulls/12'],
       }),
     }),
@@ -1126,7 +1126,7 @@ export const Issue = Schema.Struct({
     description: 'When the issue last changed, in epoch milliseconds.',
   }),
   url: Schema.String.annotate({
-    description: "The issue's page in Gitea.",
+    description: "The issue's page on its forge.",
     examples: ['http://localhost:3000/smotastic/pocket-comms/issues/8'],
   }),
   branch: Schema.String.annotate({
@@ -1232,7 +1232,7 @@ export const ImplementIssueRequest = Schema.Struct({
 export const TaskStartView = Schema.Struct({
   source: Schema.Literals(['kept', 'issue']).annotate({
     description:
-      "`kept` for a task start the server kept, `issue` for the issue's task built from Gitea now.",
+      "`kept` for a task start the server kept, `issue` for the issue's task built from its forge now.",
     examples: ['kept'],
   }),
   delivery: Schema.Literals(['pending', 'not-started', 'not-sent', 'uncertain']).annotate({
@@ -1246,7 +1246,7 @@ export const TaskStartView = Schema.Struct({
   }),
   prompt: Schema.String.annotate({
     description: 'The first prompt as it would be sent.',
-    examples: ['Fix the login\n\nGitea issue #12: …'],
+    examples: ['Fix the login\n\nIssue #12: …'],
   }),
   branch: Schema.String.annotate({
     description: "The worktree's branch.",
@@ -1292,7 +1292,7 @@ export const TaskStartResult = Schema.Struct({
 export const SendTaskStartRequest = Schema.Struct({
   prompt: Schema.String.check(Schema.isMaxLength(20_000)).annotate({
     description: 'The prompt as the owner edited it; it is sent trimmed and must not be blank.',
-    examples: ['Fix the login\n\nGitea issue #12: …'],
+    examples: ['Fix the login\n\nIssue #12: …'],
   }),
   anyway: optional(Schema.Boolean, {
     description: 'The owner saw that the prompt may have arrived and sends it anyway.',
@@ -1340,7 +1340,7 @@ export const IssueTaskCreated = Schema.Struct({
   ...TaskCreated.fields,
   markNote: optional(Schema.String, {
     description: 'Why the issue was not marked in progress, when it was not.',
-    examples: ['#8 was not marked in progress: Gitea refused the token (403).'],
+    examples: ['#8 was not marked in progress: the forge refused the request (403).'],
   }),
 }).annotate({
   identifier: 'IssueTaskCreated',
@@ -1406,12 +1406,13 @@ const ImageFields = {
     Schema.Struct({
       image: ImageId,
       url: Schema.String.annotate({
-        description: "The image's attachment in Gitea.",
+        description:
+          "The image's attachment on the forge, or its link to this server on a forge without uploads.",
         examples: ['http://localhost:3000/attachments/1c7f5b2e-3d4a-4f9b-8e6c-0a2b4c6d8e0f'],
       }),
     }),
   ).annotate({
-    description: 'The chosen images that are already attachments of the issue in Gitea.',
+    description: 'The chosen images that are already attachments of the issue on its forge.',
     examples: [[]],
   }),
 };
@@ -1442,7 +1443,7 @@ export const ProposalState = Schema.Union([
     }),
     number: Schema.Int.annotate({ description: "The new issue's number.", examples: [12] }),
     url: Schema.String.annotate({
-      description: "The new issue's page in Gitea.",
+      description: "The new issue's page on its forge.",
       examples: ['http://localhost:3000/smotastic/pocket-home/issues/12'],
     }),
   }),
@@ -1460,7 +1461,7 @@ export const ProposalState = Schema.Union([
     }),
     number: Schema.Int.annotate({ description: "The new issue's number.", examples: [12] }),
     url: Schema.String.annotate({
-      description: "The new issue's page in Gitea.",
+      description: "The new issue's page on its forge.",
       examples: ['http://localhost:3000/smotastic/pocket-home/issues/12'],
     }),
   }),
@@ -1479,11 +1480,11 @@ export const EditState = Schema.Union([
   }),
   Schema.Struct({
     _tag: Schema.tag('updated').annotate({
-      description: "The owner applied the edit and Gitea saved the issue's new title and body.",
+      description: "The owner applied the edit and the forge saved the issue's new title and body.",
       examples: ['updated'],
     }),
     url: Schema.String.annotate({
-      description: "The issue's page in Gitea.",
+      description: "The issue's page on its forge.",
       examples: ['http://localhost:3000/smotastic/pocket-comms/issues/11'],
     }),
   }),
@@ -1555,7 +1556,7 @@ export const BrainstormProposal = Schema.Union([
     planet: ProposedIssueFields.planet,
     number: Schema.Int.annotate({ description: "The issue's number.", examples: [11] }),
     url: Schema.String.annotate({
-      description: "The issue's page in Gitea.",
+      description: "The issue's page on its forge.",
       examples: ['http://localhost:3000/smotastic/pocket-comms/issues/11'],
     }),
     ...EditFields,
@@ -1638,7 +1639,7 @@ export const BrainstormState = Schema.Union([
           examples: [1],
         }),
         available: Schema.Boolean.annotate({
-          description: 'The app still keeps the image, so it can go to Gitea.',
+          description: 'The app still keeps the image, so it can go to the forge.',
           examples: [true],
         }),
       }),
@@ -1999,7 +2000,7 @@ const planets = HttpApiGroup.make('planets')
       OpenApi.annotations({
         summary: "Read a planet's preflight",
         description:
-          "Checks the planet's default branch and CI on Gitea; a Gitea that cannot be read makes the result no-go.",
+          "Checks the planet's default branch and CI on its forge; a forge that cannot be read makes the result no-go.",
       }),
     ),
     HttpApiEndpoint.put('chooseAutonomy', '/planets/:planet/autonomy', {
@@ -2089,7 +2090,7 @@ const issues = HttpApiGroup.make('issues')
       OpenApi.annotations({
         summary: "List a planet's issues",
         description:
-          "The open Gitea issues of the planet's `origin` repository, each with its suggested branch, the worktrees and agents that work on it, and whether it is in progress.",
+          "The open issues of the planet's `origin` repository on its forge, each with its suggested branch, the worktrees and agents that work on it, and whether it is in progress.",
       }),
     ),
     HttpApiEndpoint.post('implement', '/planets/:planet/issues/:number/implement', {
@@ -2106,7 +2107,7 @@ const issues = HttpApiGroup.make('issues')
       OpenApi.annotations({
         summary: 'Implement an issue with Claude',
         description:
-          'Reads the open issue from Gitea and starts a task as `POST /tasks` does, with a Claude agent and the issue as its first prompt. Then it adds the `status/in-progress` label to the issue, creating the label when the repository has none; a failed label write leaves the task started and is reported in `markNote`.',
+          "Reads the open issue from the planet's forge and starts a task as `POST /tasks` does, with a Claude agent and the issue as its first prompt. Then it adds the `status/in-progress` label to the issue, creating the label when the repository has none; a failed label write leaves the task started and is reported in `markNote`.",
       }),
     ),
     HttpApiEndpoint.post('sendOnMission', '/planets/:planet/issues/:number/mission', {
@@ -2134,7 +2135,7 @@ const issues = HttpApiGroup.make('issues')
       OpenApi.annotations({
         summary: 'Close an issue',
         description:
-          "Reads the issue from Gitea again and sets its state to closed; nothing else of the issue changes. An issue that is closed already answers 204 without a write. The planet's worktrees and agents stay as they are.",
+          "Reads the issue from the planet's forge again and sets its state to closed; nothing else of the issue changes. An issue that is closed already answers 204 without a write. The planet's worktrees and agents stay as they are.",
       }),
     ),
   )
@@ -2144,7 +2145,7 @@ const issues = HttpApiGroup.make('issues')
   .annotateMerge(
     OpenApi.annotations({
       title: 'Issues',
-      description: "Read a planet's Gitea issues, implement one or close one.",
+      description: "Read a planet's issues on its forge, implement one or close one.",
     }),
   );
 
@@ -2226,7 +2227,7 @@ const brainstorm = HttpApiGroup.make('brainstorm')
       OpenApi.annotations({
         summary: 'Decide on a proposal',
         description:
-          "Creates the proposed issue as shown, with only its title and body, in the planet's Gitea repository; or applies a proposed edit, setting only the issue's title and body, when they are unchanged since Pi read them; or discards either. Then tells Pi. A proposal is decided once.",
+          "Creates the proposed issue as shown, with only its title and body, in the planet's repository on its forge; or applies a proposed edit, setting only the issue's title and body, when they are unchanged since Pi read them; or discards either. Then tells Pi. A proposal is decided once.",
       }),
     ),
     HttpApiEndpoint.post('reset', '/brainstorm/reset', {
@@ -2244,7 +2245,8 @@ const brainstorm = HttpApiGroup.make('brainstorm')
   .annotateMerge(
     OpenApi.annotations({
       title: 'Brainstorm',
-      description: 'Brainstorm with Pi and turn ideas into Gitea issues the owner approves.',
+      description:
+        "Brainstorm with Pi and turn ideas into issues the owner approves, on each planet's forge.",
     }),
   );
 
@@ -3033,7 +3035,7 @@ export const InvestigationStarted = Schema.Struct({
   ...TaskCreated.fields,
   todoNote: optional(Schema.String, {
     description: 'Why the to-do does not name the investigation.',
-    examples: ['The to-do does not name the investigation: Gitea is down.'],
+    examples: ['The to-do does not name the investigation: the forge is down.'],
   }),
 }).annotate({
   identifier: 'InvestigationStarted',
@@ -3517,14 +3519,20 @@ const logbook = HttpApiGroup.make('logbook')
 
 // ── Attached pull requests (spec 031) ──────────────────────────────────────────────────────
 
-const GiteaName = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9._-]{1,100}$/u));
+const ForgePathName = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9._-]{1,100}$/u));
 
-export const OwnerParam = GiteaName.annotate({
-  description: "The repository's owner on the app's Gitea.",
+/** An owner: a user or group, or a GitLab group in nested groups (`group/sub`, sent escaped). */
+const ForgeOwner = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z0-9._-]{1,100}(?:\/[A-Za-z0-9._-]{1,100}){0,19}$/u),
+);
+
+export const OwnerParam = ForgeOwner.annotate({
+  description:
+    "The repository's owner on its planet's forge; a GitLab owner in nested groups is `group/sub`, sent as one escaped path segment.",
   examples: ['smotastic'],
 });
-export const RepositoryParam = GiteaName.annotate({
-  description: "The repository's name on the app's Gitea.",
+export const RepositoryParam = ForgePathName.annotate({
+  description: "The repository's name on its planet's forge.",
   examples: ['pocket-comms'],
 });
 export const PullRequestNumberParam = Schema.String.check(
@@ -3534,13 +3542,13 @@ export const PullRequestNumberParam = Schema.String.check(
 export const AttachPullRequestRequest = Schema.Union([
   Schema.Struct({
     url: Schema.String.check(Schema.isMaxLength(2000)).annotate({
-      description: "The pull request's page on the app's Gitea.",
+      description: "The pull request's page on a planet's forge.",
       examples: ['http://localhost:3000/smotastic/pocket-comms/pulls/99'],
     }),
   }).annotate({ description: 'A pull request by its page.' }),
   Schema.Struct({
     repository: Schema.String.check(Schema.isMaxLength(201)).annotate({
-      description: "The repository on the app's Gitea, as `owner/name`.",
+      description: "The planet's repository on its forge, as `owner/name`.",
       examples: ['smotastic/pocket-comms'],
     }),
     number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999_999_999 })).annotate({
@@ -3554,6 +3562,11 @@ export const AttachPullRequestRequest = Schema.Union([
 });
 
 export const AttachedPullRequest = Schema.Struct({
+  forge: optional(ForgeName, {
+    description:
+      "The forge of the pull request's planet: Gitea, GitHub or GitLab (spec 067). Absent when it is not known.",
+    examples: ['github'],
+  }),
   owner: Schema.String.annotate({
     description: "The repository's owner.",
     examples: ['smotastic'],
@@ -3564,25 +3577,27 @@ export const AttachedPullRequest = Schema.Struct({
   }),
   number: Schema.Int.annotate({ description: "The pull request's number.", examples: [99] }),
   url: Schema.String.annotate({
-    description: "The pull request's page on Gitea.",
+    description: "The pull request's page on its forge.",
     examples: ['http://localhost:3000/smotastic/pocket-comms/pulls/99'],
   }),
   title: optional(Schema.String, {
-    description: "The pull request's title, read from Gitea now; absent when it is unavailable.",
+    description:
+      "The pull request's title, read from its forge now; absent when it is unavailable.",
     examples: ['feat(comms): attach pull requests to an agent'],
   }),
   state: optional(Schema.Literals(['open', 'merged', 'closed']), {
-    description: "The pull request's state, read from Gitea now; absent when it is unavailable.",
+    description:
+      "The pull request's state, read from its forge now; absent when it is unavailable.",
     examples: ['open'],
   }),
   unavailable: optional(Schema.String, {
-    description: 'Why Gitea cannot read the pull request now.',
-    examples: ['Gitea cannot be reached at http://localhost:3000: connect ECONNREFUSED.'],
+    description: 'Why its forge cannot read the pull request now.',
+    examples: ['tea cannot reach localhost: connect ECONNREFUSED.'],
   }),
 }).annotate({
   identifier: 'AttachedPullRequest',
   description:
-    'A pull request attached to an agent, with its title and state as Gitea has them now.',
+    'A pull request attached to an agent, with its title and state as its forge has them now.',
 });
 
 export const AttachedPullRequests = Schema.Struct({
@@ -3656,7 +3671,7 @@ export const ChangedFile = Schema.Struct({
 
 export const PullRequestChanges = Schema.Struct({
   pullRequest: AttachedPullRequest.annotate({
-    description: 'The pull request, with its title and state read from Gitea now.',
+    description: 'The pull request, with its title and state read from its forge now.',
     examples: [
       {
         owner: 'smotastic',
@@ -3670,16 +3685,16 @@ export const PullRequestChanges = Schema.Struct({
   }),
   tooLarge: Schema.Boolean.annotate({
     description:
-      "The diff was too large to read, so the files come from Gitea's list and show no lines.",
+      "The diff was too large to read, so the files come from the forge's list and show no lines.",
     examples: [false],
   }),
   files: Schema.Array(ChangedFile).annotate({
-    description: "The changed files, in Gitea's order.",
+    description: "The changed files, in the forge's order.",
     examples: [[]],
   }),
 }).annotate({
   identifier: 'PullRequestChanges',
-  description: "An attached pull request's changed files, read from Gitea now.",
+  description: "An attached pull request's changed files, read from its forge now.",
 });
 
 const pullRequest = {
@@ -3705,7 +3720,7 @@ const pullRequests = HttpApiGroup.make('pullRequests')
       OpenApi.annotations({
         summary: 'Attach a pull request to an agent',
         description:
-          "Reads the pull request from the app's Gitea and adds it to the agent's list, which belongs to the agent's conversation. Attaching one the agent has changes nothing. A page on another host or not of a pull request is 422, a pull request Gitea cannot read 404, an agent without a conversation or with 20 pull requests 409.",
+          "Reads the pull request from its planet's forge and adds it to the agent's list, which belongs to the agent's conversation. Attaching one the agent has changes nothing. A page on a host that is no planet's forge or not of a pull request is 422, a pull request its forge cannot read 404, an agent without a conversation or with 20 pull requests 409.",
       }),
     ),
     HttpApiEndpoint.get('list', '/agents/:agent/pull-requests', {
@@ -3716,7 +3731,7 @@ const pullRequests = HttpApiGroup.make('pullRequests')
       OpenApi.annotations({
         summary: "List an agent's pull requests",
         description:
-          'The attached pull requests in their order, each with its title and state read from Gitea now, or why it is unavailable.',
+          'The attached pull requests in their order, each with its title and state read from its forge now, or why it is unavailable.',
       }),
     ),
     HttpApiEndpoint.delete('remove', '/agents/:agent/pull-requests/:owner/:repository/:number', {
@@ -3727,7 +3742,7 @@ const pullRequests = HttpApiGroup.make('pullRequests')
       OpenApi.annotations({
         summary: 'Remove a pull request from an agent',
         description:
-          "Removes the pull request from the agent's list; one that is not there is not an error. Gitea does not change.",
+          "Removes the pull request from the agent's list; one that is not there is not an error. The forge does not change.",
       }),
     ),
     HttpApiEndpoint.get(
@@ -3742,7 +3757,7 @@ const pullRequests = HttpApiGroup.make('pullRequests')
       OpenApi.annotations({
         summary: "Read an attached pull request's changes",
         description:
-          "The changed files and their hunks, from the pull request's diff on Gitea. A file with more than 1,500 changed lines and a binary file show none; a diff over 2 MB gives the file list only, with `tooLarge`. A pull request the agent has not attached is 404.",
+          "The changed files and their hunks, from the pull request's diff on its forge. A file with more than 1,500 changed lines and a binary file show none; a diff over 2 MB gives the file list only, with `tooLarge`. A pull request the agent has not attached is 404.",
       }),
     ),
   )
@@ -3774,7 +3789,7 @@ const taskStarts = HttpApiGroup.make('taskStarts')
       OpenApi.annotations({
         summary: "Read an agent's task start",
         description:
-          "The task start of the agent's worktree whose first prompt was not delivered, with the agent's readiness now. With `fromIssue`, an agent in a worktree of an issue without a kept start gets the issue's task built from Gitea, as `uncertain`.",
+          "The task start of the agent's worktree whose first prompt was not delivered, with the agent's readiness now. With `fromIssue`, an agent in a worktree of an issue without a kept start gets the issue's task built from its forge, as `uncertain`.",
       }),
     ),
     HttpApiEndpoint.post('send', '/agents/:agent/task-start/send', {
@@ -3876,7 +3891,7 @@ const AutopilotTriage = Schema.Struct({
         examples: ['The viewer shows 1/1 s'],
       }),
       url: Schema.String.annotate({
-        description: "The issue's page in Gitea.",
+        description: "The issue's page on its forge.",
         examples: ['http://localhost:3000/o/r/issues/38'],
       }),
       verdict: TriageVerdict,
@@ -3913,7 +3928,7 @@ const AutopilotNight = Schema.Struct({
         number: Schema.Int.annotate({ description: "The issue's number.", examples: [38] }),
         title: Schema.String.annotate({ description: "The issue's title.", examples: ['Fix'] }),
         url: Schema.String.annotate({
-          description: "The issue's page in Gitea.",
+          description: "The issue's page on its forge.",
           examples: ['http://localhost:3000/o/r/issues/38'],
         }),
       }).annotate({
@@ -4086,7 +4101,7 @@ const missions = HttpApiGroup.make('missions')
 const SettingStatus = Schema.Literals(['set', 'not-set', 'unreadable']);
 
 export const InstanceSettingView = Schema.Struct({
-  key: Schema.String.annotate({ description: 'The setting.', examples: ['giteaUrl'] }),
+  key: Schema.String.annotate({ description: 'The setting.', examples: ['projectsFolder'] }),
   group: Schema.String.annotate({
     description:
       'Its group on the Settings screen: `access`, `machine`, `forge`, `flight-archive`, `logbook`, `brainstorm` or `voice`.',
@@ -4111,7 +4126,7 @@ export const InstanceSettingView = Schema.Struct({
   }),
   envName: Schema.String.annotate({
     description: 'The environment name the one-time import read it from.',
-    examples: ['COMMS_GITEA_URL'],
+    examples: ['COMMS_PROJECTS_ROOT'],
   }),
   value: optional(Schema.String, {
     description: 'The saved value of a setting that is no secret; none when it is not set.',
@@ -4133,12 +4148,12 @@ export const InstanceSettingsView = Schema.Struct({
     examples: [
       [
         {
-          key: 'giteaToken',
-          group: 'forge',
+          key: 'brainstormApiKey',
+          group: 'brainstorm',
           kind: 'text',
           secret: true,
           needsRestart: false,
-          envName: 'COMMS_GITEA_TOKEN',
+          envName: 'COMMS_BRAINSTORM_API_KEY',
           status: 'set',
         },
       ],
@@ -4167,13 +4182,13 @@ export const InstanceSettingsChangeRequest = Schema.Struct({
   values: Schema.optionalKey(
     Schema.Record(Schema.String, SettingValue).annotate({
       description: 'Settings that are no secrets: a value sets one, `null` removes it.',
-      examples: [{ giteaUrl: 'http://localhost:3000', speechModel: null }],
+      examples: [{ projectsFolder: '/Users/smotastic/Development/projects', speechModel: null }],
     }),
   ),
   secrets: Schema.optionalKey(
     Schema.Record(Schema.String, SettingValue).annotate({
       description: 'Secrets: a value replaces one, `null` removes it.',
-      examples: [{ giteaToken: '…' }],
+      examples: [{ brainstormApiKey: '…' }],
     }),
   ),
 }).annotate({
@@ -4204,8 +4219,7 @@ export const MissionBotTokenView = Schema.Struct({
 
 export const MissionBotTokensView = Schema.Struct({
   hosts: Schema.Array(MissionBotTokenView).annotate({
-    description:
-      "Every forge host with a mission bot token, and the app's Gitea host, sorted by name.",
+    description: 'Every forge host with a mission bot token, sorted by name.',
     examples: [[{ host: 'localhost', status: 'set' }]],
   }),
 }).annotate({
@@ -4281,7 +4295,7 @@ const settings = HttpApiGroup.make('settings')
       OpenApi.annotations({
         summary: "List the mission bot's tokens",
         description:
-          "Each forge host with a mission bot token, and the app's Gitea host, with whether its token is set; never a token (spec 067).",
+          'Each forge host with a mission bot token, with whether its token is set; never a token (spec 067).',
       }),
     ),
     HttpApiEndpoint.put('replaceBotToken', '/settings/mission-bot-tokens/:host', {

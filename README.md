@@ -3,11 +3,12 @@
 A phone web app to **read and drive the Herdr coding agents** on the home server, over Tailscale.
 It lists every live agent, shows a Claude or Pi agent's conversation as a chat, shows any agent's
 screen, sends prompts and key presses, starts new tasks in fresh Herdr worktrees, and lists each
-planet's open Gitea issues with "Implement with Claude" and "Close" actions. Install it to the
+planet's open issues on its forge (Gitea, GitHub or GitLab) with "Implement with Claude" and
+"Close" actions. Install it to the
 iPhone home screen, and it pushes a notification when an agent needs you or is done. It complements the Moshi terminal
 app, which keeps approvals and the raw terminal.
 
-The behaviour is spec 004, for new tasks spec 005, for Gitea issues specs 006 and 010, for the
+The behaviour is spec 004, for new tasks spec 005, for issues specs 006, 010 and 067, for the
 overview specs 007 and 012, and for notifications spec 018; the approved look is spec 004's
 mockup (`pocket-comms/004-pocket-comms-v1/mockup.html`). Specs, plans and tasks live under
 `pocket-comms/` in the instance's flight archive (ADR 0023), not in this repository.
@@ -25,7 +26,8 @@ pnpm dev:down     # stops the logbook's local PostgreSQL that `pnpm dev` starts 
 ```
 
 Both use the settings folder `tmp/comms-dev-settings` of the repository, which their first start
-fills once with the allowed login `smotastic@` and the local Gitea `http://localhost:3000`, and
+fills once with the allowed login `smotastic@` (and moves an old `COMMS_MISSION_GITEA_TOKEN` to
+the host of `COMMS_GITEA_URL`, once), and
 listen on `127.0.0.1` only. The server refuses every request without access with `403`: the
 allowed `Tailscale-User-Login` header, a login cookie, or the local access token (ADR 0029). Open
 the production server through `tailscale serve` (below), or on the machine itself with a login link
@@ -51,10 +53,7 @@ logs which names can be removed. To run Pocket Comms on another machine, see
 | Projects folder (The machine)           | `COMMS_PROJECTS_ROOT`             | `~/Development/projects`                         | The folder whose git repositories (direct children) a new task can start in                                                                                                              |
 | Worktrees folder (The machine)          | `COMMS_WORKTREES_DIR`             | `~/.herdr/worktrees`                             | Where a new task's worktree goes, as `<planet>/<branch with - for />`                                                                                                                    |
 | Agent arguments (The machine)           | `COMMS_AGENT_ARGS`                | empty                                            | Extra arguments for every agent a new task starts, split on spaces                                                                                                                       |
-| Gitea URL (The forge)                   | `COMMS_GITEA_URL`                 | none                                             | The Gitea whose issues the app reads; without it the instance has no forge and every planet stays at manual                                                                              |
-| Gitea token (The forge, secret)         | `COMMS_GITEA_TOKEN`               | none                                             | A Gitea token with `write:issue` and `read:repository`; without it the issue lists say so                                                                                                |
 | Mission bot tokens (The forge, secrets) | `COMMS_MISSION_GITEA_TOKEN` (old) | none                                             | One token of the mission bot per forge host, set in the app; without the token of a planet's host no mission is sent there. The old single token moves once to the host of the Gitea URL |
-| Gitea host names (The forge)            | `COMMS_GITEA_HOSTS`               | `gitea`                                          | Further host names (such as SSH aliases) of that Gitea in git remotes, comma-separated                                                                                                   |
 | Left out of the seed (The forge)        | `COMMS_SEED_EXCLUDE`              | none                                             | Repositories the one-time seed of the planets leaves out, comma-separated                                                                                                                |
 | Flight archive URL                      | `COMMS_FLIGHT_ARCHIVE`            | none                                             | The git URL of the instance's flight archive                                                                                                                                             |
 | Database URL (Logbook, secret)          | `COMMS_DATABASE_URL`              | none                                             | The logbook's PostgreSQL database; without it the logbook is not set up; needs a restart                                                                                                 |
@@ -84,13 +83,19 @@ These stay in the environment, for the install and for development:
 | `OTEL_EXPORTER_OTLP_*` | off                                | Traces, metrics and logs over OTLP (ADR 0010)                                                                |
 | `NODE_EXTRA_CA_CERTS`  | none                               | A PEM file of extra CA certificates, such as a corporate proxy's; install and upgrade keep it in the service |
 
-The Gitea token is a secret: set it in Settings, where it is kept encrypted. Create it in Gitea under
-**Settings → Applications → Manage Access Tokens** with the scopes `write:issue` and
-`read:repository`. The app reads with `GET`; it writes only the `PATCH` that closes an issue, the
-`POST` that creates one you approved in the brainstorm, and the `POST`s that mark an issue you
-start with Implement with Claude as `status/in-progress` (creating that label in the repository the
-first time). It never removes a label. A token with `read:issue` still lists the issues, but
-closing, creating or marking one then fails; a failed mark leaves the started agent running.
+Each planet's **forge** comes from its `origin` (ADR 0031): `github.com` is GitHub, `gitlab.com` is
+GitLab, and any other host (also an ssh alias, which `ssh -G` resolves) is the forge whose CLI has
+a login for it. Install the forge CLIs of your planets on the machine and log them in as yourself:
+`tea login add` (Gitea), `gh auth login` (GitHub, `--hostname` for GitHub Enterprise) and
+`glab auth login` (GitLab, `--hostname` for a self-hosted GitLab). Pocket Comms keeps no token of
+yours: it calls each CLI's `api` command as it is logged in. A planet whose host no CLI knows stays
+at manual, and preflight's forge check names the command that fixes it. The app reads; it writes
+only the close of an issue, an issue you approved in the brainstorm, its images, and the
+`status/in-progress` label of an issue you start with Implement with Claude (creating that label
+the first time). It never removes a label. A failed mark leaves the started agent running.
+
+The mission bot has one token per forge host, set in Settings under **The forge**, where it is
+kept encrypted. Without the token of a planet's host, no mission is sent there.
 
 The brainstorm (the bulb in the top bar, or More in a conversation) runs Pi inside the server. Sign
 in with Pi once (`pi`, then `/login`) and set the provider and the model in Settings, for example
@@ -140,17 +145,17 @@ the server running after a log-out, add a launch agent for `pnpm start` yourself
   shows a dialog first gets nothing; answer it in its conversation, then send the task. Removing
   worktrees stays on the desktop.
 - **Planets and preflight (spec 034):** a planet is a repository below `COMMS_PROJECTS_ROOT` that
-  you registered; the first start registers the ones on the app's Gitea, except pocket-cloud and
+  you registered; the first start registers the ones whose `origin` has a forge, except pocket-cloud and
   pocket-mission (`planets.json` in the state folder). The planets sheet registers the other
   repositories; a planet's page shows its preflight (go or no-go, each check with its reason), its
   autonomy level and Unregister.
-- **Planets and issues (Planets on the overview):** each planet's open Gitea issues (its
+- **Planets and issues (Planets on the overview):** each planet's open issues on its forge (its
   `origin` names the repository), the most recently updated first, with labels, age, a link to
-  Gitea and the agents working on each issue (worktrees on a `<type>/<number>-…` branch).
+  the forge and the agents working on each issue (worktrees on a `<type>/<number>-…` branch).
   **Implement with Claude** asks for the branch (suggested as `feat/<number>-<title>`), then starts
   a New task with a Claude agent and the issue, ending in a `Closes #<number>` line, as its first
   prompt. **Close** asks first, warns about agents still on the issue (it leaves them running),
-  then closes the issue in Gitea. The app never deletes issues and writes nothing else to Gitea.
+  then closes the issue on the forge. The app never deletes issues and writes nothing else there.
 - **Activity (`/activity`, from the planets sheet):** what happened across the agents in the last
   24 hours, newest first: new and gone agents, agents that started working, need you or finished,
   and the prompts (their first line) and keys you sent from the app. The server records it while

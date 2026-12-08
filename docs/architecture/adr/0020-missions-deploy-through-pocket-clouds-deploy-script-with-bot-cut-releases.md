@@ -1,9 +1,12 @@
 # ADR 0020 — Missions deploy through pocket-cloud's deploy script, with bot-cut releases
 
-- **Status:** Accepted (amended by [ADR 0022](0022-a-planet-declares-its-profile-and-an-instance-configures-the-rest.md) and [ADR 0025](0025-a-standalone-install-from-a-release-tarball-and-one-configuration-file.md))
+- **Status:** Accepted (amended by [ADR 0022](0022-a-planet-declares-its-profile-and-an-instance-configures-the-rest.md) and [ADR 0025](0025-a-standalone-install-from-a-release-tarball-and-one-configuration-file.md) and [ADR 0031](0031-each-planets-forge-comes-from-its-origin-and-is-reached-through-its-cli.md))
 - **Date:** 2026-11-27
 - **Related:** ADR 0016, ADR 0018, ADR 0019; spec 036; [the vision](../../mission-control.md)
 - **Approved by:** the owner's grilling of 2026-11-27 (flight rules, section 2)
+
+> **Amendment (2026-12-08, ADR 0031, spec 067).** The bot cuts a release tag on the planet's
+> own forge, as the bot of that host. Pocket Comms's own releases stay on the home server's Gitea.
 
 ## TL;DR
 
