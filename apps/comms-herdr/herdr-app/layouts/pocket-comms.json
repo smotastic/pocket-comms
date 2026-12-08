@@ -49,6 +49,19 @@
           }
         },
         {
+          "id": "current-work",
+          "type": "block",
+          "size": {
+            "px": 228
+          },
+          "content": {
+            "mod": "pocket-comms",
+            "props": {
+              "mode": "work"
+            }
+          }
+        },
+        {
           "id": "sidebar-lists",
           "type": "column",
           "children": [

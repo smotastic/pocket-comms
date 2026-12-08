@@ -8,6 +8,7 @@ import {
   appHome,
   checking,
   closeOverlay,
+  focused,
   layout,
   openOverlay,
   props,
@@ -16,6 +17,7 @@ import {
   window as appWindow,
   shared,
   spaces,
+  terminals,
   writeTextFile,
 } from 'herdr';
 import { type Scene, SCENES, sceneOf, withScene } from './scenes.js';
@@ -31,7 +33,13 @@ import {
 import { controlOf, type MissionAction } from './mission-control-model.js';
 import { agentsOf, missionsOf } from './planet-model.js';
 import { planetDialog } from './ui/planet-dialog.js';
-import type { ModelSettings, Overview, Preflight, TaskCreated } from '@pocket-comms/comms-contract';
+import type {
+  CurrentWork,
+  ModelSettings,
+  Overview,
+  Preflight,
+  TaskCreated,
+} from '@pocket-comms/comms-contract';
 import {
   type AgentChoice,
   branchOf,
@@ -52,6 +60,16 @@ import { taskDialog } from './ui/task-dialog.js';
 import { controlTab } from './ui/control-tab.js';
 import { logTab } from './ui/log-tab.js';
 import { heroOf } from './hero-model.js';
+import {
+  answered,
+  cardOf,
+  EMPTY_WORK,
+  FOCUS_MS,
+  focusOn,
+  needsAsk,
+  type WorkState,
+} from './current-work-model.js';
+import { currentWorkView } from './ui/current-work.js';
 import { heroView } from './ui/hero.js';
 import { gradientBar, neonSign, scanlines, Sizes } from './ui/neon.js';
 import {
@@ -127,6 +145,8 @@ export default class PocketComms extends View {
   private text = '';
   /** The hero (props.mode "hero") draws the sidebar's Relay Station; the column is the rest. */
   private hero = false;
+  /** The sidebar's Current work card (props.mode "work", spec 068); none in the other modes. */
+  private work: WorkState | undefined;
   private readonly sizes = new Sizes();
   /** The Mission Control action waiting for the owner's confirmation. */
   private confirming: { mission: string; action: MissionAction } | undefined;
@@ -168,9 +188,17 @@ export default class PocketComms extends View {
     // The hero reads only Herdr's live agents: no server, no reads.
     this.hero = propOf(props(), 'mode') === 'hero';
     if (this.hero) return;
+    this.server = serverOf(props()) ?? (checking() ? CHECK_SERVER : undefined);
+    if (propOf(props(), 'mode') === 'work') {
+      this.work = EMPTY_WORK;
+      if (this.server === undefined || checking()) return;
+      this.comms = makeComms(this.server, herdrFetchOf(globalThis), tokenOf(props()));
+      this.lookWork(cx);
+      this.timer = cx.timer.every(FOCUS_MS, (cx) => this.lookWork(cx));
+      return;
+    }
     const planet = propOf(props(), 'planet');
     if (propOf(props(), 'mode') === 'planet' && planet !== undefined) this.planetMode = planet;
-    this.server = serverOf(props()) ?? (checking() ? CHECK_SERVER : undefined);
     if (this.server === undefined) return;
     if (propOf(props(), 'mode') === 'task' && planet !== undefined) {
       this.initTask(planet, cx);
@@ -348,6 +376,50 @@ export default class PocketComms extends View {
       goToIt: (cx) => this.goToTask(cx),
       close: () => this.closeSelf(),
     });
+  }
+
+  /**
+   * The Current work card follows the focused terminal: it asks Pocket Comms at once when the
+   * focus moves to another agent, and every 30 seconds (spec 068, requirement 14).
+   */
+  private lookWork(cx: AsyncContext) {
+    const comms = this.comms;
+    const state = this.work;
+    if (comms === undefined || state === undefined || this.closed) return;
+    if (!(appWindow()?.visible ?? false)) return;
+    const agent = focused()?.agent ?? undefined;
+    const now = Date.now();
+    if (agent === state.agent && !needsAsk(state, agent, now)) return;
+    this.work = focusOn(state, agent, now);
+    cx.notify();
+    if (agent === undefined) return;
+    const server = this.server ?? '';
+    cx.spawn(async (cx) => {
+      let timer: Task | undefined;
+      const late = new Promise<Outcome<typeof CurrentWork.Type>>((resolve) => {
+        timer = cx.timer.after(CALL_TIMEOUT_MS, () =>
+          resolve({ ok: false, notice: timedOut(server) }),
+        );
+      });
+      let outcome: Outcome<typeof CurrentWork.Type>;
+      try {
+        outcome = await Promise.race([comms.currentWork(agent), late]);
+      } catch (error) {
+        outcome = { ok: false, notice: { kind: 'refused', text: misunderstood(error) } };
+      } finally {
+        timer?.cancel();
+      }
+      if (this.closed || this.work === undefined) return;
+      this.work = answered(this.work, agent, outcome, Date.now());
+      cx.notify();
+    });
+  }
+
+  /** The focused agent's name: its terminal's name, else its space's. */
+  private agentName(address: string | undefined) {
+    if (address === undefined) return undefined;
+    const name = terminals().find((terminal) => terminal.address === address)?.name;
+    return name ?? agents().find((agent) => agent.address === address)?.space_name ?? address;
   }
 
   /** Reads (when asked), then sets the next tick; a read that throws does not stop the ticks. */
@@ -861,6 +933,9 @@ export default class PocketComms extends View {
 
   override render() {
     if (this.hero) return heroView(heroOf(agents().map((agent) => agent.status)));
+    if (this.work !== undefined) {
+      return currentWorkView(cardOf(this.work, this.agentName(this.work.agent)));
+    }
     if (this.taskMode !== undefined) return this.renderTask(this.taskMode);
     if (this.planetMode !== undefined) return this.renderPlanet(this.planetMode);
     const root = v_flex().size_full().relative().bg(NEON.veil).text_color(NEON.text);
