@@ -1,5 +1,6 @@
 import * as Config from 'effect/Config';
 import * as Option from 'effect/Option';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -38,6 +39,18 @@ export const bootstrapConfig = Config.all({
     Config.map((value) => value.trim() !== '' && value.trim() !== '0'),
   ),
 });
+
+/**
+ * The release's version from its `VERSION` file (the release tarball writes it, ADR 0025), which
+ * `/health/live` reports; `dev` when the server runs from the sources.
+ */
+export const releaseVersion = (file: string): string => {
+  try {
+    return readFileSync(file, 'utf8').trim() || 'dev';
+  } catch {
+    return 'dev';
+  }
+};
 
 /**
  * Voice messages need both speech settings and an http URL; otherwise they stay off and the log

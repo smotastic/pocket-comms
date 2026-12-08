@@ -48,14 +48,23 @@ export const webAppLayer = (root: string) =>
       const urlPath = new URL(request.url, 'http://localhost').pathname;
       const requested = fileOf(resolve(root), urlPath);
       const found = requested !== undefined && (yield* Effect.promise(() => isFile(requested)));
+      const asset = urlPath.startsWith('/assets/');
+      // A page of an older version asks for its own assets; the page in their place would be kept
+      // for good under the asset's name.
+      if (asset && requested !== undefined && !found) {
+        return HttpServerResponse.empty({ status: 404, headers: { 'cache-control': 'no-cache' } });
+      }
       const path = found ? requested : join(root, 'index.html');
       const body = yield* Effect.promise(() => readFile(path));
       return HttpServerResponse.uint8Array(body, {
         contentType: CONTENT_TYPES[extname(path)] ?? 'application/octet-stream',
-        // The hashed assets never change; the page and the manifest are read fresh.
-        headers: urlPath.startsWith('/assets/')
-          ? { 'cache-control': 'public, max-age=31536000, immutable' }
-          : { 'cache-control': 'no-cache' },
+        // The hashed assets never change. The page, the service worker (`sw.js`, `registerSW.js`)
+        // and the manifest are read fresh, so an installed app finds a new version (pocket-factory
+        // ADR 0023).
+        headers:
+          asset && found
+            ? { 'cache-control': 'public, max-age=31536000, immutable' }
+            : { 'cache-control': 'no-cache' },
       });
     }),
   );

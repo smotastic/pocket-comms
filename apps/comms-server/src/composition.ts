@@ -117,6 +117,8 @@ export interface ServerOptions {
   /** `PI_CODING_AGENT_DIR`, which moves Pi's folder for the brainstorm as it does for Pi. */
   readonly piAgentDir?: string;
   readonly webDist?: string;
+  /** The release's version, from its `VERSION` file; `dev` outside a release. */
+  readonly version?: string;
 }
 
 /** The name of the forge's adapter group, as `LiveSettings` announces its new builds. */
@@ -163,7 +165,7 @@ export const services = ({
   stateDir,
   piAgentDir,
   canRestart = false,
-}: Omit<ServerOptions, 'webDist'>) => {
+}: Omit<ServerOptions, 'webDist' | 'version'>) => {
   const forge = reloading({
     name: FORGE,
     home,
@@ -325,10 +327,11 @@ const seedPlanetsLayer = (excluded: ReadonlyArray<string>) =>
   );
 
 /** Every route of the server, with the use cases on the adapters. */
-export const server = ({ webDist, ...adapters }: ServerOptions) =>
+export const server = ({ webDist, version, ...adapters }: ServerOptions) =>
   commsServerLayer({
     readiness: herdrReadiness,
     ...(webDist === undefined ? {} : { webDist }),
+    ...(version === undefined ? {} : { version }),
   }).pipe(
     Layer.provide([
       AgentsInbound.layer,

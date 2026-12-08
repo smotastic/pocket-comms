@@ -8,11 +8,11 @@
     "build": {
       "executor": "nx:run-commands",
       "dependsOn": ["^build"],
-      "inputs": ["production", "^production"],
+      "inputs": ["production", "^production", { "env": "COMMS_VERSION" }],
       "outputs": ["{projectRoot}/dist"],
       "cache": true,
       "options": {
-        "command": "tsc -p tsconfig.app.json --noEmit && vite build",
+        "command": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.sw.json --noEmit && vite build",
         "cwd": "{projectRoot}"
       }
     },

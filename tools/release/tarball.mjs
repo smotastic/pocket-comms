@@ -54,11 +54,13 @@ rmSync(stage, { recursive: true, force: true });
 rmSync(tarball, { force: true });
 mkdirSync(out, { recursive: true });
 
+// The web app is built for this version, so an installed app reloads once the server runs another
+// one (pocket-factory ADR 0017); the server reads it from the VERSION file written below.
 run(
   'pnpm',
   ['exec', 'nx', 'run-many', '-t', 'build', '-p', 'comms-server', 'comms-web', 'comms-herdr'],
   {
-    env: { ...process.env, NX_DAEMON: 'false' },
+    env: { ...process.env, NX_DAEMON: 'false', COMMS_VERSION: version },
   },
 );
 

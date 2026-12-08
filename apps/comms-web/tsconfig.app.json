@@ -11,7 +11,7 @@
     "types": ["vite/client"]
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"],
-  "exclude": ["src/**/*.spec.ts", "src/**/*.spec.tsx"],
+  "exclude": ["src/**/*.spec.ts", "src/**/*.spec.tsx", "src/sw.ts"],
   "references": [
     {
       "path": "../../packages/comms/contract/tsconfig.lib.json"

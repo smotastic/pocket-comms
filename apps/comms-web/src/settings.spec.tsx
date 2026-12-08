@@ -40,6 +40,12 @@ describe('the Settings page', () => {
     expect(await list()).toBeDefined();
   });
 
+  it('shows the version the app was built for, to check an update by hand', async () => {
+    openSettings();
+
+    expect(await screen.findByText('Version dev')).toBeDefined();
+  });
+
   it("lists the owner's quick replies in their order", async () => {
     openSettings(['Go ahead', 'Run the tests first']);
 

@@ -19,6 +19,7 @@ import {
   VoiceClipRow,
   withoutSent,
 } from '@smotastic/pocket-design';
+import { useReloadHold } from '@smotastic/pocket-design/update';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type {
@@ -248,6 +249,8 @@ export const Conversation = ({
   const [draft, setDraft] = useState('');
   // What the owner types into a waiting dialog, apart from the message they are writing.
   const [dialogText, setDialogText] = useState('');
+  // A reload onto a new version waits until the typed text is sent or cleared (ADR 0017).
+  useReloadHold(draft !== '' || dialogText !== '');
   // The message the last successful prompt answered, so its suggestions are not sent again, and
   // the latest message, which the next prompt answers.
   const [answered, setAnswered] = useState<string>();

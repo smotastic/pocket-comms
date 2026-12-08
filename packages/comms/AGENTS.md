@@ -257,8 +257,16 @@ The older files still name a planet `project`, the word from before spec 034.
   here. The server passes `folder: <stateDir>/push`, where comms kept its keys and devices
   before the package: another folder means new keys, and new keys end every subscription.
 - A notification carries only the agent's name, its planet and at most 120 characters of its question
-  or last message. Every Web Push message must show a notification on the device (the service worker
-  `apps/comms-web/src/sw.ts`, which the build bundles on its own into `/sw.js`, never skips one), or the browser drops the subscription.
+  or last message. Every Web Push message must show a notification on the device (the push side of
+  the service worker, `apps/comms-web/src/push-worker.ts`, never skips one), or the browser drops
+  the subscription.
+- The web app is an installable web app on `@smotastic/pocket-pwa` (pocket-factory ADR 0023): its
+  service worker `apps/comms-web/src/sw.ts` (built by `pocketPwa`, served at `/sw.js`) holds the
+  app shell, leaves the API to the network (`src/offline/rules.ts`) and shows the pushes. The
+  kit's update controller reloads the app when `/health/live` reports another version than the
+  page's `COMMS_VERSION`; a form with typed text holds the reload (`useReloadHold`). The server
+  sends the page, `sw.js`, `registerSW.js` and the manifest with `no-cache` and the hashed
+  assets as `immutable`.
 - The memory core (spec 051, ADR 0026) is written only by this server, in its clone, as the
   user of the token the owner set in Settings, or as the mission bot on the app's Gitea (spec
   056): every change pulls with a rebase, commits once and pushes, never forces. A refused

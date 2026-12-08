@@ -18,6 +18,7 @@ import {
   VoiceClipRow,
   withoutSent,
 } from '@smotastic/pocket-design';
+import { useReloadHold } from '@smotastic/pocket-design/update';
 import type { ChatItem, ToolState } from '@smotastic/pocket-agent/chat';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { createContext, useContext, useState, type ReactNode } from 'react';
@@ -340,6 +341,7 @@ const Footer = ({
   readonly view: BrainstormView;
 }) => {
   const [draft, setDraft] = useState('');
+  useReloadHold(draft !== '');
   const images = useAttachments(client);
   const voice = useVoiceClip(
     (voiceMessage) => client.transcribe(voiceMessage),

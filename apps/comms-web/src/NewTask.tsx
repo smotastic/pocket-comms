@@ -14,6 +14,7 @@ import {
   Text,
   TextArea,
 } from '@smotastic/pocket-design';
+import { useReloadHold } from '@smotastic/pocket-design/update';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { AttachedImages } from './AttachedImages.js';
@@ -48,6 +49,7 @@ const NewTaskForm = ({
   onCreated,
 }: Pick<NewTaskProps, 'client' | 'planet' | 'onCreated'>) => {
   const [task, setTask] = useState('');
+  useReloadHold(task !== '');
   // The branch follows the task until the owner edits it (spec 005, requirement 6).
   const [editedBranch, setBranch] = useState<string | undefined>(undefined);
   const [startAgent, setStartAgent] = useState(true);

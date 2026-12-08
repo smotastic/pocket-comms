@@ -2,8 +2,10 @@ import { describe, expect, it } from '@effect/vitest';
 import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import { homedir } from 'node:os';
-import { bootstrapConfig, HOST, speechSettings } from './config.js';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { bootstrapConfig, HOST, releaseVersion, speechSettings } from './config.js';
 
 const withEnv =
   (env: Record<string, string>) =>
@@ -85,5 +87,22 @@ describe('speechSettings', () => {
     expect(speechSettings(Option.some('localhost:4430/v1'), MODEL)).toEqual({ _tag: 'BadUrl' });
     expect(speechSettings(Option.some('not a url'), MODEL)).toEqual({ _tag: 'BadUrl' });
     expect(speechSettings(Option.some('ftp://localhost/v1'), MODEL)).toEqual({ _tag: 'BadUrl' });
+  });
+});
+
+describe('releaseVersion', () => {
+  it("reads the release's VERSION file", () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'release-')), 'VERSION');
+    writeFileSync(file, '0.40.0\n');
+
+    expect(releaseVersion(file)).toBe('0.40.0');
+  });
+
+  it('is dev outside a release', () => {
+    const empty = join(mkdtempSync(join(tmpdir(), 'release-')), 'VERSION');
+    writeFileSync(empty, '\n');
+
+    expect(releaseVersion(join(tmpdir(), 'no-such-release', 'VERSION'))).toBe('dev');
+    expect(releaseVersion(empty)).toBe('dev');
   });
 });

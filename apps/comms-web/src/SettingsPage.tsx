@@ -25,6 +25,7 @@ import { MemoryCoreSection } from './MemoryCoreSection.js';
 import { ModelsSection } from './ModelsSection.js';
 import { RequestError, type CommsClient } from './comms-client.js';
 import { quickRepliesKey, quickRepliesQuery } from './comms-queries.js';
+import { APP_VERSION } from './version.js';
 
 export interface SettingsPageProps {
   readonly client: CommsClient;
@@ -295,6 +296,9 @@ export const SettingsPage = ({ client, onBack }: SettingsPageProps) => {
               </>
             )}
           </Stack>
+          <Text tone="muted" size="sm">
+            Version {APP_VERSION}
+          </Text>
         </Stack>
       </Page>
     </>

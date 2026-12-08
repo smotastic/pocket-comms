@@ -1,12 +1,13 @@
+import type { NotificationClickWorkerEvent, PushWorkerEvent } from '@smotastic/pocket-push/browser';
 import { describe, expect, it, vi } from 'vitest';
+import { listenForPushes } from './push-worker.js';
 
-// `sw.ts` runs here against a stand-in for `self`, with `@smotastic/pocket-push`'s handlers.
+// The push side of the service worker runs here against a stand-in for `self`, with
+// `@smotastic/pocket-push`'s handlers.
 
-type Listener = (event: {
-  readonly data?: unknown;
-  readonly notification?: unknown;
-  waitUntil: (work: Promise<unknown>) => void;
-}) => void;
+type Listener =
+  | ((event: PushWorkerEvent) => void)
+  | ((event: NotificationClickWorkerEvent) => void);
 
 const load = async (
   windows: ReadonlyArray<{
@@ -22,22 +23,27 @@ const load = async (
       showNotification: vi.fn(async (_title: string, _options: unknown) => undefined),
     },
     clients: {
-      claim: vi.fn(async () => undefined),
       matchAll: vi.fn(async () => windows),
       openWindow: vi.fn(async () => undefined),
     },
-    addEventListener: (type: string, listener: Listener) => listeners.set(type, listener),
+    addEventListener: (type: 'push' | 'notificationclick', listener: Listener) => {
+      listeners.set(type, listener);
+    },
   };
-  vi.stubGlobal('self', self);
-  vi.resetModules();
-  try {
-    await import('./sw.js');
-  } finally {
-    vi.unstubAllGlobals();
-  }
-  const dispatch = async (type: string, event: { data?: unknown; notification?: unknown }) => {
+  listenForPushes(self);
+  const dispatch = async (
+    type: string,
+    event: {
+      readonly data?: PushWorkerEvent['data'];
+      readonly notification?: NotificationClickWorkerEvent['notification'];
+    },
+  ) => {
     const work: Array<Promise<unknown>> = [];
-    listeners.get(type)?.({ ...event, waitUntil: (promise) => work.push(promise) });
+    listeners.get(type)?.({
+      data: event.data,
+      notification: event.notification ?? { close: () => undefined },
+      waitUntil: (promise) => work.push(promise),
+    });
     await Promise.all(work);
   };
   return { self, dispatch };
@@ -45,7 +51,7 @@ const load = async (
 
 const data = (value: unknown) => ({ json: () => value });
 
-describe('the service worker', () => {
+describe("the service worker's pushes", () => {
   it('shows the notification a push carries', async () => {
     const { self, dispatch } = await load();
 
@@ -79,14 +85,6 @@ describe('the service worker', () => {
       'An agent needs you',
       'An agent needs you',
     ]);
-  });
-
-  it('takes over the open pages as soon as it is active', async () => {
-    const { self, dispatch } = await load();
-
-    await dispatch('activate', {});
-
-    expect(self.clients.claim).toHaveBeenCalled();
   });
 
   const tap = (url: string) => ({ notification: { close: vi.fn(), data: { url } } });

@@ -17,6 +17,7 @@ import {
   Text,
   TextArea,
 } from '@smotastic/pocket-design';
+import { useReloadHold } from '@smotastic/pocket-design/update';
 import { useState } from 'react';
 import { ProposalAttachedImages, ImageChoice, type BrainstormImage } from './ProposalImages.js';
 
@@ -91,6 +92,7 @@ export const IssueEditCard = ({
 }: IssueEditCardProps) => {
   const [lane, setLane] = useState<ProposalLane>(suggestedLane?.lane ?? 'none');
   const [edit, setEdit] = useState<IssueText>({ title, body });
+  useReloadHold(edit.title !== title || edit.body !== body);
   // A image the app no longer keeps cannot go along (spec 023, requirement 10).
   const [choice, setChoice] = useState<ReadonlyArray<string>>(() =>
     chosen.filter((id) => images.some((image) => image.id === id && image.available)),

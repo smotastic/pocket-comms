@@ -1,8 +1,8 @@
 import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import react from '@vitejs/plugin-react';
+import { pocketPwa } from '@smotastic/pocket-pwa/vite';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { build, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 // The comms server of `apps/comms-server` (`nx run comms-server:dev`).
@@ -24,58 +24,35 @@ const accessToken = () => {
 };
 
 /**
- * The service worker, `src/sw.ts`, bundled on its own into one classic script at `/sw.js`: a worker
- * registered as a classic script cannot import the chunks it would share with the page. The dev
- * server bundles it on each request; the build writes it next to the page.
+ * The installable app (pocket-factory ADR 0023): the manifest, the contract check and the service
+ * worker of `src/sw.ts` at `/sw.js`, in a build only. The icons stay at the root of `public/`,
+ * where the installed apps and the pushes know them.
  */
-const serviceWorker = (): Plugin => {
-  let outDir = '';
-  const bundle = async (write: boolean) => {
-    const output = await build({
-      configFile: false,
-      root: import.meta.dirname,
-      logLevel: 'warn',
-      publicDir: false,
-      build: {
-        write,
-        outDir,
-        emptyOutDir: false,
-        lib: { entry: join(import.meta.dirname, 'src/sw.ts'), formats: ['iife'], name: 'sw' },
-        rollupOptions: { output: { entryFileNames: 'sw.js' } },
-      },
-    });
-    const [first] = Array.isArray(output) ? output : [output];
-    const chunks = first !== undefined && 'output' in first ? first.output : [];
-    const [chunk] = chunks;
-    // A worker without its handlers would get pushes and show none, and lose the subscription.
-    if (chunks.length !== 1 || chunk?.type !== 'chunk' || !chunk.code.includes('push')) {
-      throw new Error('The service worker did not bundle into one script.');
-    }
-    return chunk.code;
-  };
-  return {
-    name: 'comms:service-worker',
-    configResolved: (config) => {
-      outDir = resolve(config.root, config.build.outDir);
+const pwa = () =>
+  pocketPwa({
+    root: import.meta.dirname,
+    name: 'pocket-comms',
+    shortName: 'Comms',
+    description: 'Read and drive the Herdr coding agents on the home server.',
+    icons: {
+      any192: '/icon-192.png',
+      any512: '/icon-512.png',
+      maskable512: '/icon-maskable-512.png',
+      appleTouch: '/apple-touch-icon.png',
     },
-    configureServer: (server) => {
-      server.middlewares.use('/sw.js', (_request, response, next) => {
-        bundle(false).then((code) => {
-          response.setHeader('content-type', 'text/javascript');
-          response.end(code);
-        }, next);
-      });
-    },
-    writeBundle: async () => {
-      await bundle(true);
-    },
-  };
-};
+  });
 
-export default defineConfig({
+// The version this build is for (ADR 0017): the release tarball sets COMMS_VERSION; any other
+// build is `dev`, which never asks an installed app to reload. The build target reads the variable
+// as an input, so Nx never replays a build made for another version. The dev server and the tests
+// leave it out and run as `dev`.
+const APP_VERSION = process.env['COMMS_VERSION'] ?? 'dev';
+
+export default defineConfig(({ command }) => ({
   root: import.meta.dirname,
+  define: command === 'build' ? { __APP_VERSION__: JSON.stringify(APP_VERSION) } : {},
   cacheDir: '../../node_modules/.vite/apps/comms-web',
-  plugins: [tanstackRouter(), react(), serviceWorker()],
+  plugins: [tanstackRouter(), react(), ...(command === 'build' ? pwa() : [])],
   resolve: { conditions: ['@pocket-comms/source'] },
   server: {
     host: '127.0.0.1',
@@ -107,4 +84,4 @@ export default defineConfig({
     server: { deps: { inline: ['@smotastic/pocket-design'] } },
     coverage: { reportsDirectory: './test-output/vitest/coverage', provider: 'v8' },
   },
-});
+}));

@@ -68,6 +68,7 @@ const serve = (
           settingsDir,
           missionSettings: '/release/mission/claude-settings.json',
           stateDir,
+          version: '0.40.0',
         });
       }),
     ).pipe(
@@ -278,8 +279,11 @@ describe('the composed server', () => {
     expect(existsSync(join(stateDir, 'vapid.json'))).toBe(false);
   });
 
-  it('is live while it runs', async () => {
-    expect((await serve()('/health/live')).status).toBe(200);
+  it('is live while it runs, and says which version runs', async () => {
+    const live = await serve()('/health/live');
+
+    expect(live.status).toBe(200);
+    expect(await live.json()).toEqual({ status: 'live', version: '0.40.0' });
   });
 });
 

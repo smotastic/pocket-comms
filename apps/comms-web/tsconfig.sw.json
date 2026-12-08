@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "WebWorker"],
+    "rootDir": "src",
+    "outDir": "out-tsc/sw",
+    "tsBuildInfoFile": "out-tsc/sw/tsconfig.sw.tsbuildinfo",
+    "types": []
+  },
+  // The service worker runs without a DOM; the modules it imports use only what both have.
+  "files": ["src/sw.ts", "src/offline/rules.ts", "src/push-worker.ts"]
+}
