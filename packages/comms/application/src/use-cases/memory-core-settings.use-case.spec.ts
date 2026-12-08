@@ -2,12 +2,17 @@ import { describe, expect, it } from '@effect/vitest';
 import * as Effect from 'effect/Effect';
 import * as Redacted from 'effect/Redacted';
 import { MemoryCoreSettingsInbound } from '../ports/memory-core-settings.inbound.port.js';
+import type { StoredMemoryCoreSetting } from '../ports/memory-core-settings.outbound.port.js';
 import { fakeLayer, FakeState } from '../testing/fakes.js';
 
 /** The inbound port, built (and so started) with the fake state as the test set it. */
 const inbound = MemoryCoreSettingsInbound.pipe(Effect.provide(MemoryCoreSettingsInbound.layer));
 
 const GITHUB = { host: 'github', url: 'https://github.com/smotastic/memory-core.git' } as const;
+
+/** The kept token of a setting on a git host; a local setting has none. */
+const tokenOf = (setting: StoredMemoryCoreSetting | undefined) =>
+  setting !== undefined && 'token' in setting ? setting.token : undefined;
 
 const valueOf = (token: Redacted.Redacted<string> | undefined) =>
   token === undefined ? undefined : Redacted.value(token);
@@ -187,7 +192,7 @@ describe('MemoryCoreSettingsInbound.save', () => {
         status: { state: 'connected', user: 'smotastic', at: expect.any(String) },
       });
       expect(JSON.stringify(answer)).not.toContain('ghp_new');
-      expect(valueOf(state.memoryCoreSetting?.token)).toBe('ghp_new');
+      expect(valueOf(tokenOf(state.memoryCoreSetting))).toBe('ghp_new');
     }).pipe(Effect.provide(fakeLayer())),
   );
 
@@ -203,7 +208,7 @@ describe('MemoryCoreSettingsInbound.save', () => {
         access: 'token',
       });
 
-      expect(valueOf(state.memoryCoreSetting?.token)).toBe('ghp_old');
+      expect(valueOf(tokenOf(state.memoryCoreSetting))).toBe('ghp_old');
       expect(state.memoryCoreSetting?.url).toBe('https://github.com/smotastic/other.git');
     }).pipe(Effect.provide(fakeLayer())),
   );
@@ -297,7 +302,9 @@ describe('MemoryCoreSettingsInbound.save', () => {
         url: 'http://localhost:3000/smotastic/memory-core.git',
         access: 'mission-bot',
       });
-      expect(answer.setting?.tokenSet).toBe(false);
+      expect(
+        answer.setting !== undefined && 'tokenSet' in answer.setting && answer.setting.tokenSet,
+      ).toBe(false);
       expect(answer.author?.name).toBe('mission-bot');
     }).pipe(Effect.provide(fakeLayer())),
   );
