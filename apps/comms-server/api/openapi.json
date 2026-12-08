@@ -2111,6 +2111,77 @@
         "required": ["planet", "task", "branch"],
         "type": "object"
       },
+      "CurrentWork": {
+        "additionalProperties": false,
+        "description": "An agent's current work: its issue and its attached pull requests (spec 068).",
+        "properties": {
+          "issue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentWorkIssue"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The issue the agent works on; absent when it has none.",
+            "examples": [
+              {
+                "number": 251,
+                "source": "branch",
+                "title": "Show the attached pull requests in Herdr",
+                "url": "http://localhost:3000/smotastic/pocket-comms/issues/251"
+              }
+            ]
+          },
+          "pullRequests": {
+            "description": "The pull requests attached to the agent's conversation, in their order.",
+            "examples": [[]],
+            "items": {
+              "$ref": "#/components/schemas/AttachedPullRequest"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["pullRequests"],
+        "type": "object"
+      },
+      "CurrentWorkIssue": {
+        "additionalProperties": false,
+        "description": "The issue an agent works on (spec 068).",
+        "properties": {
+          "number": {
+            "description": "The issue's number.",
+            "examples": [251],
+            "type": "integer"
+          },
+          "source": {
+            "description": "Where the issue came from: the mission the agent carries out, or the number in its branch name.",
+            "enum": ["mission", "branch"],
+            "examples": ["branch"],
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The issue's title; absent when its forge cannot read it now.",
+            "examples": ["Show the attached pull requests in Herdr"]
+          },
+          "url": {
+            "description": "The issue's page on its forge.",
+            "examples": ["http://localhost:3000/smotastic/pocket-comms/issues/251"],
+            "type": "string"
+          }
+        },
+        "required": ["number", "url", "source"],
+        "type": "object"
+      },
       "DiagnosisRequest": {
         "additionalProperties": false,
         "description": "An investigation's diagnosis.",
@@ -8723,6 +8794,82 @@
         "tags": ["Usage"]
       }
     },
+    "/api/v1/agents/{agent}/work": {
+      "get": {
+        "description": "The issue of the mission the agent carries out, else the issue whose number its worktree's branch carries, read from its planet's forge; and its attached pull requests, each read from its forge now. An issue its forge cannot read has no title.",
+        "operationId": "currentWork.find",
+        "parameters": [
+          {
+            "description": "The agent's Herdr name, or its pane id when it has none.",
+            "example": "kirk-ingestor-mvp",
+            "in": "path",
+            "name": "agent",
+            "required": true,
+            "schema": {
+              "description": "The agent's Herdr name, or its pane id when it has none.",
+              "examples": ["kirk-ingestor-mvp"],
+              "pattern": "^[A-Za-z0-9:._-]{1,100}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentWork"
+                }
+              }
+            },
+            "description": "An agent's current work: its issue and its attached pull requests (spec 068)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
+                }
+              }
+            },
+            "description": "The resource does not exist."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Read an agent's current work",
+        "tags": ["Current work"]
+      }
+    },
     "/api/v1/autopilot": {
       "get": {
         "description": "Its settings, whether the window is open, the planets at autopilot, and the current or latest window with its triage and the missions it sent (spec 038).",
@@ -13155,6 +13302,10 @@
     {
       "description": "The pull requests attached to an agent's conversation, and their changes.",
       "name": "Pull requests"
+    },
+    {
+      "description": "The issue and the attached pull requests of one agent, for the Herdr sidebar.",
+      "name": "Current work"
     },
     {
       "description": "Issues an agent carries out on its own, one at a time (spec 035).",
