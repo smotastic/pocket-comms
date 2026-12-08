@@ -238,6 +238,8 @@ export class FakeState extends Context.Service<
     readonly origins: Map<string, string>;
     /** This machine's tailnet address for image links; none when Tailscale gives none. */
     tailnetAddress: string | undefined;
+    /** The images an issue links to, which the cleanup keeps. */
+    readonly linkedImages: Set<string>;
     /** The worktrees of every planet. */
     readonly worktrees: Map<string, Array<Worktree>>;
     /** The worktree folders with uncommitted or untracked changes. */
@@ -859,11 +861,11 @@ const images = (state: FakeState['Service']): ImagesOutbound['Service'] => ({
         : Option.some(`${FAKE_IMAGES_FOLDER}/${id}.${image.kind === 'png' ? 'png' : 'jpg'}`);
     }),
   link: (id) =>
-    Effect.sync(() =>
-      state.images.has(id) && state.tailnetAddress !== undefined
-        ? Option.some(`${state.tailnetAddress}/api/v1/images/${id}`)
-        : Option.none(),
-    ),
+    Effect.sync(() => {
+      if (!state.images.has(id) || state.tailnetAddress === undefined) return Option.none();
+      state.linkedImages.add(id);
+      return Option.some(`${state.tailnetAddress}/api/v1/images/${id}`);
+    }),
   read: (id) =>
     Effect.sync(() =>
       Option.map(Option.fromNullishOr(state.images.get(id)), ({ kind, bytes }) => ({
@@ -875,7 +877,7 @@ const images = (state: FakeState['Service']): ImagesOutbound['Service'] => ({
     Effect.sync(() => {
       let removed = 0;
       for (const [id, image] of state.images) {
-        if (image.savedAt < epochMillis) {
+        if (image.savedAt < epochMillis && !state.linkedImages.has(id)) {
           state.images.delete(id);
           removed += 1;
         }
@@ -1400,6 +1402,7 @@ export const fakeLayer = () => {
         unanswered: new Set(),
         origins: new Map([['app', 'gitea:owner/app.git']]),
         tailnetAddress: 'https://comms.test',
+        linkedImages: new Set(),
         worktrees: new Map([['app', [{ path: '/work/app', branch: 'master' }]]]),
         changed: new Set(),
         refusedRemovals: new Set(),

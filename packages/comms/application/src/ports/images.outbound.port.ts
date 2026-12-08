@@ -26,12 +26,13 @@ export class ImagesOutbound extends Context.Service<
     /**
      * The image's page on this server, on the machine's tailnet, for an issue on a forge that
      * cannot upload images (spec 067, requirement 11); none without such an image or address.
+     * A linked image is kept from then on: `removeOlderThan` leaves it, as an issue links to it.
      */
     readonly link: (id: string) => Effect.Effect<Option.Option<string>>;
     readonly read: (id: string) => Effect.Effect<Option.Option<StoredImage>>;
     /**
-     * Removes the images saved before `epochMillis`, and what a failed save left behind, and
-     * answers how many images went.
+     * Removes the images saved before `epochMillis` but the linked ones, and what a failed save
+     * left behind, and answers how many images went.
      */
     readonly removeOlderThan: (epochMillis: number) => Effect.Effect<number>;
   }

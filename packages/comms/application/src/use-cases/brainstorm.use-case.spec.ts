@@ -1349,13 +1349,14 @@ describe('images in the brainstorm', () => {
             'issue owner/app 12',
             `updateIssue owner/app 12 ${JSON.stringify({
               title: 'Blue door',
-              body: `Paint it.\n\n## Images\n\n[Image 1](https://comms.test/api/v1/images/${IMAGE_A})\n\n_The images stay in Pocket Comms for 30 days; the links work only on the owner's tailnet._`,
+              body: `Paint it.\n\n## Images\n\n[Image 1](https://comms.test/api/v1/images/${IMAGE_A})\n\n_The images stay in Pocket Comms while this issue links to them; the links work only on the owner's tailnet._`,
             })}`,
           ]);
           expect(proposalIn(yield* entries(brainstorm))).toMatchObject({
             attached: [{ image: IMAGE_A, url: `https://comms.test/api/v1/images/${IMAGE_A}` }],
             state: { _tag: 'created', number: 12 },
           });
+          expect(state.linkedImages).toEqual(new Set([IMAGE_A]));
         }),
       arrange,
     ),

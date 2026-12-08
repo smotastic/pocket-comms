@@ -13,11 +13,13 @@ import { join, resolve } from 'node:path';
 
 // The attached images as files in the `images` folder of the server's state folder (spec 014).
 // The store names every file itself, `<id>.<ext>`, and only ever opens a name of that shape that
-// is a plain file, never a symlink.
+// is a plain file, never a symlink. A linked image has a `<id>.linked` marker beside it: an issue
+// links to it, so the cleanup keeps it (spec 067).
 
 const KINDS = Object.entries(IMAGE_EXTENSIONS) as ReadonlyArray<[ImageKind, string]>;
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
 const TEMPORARY = '.tmp';
+const LINKED = '.linked';
 
 // 130 random bits as 26 characters of lowercase base32.
 const newId = () => {
@@ -105,10 +107,13 @@ export const layerFolder = ({ stateDir, address }: FolderStoreOptions) => {
       if (address === undefined || (yield* Effect.promise(() => find(id))) === undefined) {
         return Option.none<string>();
       }
-      return Option.map(
-        Option.fromNullishOr(yield* address),
-        (base) => `${base}/api/v1/images/${id}`,
+      const base = yield* address;
+      if (base === undefined) return Option.none<string>();
+      // `find` checked the id's shape, so the marker's name is the store's own.
+      yield* Effect.promise(() =>
+        writeFile(join(folder, `${id}${LINKED}`), '', { mode: 0o600 }).catch(() => undefined),
       );
+      return Option.some(`${base}/api/v1/images/${id}`);
     }).pipe(Effect.withSpan('Images.link'));
 
   const removeOlderThan = (epochMillis: number) =>
@@ -121,6 +126,7 @@ export const layerFolder = ({ stateDir, address }: FolderStoreOptions) => {
         const image = dot > 0 && known && isImageId(name.slice(0, dot));
         const leftOver = name.startsWith('.') && name.endsWith(TEMPORARY);
         if (!image && !leftOver) continue;
+        if (image && (await isPlainFile(join(folder, `${name.slice(0, dot)}${LINKED}`)))) continue;
         const info = await lstat(join(folder, name)).catch(() => undefined);
         if (info?.isFile() !== true || info.mtimeMs >= epochMillis) continue;
         await unlink(join(folder, name)).then(

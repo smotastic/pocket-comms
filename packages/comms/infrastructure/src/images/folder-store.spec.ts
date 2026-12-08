@@ -141,6 +141,25 @@ describe('the image folder store', () => {
       expect(yield* none.link(id)).toEqual(Option.none());
     }),
   );
+
+  it.effect('keeps a linked image from the cleanup, as an issue links to it', () =>
+    Effect.gen(function* () {
+      const dir = stateDir();
+      const images = yield* ImagesOutbound.pipe(
+        Effect.provide(
+          layerFolder({ stateDir: dir, address: Effect.succeed('https://mini.tail1.ts.net') }),
+        ),
+      );
+      const linked = yield* images.save({ kind: 'png', bytes: PNG });
+      const other = yield* images.save({ kind: 'png', bytes: PNG });
+      yield* images.link(linked);
+
+      expect(yield* images.removeOlderThan(Date.now() + 60_000)).toBe(1);
+
+      expect(yield* images.read(linked)).toEqual(Option.some({ kind: 'png', bytes: PNG }));
+      expect(yield* images.read(other)).toEqual(Option.none());
+    }),
+  );
 });
 
 describe("the machine's tailnet address", () => {

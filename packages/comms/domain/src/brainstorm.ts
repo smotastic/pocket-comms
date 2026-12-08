@@ -248,7 +248,7 @@ export const withImages = (
  * links, not embedded: a forge's image proxy cannot reach the owner's tailnet.
  */
 export const LINKED_IMAGES_NOTE =
-  "_The images stay in Pocket Comms for 30 days; the links work only on the owner's tailnet._";
+  "_The images stay in Pocket Comms while this issue links to them; the links work only on the owner's tailnet._";
 
 /** An issue as Pi last read it; `cut` when its body was longer than Pi may read. */
 export interface IssueRead extends IssueText {
