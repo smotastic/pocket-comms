@@ -116,6 +116,41 @@ core**, choose the git host, give the clone URL and the token, and tap **Check a
 - `uninstall` removes only the service; the releases, the settings folder, the state folder and the
   database stay.
 
+## The home server deploy
+
+The home server installs the same tarball, through pocket-cloud's `scripts/install-comms.sh`
+([its README](https://github.com/smotastic/pocket-cloud/blob/main/native/pocket-comms/README.md)).
+pocket-cloud's `.env` holds only what the download needs; every other setting is in the settings
+folder.
+
+| `.env` line                  | Meaning                                                          |
+| ---------------------------- | ---------------------------------------------------------------- |
+| `POCKET_COMMS_VERSION`       | The release tag to run, `comms-vX.Y.Z`                           |
+| `POCKET_COMMS_RELEASES`      | The repository page on Gitea whose releases carry the tarballs   |
+| `POCKET_COMMS_RELEASE_TOKEN` | A Gitea token with `read:repository` only, for the download      |
+| `POCKET_COMMS_DB_PASSWORD`   | Optional: the logbook's database (stack `stacks/pocket-comms`)   |
+| `COMMS_*`                    | Read once, by the first install, when the settings folder is new |
+
+A deploy runs in this order:
+
+1. A `comms-v` tag is pushed: by Mission Control after a mission's merge (ADR 0020), or by hand.
+2. The release workflow builds the tarball and attaches it to the release.
+3. `scripts/deploy.sh pocket-comms X.Y.Z` pins `POCKET_COMMS_VERSION` and runs
+   `install-comms.sh update`.
+4. `install-comms.sh` waits up to 20 minutes for the tarball, downloads it with the token, and runs
+   `pocket-comms install` on a new machine, else `pocket-comms upgrade` (above).
+5. `deploy.sh` checks the server (`403` on `127.0.0.1` counts as healthy). When the check fails, it
+   deploys the previous version again.
+
+To roll back by hand, set `POCKET_COMMS_VERSION` to the older tag and run
+`scripts/install-comms.sh update`. Only tags from `comms-v0.34.1` on have a tarball that this flow
+can install.
+
+**An upgrade runs the old release's command.** `install-comms.sh` calls the `pocket-comms` command
+of the running release, so a new upgrade step (such as connecting the agents) runs only from the
+next release on. To run it at once, run `scripts/install-comms.sh update` again with the same
+version: the new release then upgrades to itself.
+
 ## The agents' hooks
 
 `pocket-comms install` and `upgrade` connect the agents to Pocket Comms, through `current`, so a
