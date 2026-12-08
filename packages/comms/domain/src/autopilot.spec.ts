@@ -204,7 +204,7 @@ describe('sending hops (spec 038, requirements 11 and 12)', () => {
 const mission = (id: string, state: Mission['state']): Mission => ({
   id,
   planet: 'app',
-  repository: { owner: 'o', name: 'app' },
+  repository: { forge: 'gitea', host: 'gitea', owner: 'o', name: 'app' },
   issue: { number: 1, title: 't', url: 'u' },
   lane: 'hop',
   state,

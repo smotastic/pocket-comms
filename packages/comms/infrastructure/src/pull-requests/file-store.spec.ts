@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { AttachedPullRequestRef } from '@pocket-comms/comms-domain';
 import { layerFile } from './file-store.js';
 
 const folder = () => join(mkdtempSync(join(tmpdir(), 'comms-state-')), 'state');
@@ -11,7 +12,7 @@ const folder = () => join(mkdtempSync(join(tmpdir(), 'comms-state-')), 'state');
 const store = (path: string) =>
   PullRequestsOutbound.pipe(Effect.provide(layerFile({ folder: path })));
 
-const lists = {
+const lists: Readonly<Record<string, ReadonlyArray<AttachedPullRequestRef>>> = {
   'session-1': [
     {
       forge: 'gitea',
