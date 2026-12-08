@@ -33,6 +33,14 @@ export interface RemoteRepository extends RepositoryName {
   readonly host: string;
 }
 
+/**
+ * A remote URL's repository with its whole `namespace`: every path part before the name, such
+ * as the nested groups `group/sub` of a GitLab project (spec 067). `owner` is its last part.
+ */
+export interface ParsedRemote extends RemoteRepository {
+  readonly namespace: string;
+}
+
 /** A worktree of a planet and its branch; a detached worktree has none. */
 export interface Worktree {
   readonly path: string;
@@ -47,7 +55,7 @@ export interface IssueWork {
   readonly agents: ReadonlyArray<Agent>;
 }
 
-const repository = (host: string, path: string): RemoteRepository | undefined => {
+const repository = (host: string, path: string): ParsedRemote | undefined => {
   const parts = path
     .replace(/\/+$/u, '')
     .replace(/\.git$/u, '')
@@ -57,7 +65,7 @@ const repository = (host: string, path: string): RemoteRepository | undefined =>
   if (host === '' || parts.length < 2 || owner === undefined || name === undefined) {
     return undefined;
   }
-  return { host: host.toLowerCase(), owner, name };
+  return { host: host.toLowerCase(), owner, name, namespace: parts.slice(0, -1).join('/') };
 };
 
 const URL_REMOTE = /^(?:ssh|https?):\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?(\/.*)$/iu;
@@ -68,7 +76,7 @@ const SCP_REMOTE = /^(?:[^@/:]+@)?([^/:]+):(?!\/)(.+)$/u;
  * `ssh://[user@]host[:port]/owner/repo` or `http(s)://host[:port]/[prefix/]owner/repo`, with or
  * without `.git`. Local paths and other schemes name none.
  */
-export const parseRemote = (url: string): RemoteRepository | undefined => {
+export const parseRemote = (url: string): ParsedRemote | undefined => {
   const trimmed = url.trim();
   const byUrl = URL_REMOTE.exec(trimmed);
   if (byUrl !== null) return repository(byUrl[1] ?? '', byUrl[2] ?? '');

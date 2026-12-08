@@ -147,7 +147,7 @@ describe('PullRequestsInbound.attach', () => {
       expect(issue).toEqual(
         new InvalidPullRequestError({
           reason:
-            'This is not the address of a pull request, such as <forge>/<owner>/<repo>/pulls/<number>.',
+            'This is not the address of a pull request, such as <forge>/<owner>/<repo>/pulls/<number> on Gitea, …/pull/<number> on GitHub or …/-/merge_requests/<number> on GitLab.',
         }),
       );
       expect(broken).toBeInstanceOf(InvalidInputError);

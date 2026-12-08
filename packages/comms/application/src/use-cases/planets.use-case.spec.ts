@@ -344,6 +344,26 @@ describe('PlanetsInbound.preflight', () => {
     }).pipe(Effect.provide(layer())),
   );
 
+  it.effect('is no-go for missions on GitLab and GitHub, where the bot works not yet', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      state.origins.set('app', 'git@gitlab.test:owner/app.git');
+      state.registry = { planets: [{ name: 'app', autonomy: 'missions' }] };
+
+      const preflight = yield* PlanetsInbound.use((inbound) => inbound.preflight('app'));
+
+      expect(preflight.checks[0]).toMatchObject({ check: 'forge', passed: true });
+      expect(preflight.checks.find((check) => check.check === 'mission-bot')).toEqual({
+        check: 'mission-bot',
+        passed: false,
+        reason:
+          'The mission bot works only on Gitea so far: missions and Autopilot on GitLab stay off until it reaches GitLab.',
+      });
+      expect(preflight.autonomy).toEqual({ chosen: 'missions', effective: 'manual' });
+    }).pipe(Effect.provide(layer())),
+  );
+
   it.effect('refuses a repository that is not a planet', () =>
     Effect.gen(function* () {
       const state = yield* FakeState;

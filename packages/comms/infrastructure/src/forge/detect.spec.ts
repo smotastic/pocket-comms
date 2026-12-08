@@ -108,6 +108,23 @@ describe('the forge detection', () => {
     }),
   );
 
+  it.effect('names a GitLab project by its whole namespace, with its nested groups', () =>
+    Effect.gen(function* () {
+      const detection = yield* makeDetection({ run: fake({ glab: answer(GLAB) }).run });
+      expect(yield* detection.find('git@gitlab.example:group/sub/app.git')).toEqual({
+        _tag: 'Found',
+        repository: {
+          forge: 'gitlab',
+          host: 'gitlab.example',
+          owner: 'group/sub',
+          name: 'app',
+          url: 'https://gitlab.example/group/sub/app',
+        },
+        user: 'lab',
+      });
+    }),
+  );
+
   it.effect('says why a remote has no forge', () =>
     Effect.gen(function* () {
       const detection = yield* makeDetection({ run: fake({}).run });

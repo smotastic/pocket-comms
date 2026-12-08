@@ -232,14 +232,23 @@ export const missingImages = (
 export const withImages = (
   body: string,
   images: ReadonlyArray<{ readonly number: number; readonly url: string }>,
+  linked = false,
 ): string => {
   if (images.length === 0) return body;
   const block = [
     '## Images',
-    images.map((image) => `![Image ${image.number}](${image.url})`).join('\n'),
+    images.map((image) => `${linked ? '' : '!'}[Image ${image.number}](${image.url})`).join('\n'),
+    ...(linked ? [LINKED_IMAGES_NOTE] : []),
   ].join('\n\n');
   return body === '' ? block : `${body}\n\n${block}`;
 };
+
+/**
+ * Below images an issue links on the Pocket Comms server (spec 067, requirement 11). They are
+ * links, not embedded: a forge's image proxy cannot reach the owner's tailnet.
+ */
+export const LINKED_IMAGES_NOTE =
+  "_The images stay in Pocket Comms while this issue links to them; the links work only on the owner's tailnet._";
 
 /** An issue as Pi last read it; `cut` when its body was longer than Pi may read. */
 export interface IssueRead extends IssueText {

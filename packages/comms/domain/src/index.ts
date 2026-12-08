@@ -130,6 +130,7 @@ export {
   type RepositoryName,
   type Issue,
   type IssueWork,
+  type ParsedRemote,
   type RemoteRepository,
   type Worktree,
 } from './issue.js';
@@ -140,6 +141,7 @@ export {
   FORGES,
   NO_LOGINS,
   sshHostName,
+  uploadsImages,
   type Forge,
   type ForgeFinding,
   type ForgeLogins,
@@ -165,6 +167,7 @@ export {
   proposalOf,
   readOf,
   rememberRead,
+  LINKED_IMAGES_NOTE,
   withImages,
   type AttachedImage,
   type BrainstormEntry,

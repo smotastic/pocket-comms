@@ -13,11 +13,13 @@ import { join, resolve } from 'node:path';
 
 // The attached images as files in the `images` folder of the server's state folder (spec 014).
 // The store names every file itself, `<id>.<ext>`, and only ever opens a name of that shape that
-// is a plain file, never a symlink.
+// is a plain file, never a symlink. A linked image has a `<id>.linked` marker beside it: an issue
+// links to it, so the cleanup keeps it (spec 067).
 
 const KINDS = Object.entries(IMAGE_EXTENSIONS) as ReadonlyArray<[ImageKind, string]>;
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
 const TEMPORARY = '.tmp';
+const LINKED = '.linked';
 
 // 130 random bits as 26 characters of lowercase base32.
 const newId = () => {
@@ -45,9 +47,14 @@ const isPlainFile = (path: string) =>
 export interface FolderStoreOptions {
   /** The server's state folder, such as `~/.pocket-comms`; `images` below it is created when missing. */
   readonly stateDir: string;
+  /**
+   * This server's address on the tailnet, such as `https://mini.tail1.ts.net`, for the links of
+   * images on a forge without uploads (spec 067); none leaves images without links.
+   */
+  readonly address?: Effect.Effect<string | undefined>;
 }
 
-export const layerFolder = ({ stateDir }: FolderStoreOptions) => {
+export const layerFolder = ({ stateDir, address }: FolderStoreOptions) => {
   const folder = join(resolve(stateDir), 'images');
 
   const find = async (id: string) => {
@@ -95,6 +102,20 @@ export const layerFolder = ({ stateDir }: FolderStoreOptions) => {
         : Option.some<StoredImage>({ kind: found.kind, bytes: new Uint8Array(bytes) });
     });
 
+  const link = (id: string) =>
+    Effect.gen(function* () {
+      if (address === undefined || (yield* Effect.promise(() => find(id))) === undefined) {
+        return Option.none<string>();
+      }
+      const base = yield* address;
+      if (base === undefined) return Option.none<string>();
+      // `find` checked the id's shape, so the marker's name is the store's own.
+      yield* Effect.promise(() =>
+        writeFile(join(folder, `${id}${LINKED}`), '', { mode: 0o600 }).catch(() => undefined),
+      );
+      return Option.some(`${base}/api/v1/images/${id}`);
+    }).pipe(Effect.withSpan('Images.link'));
+
   const removeOlderThan = (epochMillis: number) =>
     Effect.promise(async () => {
       const names = await readdir(folder).catch(() => []);
@@ -105,6 +126,7 @@ export const layerFolder = ({ stateDir }: FolderStoreOptions) => {
         const image = dot > 0 && known && isImageId(name.slice(0, dot));
         const leftOver = name.startsWith('.') && name.endsWith(TEMPORARY);
         if (!image && !leftOver) continue;
+        if (image && (await isPlainFile(join(folder, `${name.slice(0, dot)}${LINKED}`)))) continue;
         const info = await lstat(join(folder, name)).catch(() => undefined);
         if (info?.isFile() !== true || info.mtimeMs >= epochMillis) continue;
         await unlink(join(folder, name)).then(
@@ -117,6 +139,6 @@ export const layerFolder = ({ stateDir }: FolderStoreOptions) => {
 
   return Layer.succeed(
     ImagesOutbound,
-    ImagesOutbound.of({ folder, save, path, read, removeOlderThan }),
+    ImagesOutbound.of({ folder, save, path, link, read, removeOlderThan }),
   );
 };

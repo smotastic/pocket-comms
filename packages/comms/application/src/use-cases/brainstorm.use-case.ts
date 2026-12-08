@@ -1,6 +1,7 @@
 import {
   baseChanged,
   brainstormImages,
+  uploadsImages,
   IMAGE_EXTENSIONS,
   IMAGE_MEDIA_TYPES,
   InvalidInputError,
@@ -51,6 +52,7 @@ import type {
 import {
   BrainstormBusyError,
   BrainstormNotSetUpError,
+  ForgeUnavailableError,
   IssueChangedError,
   IssueNotFoundError,
   NoForgeError,
@@ -71,10 +73,17 @@ import {
 } from '../tools/brainstorm-tools.js';
 import { makeIssuePlanet } from './issue-planet.js';
 
+/** Why an image cannot be linked on a forge without uploads (spec 067, requirement 11). */
+const NO_TAILNET = new ForgeUnavailableError({
+  reason:
+    'The images cannot be linked: Pocket Comms knows no tailnet address of this machine (tailscale status).',
+});
+
 // The brainstorm (spec 013): one conversation with Pi, kept in the store after every change.
 // One turn runs at a time, in the background of the server, on the agent package's turn engine
 // (ADR 0014); the sheet follows it live through the package's chat feed (spec 026). The owner's
-// messages may attach images, which go to Gitea with an issue the owner approves (spec 023).
+// messages may attach images, which go to the forge with an issue the owner approves (spec 023);
+// a forge that cannot upload them gets links to them on this server (spec 067).
 
 /** What Pi is told it is for (requirement 9). */
 export const BRAINSTORM_INSTRUCTIONS = `You are Pi, the owner's brainstorm partner inside pocket-comms, an app on their phone. The owner writes or dictates ideas on the go, often in a few rough words. Help them think an idea through: ask a short question when it is unclear, suggest angles they may have missed, and keep answers brief, because they read on a phone.
@@ -430,11 +439,19 @@ export const makeBrainstorm = Effect.gen(function* () {
         const imageNumber = numbers.get(id) ?? 0;
         const image = yield* imagesOutbound.read(id);
         if (Option.isNone(image)) return yield* removed(imageNumber);
-        const url = yield* forgeOutbound.attachImage(repository, number, {
-          name: `image-${imageNumber}.${IMAGE_EXTENSIONS[image.value.kind]}`,
-          kind: image.value.kind,
-          bytes: image.value.bytes,
-        });
+        // A forge without uploads gets a link to the image on this server (spec 067).
+        const url = uploadsImages(repository.forge)
+          ? yield* forgeOutbound.attachImage(repository, number, {
+              name: `image-${imageNumber}.${IMAGE_EXTENSIONS[image.value.kind]}`,
+              kind: image.value.kind,
+              bytes: image.value.bytes,
+            })
+          : yield* Effect.flatMap(imagesOutbound.link(id), (link) =>
+              Option.match(link, {
+                onNone: () => Effect.fail(NO_TAILNET),
+                onSome: Effect.succeed,
+              }),
+            );
         current = { ...current, attached: [...current.attached, { image: id, url }] };
         yield* saveProposal(current);
       }
@@ -446,6 +463,7 @@ export const makeBrainstorm = Effect.gen(function* () {
     body: string,
     attached: ReadonlyArray<AttachedImage>,
     ids: ReadonlyArray<string>,
+    repository: LinkedRepository,
   ) => {
     const numbers = numbersOf(ownEntries(ongoing));
     return withImages(
@@ -454,6 +472,7 @@ export const makeBrainstorm = Effect.gen(function* () {
         .filter((image) => ids.includes(image.image))
         .map((image) => ({ number: numbers.get(image.image) ?? 0, url: image.url }))
         .sort((a, b) => a.number - b.number),
+      !uploadsImages(repository.forge),
     );
   };
 
@@ -474,7 +493,7 @@ export const makeBrainstorm = Effect.gen(function* () {
         if (!linked)
           yield* forgeOutbound.updateIssue(repository, created.number, {
             title: current.title,
-            body: bodyWithImages(current.body, proposal.attached, proposal.images),
+            body: bodyWithImages(current.body, proposal.attached, proposal.images, repository),
           });
       }
       return {
@@ -554,7 +573,7 @@ export const makeBrainstorm = Effect.gen(function* () {
           : yield* attachImages({ ...proposal, images }, repository, proposal.number);
       yield* forgeOutbound.updateIssue(repository, proposal.number, {
         title: text.success.title,
-        body: bodyWithImages(text.success.body, withImages.attached, images),
+        body: bodyWithImages(text.success.body, withImages.attached, images, repository),
       });
       yield* Effect.logInfo('Issue updated').pipe(
         Effect.annotateLogs({ planet: proposal.planet, number: proposal.number }),

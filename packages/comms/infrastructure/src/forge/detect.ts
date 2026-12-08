@@ -162,14 +162,17 @@ export const makeDetection = ({ run = runCli, maxAgeMs = 5 * 60_000 }: Detection
           } satisfies RepositoryFinding;
         }
         const server = finding.url ?? `https://${finding.host}`;
+        // GitLab names a project by its whole path, nested groups and all; on Gitea the parts
+        // before the owner are the path the server is served at.
+        const owner = finding.forge === 'gitlab' ? remote.namespace : remote.owner;
         return {
           _tag: 'Found',
           repository: {
             forge: finding.forge,
             host: finding.host,
-            owner: remote.owner,
+            owner,
             name: remote.name,
-            url: `${server}/${remote.owner}/${remote.name}`,
+            url: `${server}/${owner}/${remote.name}`,
           },
           user: finding.user,
         } satisfies RepositoryFinding;

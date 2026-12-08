@@ -32,7 +32,7 @@ import { makeLoadAgents } from './agents.js';
 
 const OTHER_HOST = "Only pull requests on a planet's forge can be attached.";
 const NOT_A_PULL_REQUEST =
-  'This is not the address of a pull request, such as <forge>/<owner>/<repo>/pulls/<number>.';
+  'This is not the address of a pull request, such as <forge>/<owner>/<repo>/pulls/<number> on Gitea, …/pull/<number> on GitHub or …/-/merge_requests/<number> on GitLab.';
 
 /** How many pull requests of one list are read from their forge at once. */
 const READ_CONCURRENCY = 4;
