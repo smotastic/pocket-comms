@@ -11,8 +11,8 @@ type Work = typeof CurrentWork.Type;
 export const REFRESH_MS = 30_000;
 /** How often the view looks which terminal has the focus. */
 export const FOCUS_MS = 1_000;
-/** The most pull request rows the card shows (requirement 11). */
-export const MAX_ROWS = 4;
+/** The most pull request chips the line shows; the others count as "+N". */
+export const MAX_CHIPS = 2;
 
 const UNREADABLE = 'The forge cannot read it';
 
@@ -34,31 +34,45 @@ export const EMPTY_WORK: WorkState = {
   askedAt: 0,
 };
 
-export type CardLine =
+/** The start of the line: the issue, or a quiet text when there is none to show. */
+export type Lead =
   | {
       readonly kind: 'issue';
       readonly number: string;
       readonly title: string;
+      /** Its tooltip. */
       readonly source: 'from the mission' | 'from the branch name';
-      readonly url: string;
-      readonly readable: boolean;
-    }
-  | {
-      readonly kind: 'pull-request';
-      readonly number: string;
-      readonly title: string;
-      readonly state: 'open' | 'merged' | 'closed' | undefined;
       readonly url: string;
       readonly readable: boolean;
     }
   | { readonly kind: 'quiet'; readonly text: string };
 
+/** One attached pull request as a chip: its number, colored by its state. */
+export interface Chip {
+  readonly number: string;
+  readonly state: 'open' | 'merged' | 'closed' | undefined;
+  readonly url: string;
+  /** Its tooltip: its title, or that the forge cannot read it. */
+  readonly title: string;
+}
+
+/** The one line of the Current work card. */
 export interface Card {
-  /** The agent's name in the header; none when the focused terminal runs no agent. */
+  /** The focused agent's name, for the line's tooltip; none when the terminal runs no agent. */
   readonly agent: string | undefined;
-  readonly lines: ReadonlyArray<CardLine>;
+  readonly lead: Lead;
+  readonly chips: ReadonlyArray<Chip>;
+  /** How many attached pull requests have no chip. */
+  readonly more: number;
+  /** Why the last ask failed, shown as a warning mark with this tooltip. */
   readonly note: string | undefined;
 }
+
+/**
+ * The agent as Pocket Comms knows it: its Herdr address, without the machine a Herdr window on
+ * another computer puts first (`<machine>/<id>`), as the server's herdr-core names it.
+ */
+export const commsRefOf = (address: string): string => address.slice(address.lastIndexOf('/') + 1);
 
 /** Whether the card asks Pocket Comms now: at once for another agent, else every 30 seconds. */
 export const needsAsk = (state: WorkState, agent: string | undefined, now: number): boolean =>
@@ -89,9 +103,9 @@ export const answered = (
   return { ...state, note, askedAt: now };
 };
 
-const issueLine = (issue: Work['issue']): CardLine =>
+const leadOf = (issue: Work['issue']): Lead =>
   issue === undefined
-    ? { kind: 'quiet', text: 'No issue for this branch' }
+    ? { kind: 'quiet', text: 'No issue' }
     : {
         kind: 'issue',
         number: `#${issue.number}`,
@@ -101,43 +115,41 @@ const issueLine = (issue: Work['issue']): CardLine =>
         readable: issue.title !== undefined,
       };
 
-const pullRequestLine = (pr: Work['pullRequests'][number]): CardLine => ({
-  kind: 'pull-request',
+const chipOf = (pr: Work['pullRequests'][number]): Chip => ({
   number: `#${pr.number}`,
-  title: pr.title ?? UNREADABLE,
   state: pr.state,
   url: pr.url,
-  readable: pr.title !== undefined,
+  title: pr.title ?? UNREADABLE,
 });
 
-/** What the card shows, with `name` as the agent's name in its header. */
+const quiet = (text: string): Lead => ({ kind: 'quiet', text });
+
+/** What the line shows, with `name` as the agent's name in its tooltip. */
 export const cardOf = (state: WorkState, name: string | undefined): Card => {
+  const { work, note } = state;
   if (state.agent === undefined) {
     return {
       agent: undefined,
-      lines: [{ kind: 'quiet', text: 'The focused terminal runs no agent' }],
+      lead: quiet('The focused terminal runs no agent'),
+      chips: [],
+      more: 0,
       note: undefined,
     };
   }
-  const { work, note } = state;
   if (work === undefined) {
     return {
       agent: name,
-      lines: note === undefined ? [{ kind: 'quiet', text: 'Reading the current work…' }] : [],
+      lead: quiet(note === undefined ? 'Reading the current work…' : 'No current work read yet'),
+      chips: [],
+      more: 0,
       note,
     };
   }
-  const more = work.pullRequests.length - MAX_ROWS;
   return {
     agent: name,
-    lines: [
-      issueLine(work.issue),
-      ...work.pullRequests.slice(0, MAX_ROWS).map(pullRequestLine),
-      ...(work.pullRequests.length === 0
-        ? [{ kind: 'quiet', text: 'No pull request attached' } as const]
-        : []),
-      ...(more > 0 ? [{ kind: 'quiet', text: `+${more} more` } as const] : []),
-    ],
+    lead: leadOf(work.issue),
+    chips: work.pullRequests.slice(0, MAX_CHIPS).map(chipOf),
+    more: Math.max(0, work.pullRequests.length - MAX_CHIPS),
     note,
   };
 };
