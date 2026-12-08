@@ -62,21 +62,18 @@ const DEFINITIONS = {
     kind: { _tag: 'choice', choices: MULTIPLEXERS },
     envName: 'COMMS_MULTIPLEXER',
     defaultValue: 'herdr',
-    needsRestart: true,
   },
   herdrSocket: {
     group: 'machine',
     kind: path,
     envName: 'HERDR_SOCKET_PATH',
     defaultValue: '~/.config/herdr/herdr.sock',
-    needsRestart: true,
   },
   hcSocket: {
     group: 'machine',
     kind: path,
     envName: 'HC_SOCKET',
     defaultValue: '~/.local/state/herdr-core/default/default.sock',
-    needsRestart: true,
   },
   projectsFolder: {
     group: 'machine',

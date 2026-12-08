@@ -61,9 +61,7 @@ describe('INSTANCE_SETTINGS', () => {
       ['brainstormApiKey', 'databaseUrl', 'giteaToken', 'missionBotToken'].slice().sort(),
     );
     const restart = INSTANCE_SETTINGS.filter((setting) => setting.needsRestart).map((s) => s.key);
-    expect(restart.slice().sort()).toEqual(
-      ['databaseUrl', 'hcSocket', 'herdrSocket', 'multiplexer', 'port'].slice().sort(),
-    );
+    expect(restart.slice().sort()).toEqual(['databaseUrl', 'port'].slice().sort());
   });
 });
 

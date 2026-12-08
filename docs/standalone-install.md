@@ -57,8 +57,8 @@ server's.
 4. Set the rest in the app, under **Settings**: the forge (a Gitea URL and its tokens), the flight
    archive, the logbook's database URL, the brainstorm's model and speech. Secrets are kept
    encrypted with the settings key in the settings folder, and the app never shows them again. The
-   port, the database URL, the multiplexer and the sockets take effect after the **Restart** button
-   that Settings then shows. Without a Gitea URL the instance has no forge: every planet stays at
+   port and the database URL take effect after the **Restart** button that Settings then shows;
+   the other settings, the multiplexer and its sockets too, take effect when you save them. Without a Gitea URL the instance has no forge: every planet stays at
    manual, with no missions and no Autopilot.
 
 5. Optional: use the app from the phone. Set the Tailscale login in Settings and expose the server on

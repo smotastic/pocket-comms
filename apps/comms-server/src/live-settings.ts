@@ -8,6 +8,7 @@ import * as Layer from 'effect/Layer';
 import * as PubSub from 'effect/PubSub';
 import * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
+import * as SubscriptionRef from 'effect/SubscriptionRef';
 
 // The settings as the adapters read them while the server runs (ADR 0028): `LiveSettings` for a
 // value read at each call, and `reloading` for an adapter that is built from its settings and is
@@ -52,10 +53,18 @@ export class LiveSettings extends Context.Service<
 /**
  * Each member of `service` read from the current one at the time of use. A consumer must read a
  * member at each use: a member it keeps from the layer's build keeps that build. Only reads go
- * through; spreading or listing the members sees the first build. an effect or a stream
- * is suspended, a function is called on the current service, and a value is read again.
+ * through; spreading or listing the members sees the first build. An effect is suspended, a
+ * function is called on the current service, and a value is read again. A stream runs on the
+ * current build and moves onto each new one (`builds` emits the current build's number, then each
+ * new one's), so a stream that runs for the server's life, such as the multiplexer's changes,
+ * follows.
  */
-const delegate = <S extends object>(first: S, current: () => S): S =>
+const delegate = <S extends object>(
+  first: S,
+  current: () => S,
+  builds: Stream.Stream<number>,
+  latest: () => number,
+): S =>
   new Proxy(first, {
     get: (_target, property) => {
       const member: unknown = Reflect.get(current(), property);
@@ -66,10 +75,24 @@ const delegate = <S extends object>(first: S, current: () => S): S =>
         });
       }
       if (Stream.isStream(member)) {
-        return Stream.suspend(() => {
-          const now: unknown = Reflect.get(current(), property);
-          return Stream.isStream(now) ? now : Stream.die(`${String(property)} is no stream`);
-        });
+        // The end of the current build's stream ends the whole stream. An old build's stream
+        // may end or fail as its build closes, before the switch interrupts it: then it ends
+        // quietly, and the new build's stream follows.
+        const end = { ended: true } as const;
+        return builds.pipe(
+          Stream.switchMap((build) => {
+            const now: unknown = Reflect.get(current(), property);
+            if (!Stream.isStream(now)) return Stream.die(`${String(property)} is no stream`);
+            const stale = () => build !== latest();
+            return Stream.concat(
+              now,
+              Stream.suspend(() => (stale() ? Stream.empty : Stream.succeed(end))),
+            ).pipe(
+              Stream.catchCause((cause) => (stale() ? Stream.empty : Stream.failCause(cause))),
+            );
+          }),
+          Stream.takeWhile((element: unknown) => element !== end),
+        );
       }
       if (typeof member === 'function') {
         return (...args: ReadonlyArray<unknown>): unknown => {
@@ -127,6 +150,9 @@ export const reloading = <A, ROut, E, RIn>({
       if (Exit.isFailure(first.exit)) return yield* Effect.failCause(first.exit.cause);
       const firstContext = first.exit.value;
       let current = { context: firstContext, scope: first.scope };
+      // Counts the builds, so the streams of the delegates move onto a new one.
+      const generation = yield* SubscriptionRef.make(0);
+      let latestBuild = 0;
       yield* Effect.addFinalizer(() => Scope.close(current.scope, Exit.void));
 
       yield* settings.changes.pipe(
@@ -144,6 +170,8 @@ export const reloading = <A, ROut, E, RIn>({
             selected = next;
             const old = current;
             current = { context: rebuilt.exit.value, scope: rebuilt.scope };
+            latestBuild += 1;
+            yield* SubscriptionRef.set(generation, latestBuild);
             yield* Scope.close(old.scope, Exit.void);
             yield* Effect.logInfo(`The ${name} use the new settings.`);
             yield* liveSettings.announce(name);
@@ -154,8 +182,11 @@ export const reloading = <A, ROut, E, RIn>({
 
       const entries = Array.from(firstContext.mapUnsafe.keys()).map((key): [string, unknown] => [
         key,
-        delegate<object>(Object(firstContext.mapUnsafe.get(key)), () =>
-          Object(current.context.mapUnsafe.get(key)),
+        delegate<object>(
+          Object(firstContext.mapUnsafe.get(key)),
+          () => Object(current.context.mapUnsafe.get(key)),
+          SubscriptionRef.changes(generation),
+          () => latestBuild,
         ),
       ]);
       return Context.makeUnsafe<ROut>(new Map(entries));

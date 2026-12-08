@@ -285,7 +285,7 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
           kind: 'choice',
           choices: ['herdr', 'hc'],
           secret: false,
-          needsRestart: true,
+          needsRestart: false,
           envName: 'COMMS_MULTIPLEXER',
           defaultValue: 'herdr',
         },
