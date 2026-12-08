@@ -93,6 +93,11 @@ The repository needs no pnpm: a planet declares its own verify command in its pl
 
 ## A memory core on GitHub or GitLab
 
+A new instance starts with a **local** memory core: to-dos and notes are committed in the state
+folder and never pushed, so they work at once (spec 066). Add a remote later as below: an empty
+repository gets the local history; a repository with commits is taken only while the local memory
+core has no entries. **Local only** in the same form goes back to a local memory core.
+
 The memory core (to-dos and notes) needs no Gitea. Create an empty repository, and a token that may
 push to it only (GitHub: a fine-grained token with Contents: read and write; GitLab: a project
 access token with `write_repository` and `read_api`). Open the app, then **Settings** and **Memory

@@ -1,6 +1,6 @@
 # ADR 0026 — The memory core is a git repository of Markdown entries
 
-- **Status:** Accepted (amended by spec 055, spec 056, [ADR 0028](0028-settings-live-in-the-settings-folder-with-encrypted-secrets.md) and [ADR 0030](0030-the-memory-core-is-agent-memory-and-personal-life-admin-gets-its-own-app.md))
+- **Status:** Accepted (amended by spec 055, spec 056, [ADR 0028](0028-settings-live-in-the-settings-folder-with-encrypted-secrets.md), [ADR 0030](0030-the-memory-core-is-agent-memory-and-personal-life-admin-gets-its-own-app.md) and spec 066)
 - **Date:** 2026-12-05
 - **Related:** ADR 0019 (amended); ADR 0023; ADR 0024; spec 051 (`pocket-comms/051-memory-core-and-alert-to-dos`
   in the flight archive); issue #45
@@ -33,6 +33,14 @@
 > **Amendment (2026-12-08, ADR 0030, issue #238).** The memory core is agent memory: the notes
 > of agents and the brainstorm, and the planets' to-dos. It does not become a personal second
 > brain, as the context below says. Personal life admin gets its own app, which agents never read.
+
+> **Amendment (2026-12-08, spec 066).** The memory core can be **local**, with no remote: a git
+> repository on `main` in the state folder that Pocket Comms commits to as
+> `Pocket Comms <pocket-comms@localhost>` and never fetches or pushes. A new instance, with no
+> `memory-core.json` and no `COMMS_MEMORY_CORE`, starts local. Adding a remote pushes the local
+> history to an empty repository; a repository with commits is taken only while the local core has
+> no to-do and no note, and is refused otherwise, so two histories never merge. A memory core on a
+> git host can go back to local and keeps its clone, its history and any unpushed commit.
 
 ## TL;DR
 
