@@ -151,6 +151,12 @@ export {
   type TeaLogin,
 } from './forge.js';
 export {
+  currentIssueOf,
+  issuePageOf,
+  type CurrentIssue,
+  type IssueSource,
+} from './current-work.js';
+export {
   baseChanged,
   brainstormImages,
   cutDoc,

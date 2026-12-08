@@ -63,6 +63,7 @@ import {
   ConversationUnavailableError as UsageConversationUnavailableError,
   RepositoryNotFoundError,
   PullRequestsInbound,
+  CurrentWorkInbound,
   PullRequestNotFoundError,
   InvalidPullRequestError,
   NoConversationError,
@@ -211,6 +212,7 @@ const serve = (
   memory: Partial<MemoryInbound['Service']> = {},
   memoryCoreSettings: Partial<MemoryCoreSettingsInbound['Service']> = {},
   instanceSettings: Partial<InstanceSettingsInbound['Service']> = {},
+  currentWork: Partial<CurrentWorkInbound['Service']> = {},
 ) => {
   const app = HttpRouter.toWebHandler(
     commsServerLayer({
@@ -244,6 +246,7 @@ const serve = (
           Layer.mock(MemoryInbound, memory),
           Layer.mock(MemoryCoreSettingsInbound, memoryCoreSettings),
           Layer.mock(InstanceSettingsInbound, instanceSettings),
+          Layer.mock(CurrentWorkInbound, currentWork),
           accessLayer,
         ),
       ),
@@ -2239,6 +2242,78 @@ describe('the speech API', () => {
     });
 
     expect(response.status).toBe(403);
+  });
+});
+
+describe('the current work route', () => {
+  const only = (currentWork: Partial<CurrentWorkInbound['Service']>) =>
+    serve(
+      {},
+      undefined,
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      currentWork,
+    );
+  const work = {
+    issue: {
+      number: 251,
+      url: 'http://localhost:3000/smotastic/pocket-comms/issues/251',
+      source: 'branch' as const,
+      title: 'PRs in Herdr',
+    },
+    pullRequests: [
+      {
+        forge: 'gitea' as const,
+        owner: 'smotastic',
+        name: 'pocket-comms',
+        number: 252,
+        url: 'http://localhost:3000/smotastic/pocket-comms/pulls/252',
+        title: 'feat(comms-herdr): show the current work',
+        state: 'open' as const,
+      },
+    ],
+  };
+
+  it("answers an agent's issue and pull requests", async () => {
+    const asked: Array<string> = [];
+    const call = only({ find: (ref) => Effect.sync(() => (asked.push(ref), work)) });
+
+    const response = await call('/api/v1/agents/kirk/work');
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(work);
+    expect(asked).toEqual(['kirk']);
+  });
+
+  it('answers an agent without an issue without one', async () => {
+    const call = only({ find: () => Effect.succeed({ pullRequests: [] }) });
+
+    expect(await (await call('/api/v1/agents/kirk/work')).json()).toEqual({ pullRequests: [] });
+  });
+
+  it('refuses an unknown agent with 404', async () => {
+    const call = only({ find: (ref) => Effect.fail(new AgentNotFoundError({ ref })) });
+
+    expect((await call('/api/v1/agents/nobody/work')).status).toBe(404);
   });
 });
 

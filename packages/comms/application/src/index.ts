@@ -156,6 +156,8 @@ export type {
   AttachPullRequestInput,
   PullRequestChangesDto,
 } from './dto/pull-request.dto.js';
+export { CurrentWorkInbound } from './ports/current-work.inbound.port.js';
+export type { CurrentWorkDto, CurrentWorkIssueDto } from './dto/current-work.dto.js';
 export { QuickRepliesInbound } from './ports/quick-replies.inbound.port.js';
 export { QuickRepliesOutbound } from './ports/quick-replies.outbound.port.js';
 export { PullRequestsOutbound, type AttachedLists } from './ports/pull-requests.outbound.port.js';

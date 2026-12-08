@@ -87,6 +87,8 @@ export {
   AttachPullRequestRequest,
   AttachedPullRequest,
   AttachedPullRequests,
+  CurrentWork,
+  CurrentWorkIssue,
   ChangedFile,
   DiffHunk,
   DiffLine,

@@ -143,6 +143,12 @@ _Avoid_: PR, MR, merge request (in prose)
 A pull request an agent added to its conversation, so the owner can read its changes there.
 _Avoid_: linked PR, session PR
 
+**Current work**:
+The issue and the attached pull requests of one agent; in Herdr, of the agent in the focused
+terminal. Its issue is the one of the agent's mission, else the one whose number its branch
+carries. Not the same as **Issue work**, which starts from the issue.
+_Avoid_: current issue, active task
+
 ### Mission Control
 
 **Mission Control**:

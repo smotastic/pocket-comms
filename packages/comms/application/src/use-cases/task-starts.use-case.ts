@@ -11,7 +11,6 @@ import {
   type AgentToStart,
   type Repository,
   type TaskStart,
-  type Workspace,
   type Worktree,
 } from '@pocket-comms/comms-domain';
 import * as Effect from 'effect/Effect';
@@ -42,6 +41,7 @@ import { makeModelChoices } from './model-choices.js';
 import { makeAgentLaunch } from './agent-launch.js';
 import { makeLoadAgents } from './agents.js';
 import { makeIssuePlanet } from './issue-planet.js';
+import { makeWorktreeOf } from './worktree-of.js';
 
 // Recovering a task start (spec 032): the card in an agent's conversation reads the start of the
 // agent's worktree and sends its prompt only when the owner says so; an issue's worktree without
@@ -57,22 +57,11 @@ export const makeTaskStarts = Effect.gen(function* () {
   const forgeOutbound = yield* ForgeOutbound;
   const starts = yield* TaskStartsOutbound;
   const issuePlanet = yield* makeIssuePlanet;
+  const linkedWorktree = yield* makeWorktreeOf;
   const { load, find } = yield* makeLoadAgents;
   const { launch, deliver } = yield* makeAgentLaunch;
   const { startModel } = yield* makeModelChoices;
   const { record } = yield* makeRecordActivity;
-
-  /** The linked worktree that holds `folder`'s checkout, and its planet. */
-  const linkedWorktree = Effect.fnUntraced(function* (workspace: Workspace | undefined) {
-    if (workspace?.checkout === undefined || workspace.root === undefined) return undefined;
-    const planet = (yield* planetsOutbound.list).find((each) => each.path === workspace.root);
-    if (planet === undefined) return undefined;
-    // git lists the primary checkout first; only the linked worktrees after it count.
-    const linked = (yield* planetsOutbound.worktrees(planet).pipe(Effect.orElseSucceed(() => [])))
-      .slice(1)
-      .find((worktree) => worktree.path === workspace.checkout);
-    return linked === undefined ? undefined : { planet, worktree: linked };
-  });
 
   /** The open issue a worktree's branch works on, read from Gitea now. */
   const issueOf = Effect.fnUntraced(function* (planet: Repository, worktree: Worktree) {

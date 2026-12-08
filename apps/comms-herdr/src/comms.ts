@@ -3,6 +3,7 @@ import {
   type BrainstormState,
   type BrainstormStoredEntry,
   CommsApi,
+  type CurrentWork,
   type IssueList,
   type LogbookPage,
   type ModelSettings,
@@ -125,6 +126,9 @@ export const makeComms = (baseUrl: string, herdrFetch: HerdrFetch, token?: strin
     /** Starts a new task on a planet (spec 065). */
     createTask: (request: NewTaskRequest): Promise<Outcome<typeof TaskCreated.Type>> =>
       call((api) => api.tasks.create({ payload: request })),
+    /** The issue and attached pull requests of an agent, by its name or address (spec 068). */
+    currentWork: (agent: string): Promise<Outcome<typeof CurrentWork.Type>> =>
+      call((api) => api.currentWork.find({ params: { agent } })),
     models: (): Promise<Outcome<typeof ModelSettings.Type>> => call((api) => api.models.settings()),
     dispose: () => runtime.dispose(),
   };
