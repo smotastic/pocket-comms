@@ -36,6 +36,17 @@ web app's "Agents · N running" and "N need you". Each working agent lights one 
 each agent that needs you a yellow one, up to five; with no agents the station rests. The hero
 reads Herdr's own agent list, so it needs no server.
 
+Under the hero, the **Current work** card shows the current work of the agent in the focused
+terminal (spec 068): the agent's name, its issue with "from the mission" or "from the branch name",
+and up to four of its attached pull requests with their state (open, merged, closed), then "+N
+more". The issue is the one of the agent's mission, else the one whose number the worktree's
+branch carries (`<type>/<number>-<description>`). Click the issue or a pull request to open its
+page in the browser. The card says "No issue for this branch", "No pull request attached" or "The
+focused terminal runs no agent" when there is nothing to show. It asks Pocket Comms at once when
+the focus moves to another agent and every 30 seconds, not while the Herdr window is hidden. When
+Pocket Comms cannot be reached, it keeps what it showed and says so. Its size is fixed, so the
+lists under it do not move.
+
 ## Sessions and resume
 
 The layout brings three more mods from the same build:
