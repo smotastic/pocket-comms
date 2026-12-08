@@ -8,6 +8,7 @@ import { agentsHandlers } from './agents.handlers.js';
 import { autopilotHandlers } from './autopilot.handlers.js';
 import { bodyLimit } from './body-limit.js';
 import { brainstormHandlers } from './brainstorm.handlers.js';
+import { currentWorkHandlers } from './current-work.handlers.js';
 import { flightArchiveHandlers } from './flight-archive.handlers.js';
 import { logbookHandlers } from './logbook.handlers.js';
 import { issuesHandlers } from './issues.handlers.js';
@@ -54,6 +55,7 @@ export const commsApiLayer = () =>
       quickRepliesHandlers,
       speechHandlers,
       pullRequestsHandlers,
+      currentWorkHandlers,
       taskStartsHandlers,
       missionsHandlers,
       autopilotHandlers,

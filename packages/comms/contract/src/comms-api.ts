@@ -3697,6 +3697,71 @@ export const PullRequestChanges = Schema.Struct({
   description: "An attached pull request's changed files, read from its forge now.",
 });
 
+export const CurrentWorkIssue = Schema.Struct({
+  number: Schema.Int.annotate({ description: "The issue's number.", examples: [251] }),
+  url: Schema.String.annotate({
+    description: "The issue's page on its forge.",
+    examples: ['http://localhost:3000/smotastic/pocket-comms/issues/251'],
+  }),
+  source: Schema.Literals(['mission', 'branch']).annotate({
+    description:
+      'Where the issue came from: the mission the agent carries out, or the number in its branch name.',
+    examples: ['branch'],
+  }),
+  title: optional(Schema.String, {
+    description: "The issue's title; absent when its forge cannot read it now.",
+    examples: ['Show the attached pull requests in Herdr'],
+  }),
+}).annotate({
+  identifier: 'CurrentWorkIssue',
+  description: 'The issue an agent works on (spec 068).',
+});
+
+export const CurrentWork = Schema.Struct({
+  issue: optional(CurrentWorkIssue, {
+    description: 'The issue the agent works on; absent when it has none.',
+    examples: [
+      {
+        number: 251,
+        url: 'http://localhost:3000/smotastic/pocket-comms/issues/251',
+        source: 'branch',
+        title: 'Show the attached pull requests in Herdr',
+      },
+    ],
+  }),
+  pullRequests: Schema.Array(AttachedPullRequest).annotate({
+    description: "The pull requests attached to the agent's conversation, in their order.",
+    examples: [[]],
+  }),
+}).annotate({
+  identifier: 'CurrentWork',
+  description: "An agent's current work: its issue and its attached pull requests (spec 068).",
+});
+
+const currentWork = HttpApiGroup.make('currentWork')
+  .add(
+    HttpApiEndpoint.get('find', '/agents/:agent/work', {
+      params: { agent: AgentParam },
+      success: CurrentWork,
+      error: [Problems.NotFound, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Read an agent's current work",
+        description:
+          "The issue of the mission the agent carries out, else the issue whose number its worktree's branch carries, read from its planet's forge; and its attached pull requests, each read from its forge now. An issue its forge cannot read has no title.",
+      }),
+    ),
+  )
+  .middleware(OwnerAccess)
+  .middleware(ValidationMiddleware)
+  .prefix('/api/v1')
+  .annotateMerge(
+    OpenApi.annotations({
+      title: 'Current work',
+      description: 'The issue and the attached pull requests of one agent, for the Herdr sidebar.',
+    }),
+  );
+
 const pullRequest = {
   agent: AgentParam,
   owner: OwnerParam,
@@ -4354,6 +4419,7 @@ export const CommsApi = HttpApi.make('comms')
   .add(quickReplies)
   .add(speech)
   .add(pullRequests)
+  .add(currentWork)
   .add(missions)
   .add(taskStarts)
   .add(autopilot)
