@@ -31,7 +31,7 @@ import {
   Autopilot,
   UsageLimits,
   Brainstorm,
-  Gitea,
+  Forge,
   Hc,
   Herdr,
   Images,
@@ -68,7 +68,7 @@ import * as Option from 'effect/Option';
 import * as Stream from 'effect/Stream';
 import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Redacted from 'effect/Redacted';
-import { missionBotTokenOf, type InstanceSettings as Settings } from '@pocket-comms/comms-domain';
+import type { InstanceSettings as Settings, TeaLogin } from '@pocket-comms/comms-domain';
 import { join } from 'node:path';
 
 // The composition root of the server: it wires the adapters. It holds no business logic.
@@ -118,20 +118,27 @@ export interface ServerOptions {
   readonly webDist?: string;
   /** The release's version, from its `VERSION` file; `dev` outside a release. */
   readonly version?: string;
+  /** How the forge CLIs (`tea`, `gh`, `glab`) and `ssh` are run; tests give a fake. */
+  readonly forgeRun?: Forge.CliRunner;
 }
 
 /** The name of the forge's adapter group, as `LiveSettings` announces its new builds. */
-const FORGE = 'Gitea adapters';
+const FORGE = 'forge adapters';
 
-/** The forge's settings: a change builds the Gitea adapters again. */
-const forgeOf = (settings: Settings) => ({
-  url: settings.giteaUrl,
-  token: settings.giteaToken,
-  hosts: settings.giteaHosts,
-  // Until each planet's forge is found from its origin, the bot works on the app's Gitea with the
-  // token of its host (spec 067).
-  missionBotToken: missionBotTokenOf(settings),
-});
+/**
+ * Where the mission bot works until it works on every forge (spec 067): the Gitea of the first
+ * `tea` login whose host has a mission bot token, with that token.
+ */
+const botTargetOf = (
+  logins: ReadonlyArray<TeaLogin>,
+  tokens: Readonly<Record<string, string>>,
+): Option.Option<MissionBot.BotTarget> => {
+  const login = logins.find((each) => tokens[each.host] !== undefined);
+  const token = login === undefined ? undefined : tokens[login.host];
+  return login === undefined || token === undefined
+    ? Option.none()
+    : Option.some({ url: login.url, token: Redacted.make(token) });
+};
 
 /** The brainstorm's settings under the names the agent package reads (ADR 0014). */
 const brainstormEnvironment = (settings: Settings, piAgentDir: string | undefined) => {
@@ -150,7 +157,7 @@ const brainstormEnvironment = (settings: Settings, piAgentDir: string | undefine
 
 /**
  * The adapters: Herdr or hc over its socket (built again when the machine's settings change), session files below `home`, git below the projects
- * folder, Gitea over HTTP, Pi in process with the brainstorm's settings (ADR 0014), the stores in
+ * folder, each planet's forge through its CLI (spec 067), Pi in process with the brainstorm's settings (ADR 0014), the stores in
  * `stateDir`, the logbook in its database when there is one, Web Push to the devices, the speech
  * service of voice messages when set up, and memory for the rest. The forge, the flight archive,
  * the brainstorm and the speech service are built again when their settings change.
@@ -166,45 +173,50 @@ export const services = ({
   stateDir,
   piAgentDir,
   canRestart = false,
+  forgeRun,
 }: Omit<ServerOptions, 'webDist' | 'version'>) => {
+  // The forge CLIs' logins are read once and kept a while; a fresh preflight reads them again.
+  const detection = Effect.runSync(
+    Forge.makeDetection(forgeRun === undefined ? {} : { run: forgeRun }),
+  );
   const forge = reloading({
     name: FORGE,
     home,
-    select: forgeOf,
-    build: ({ url, token, hosts, missionBotToken }) => {
-      // Without a forge there is no Gitea to work on, so the mission bot has no token.
-      const botToken = url === undefined ? Option.none() : Option.fromNullishOr(missionBotToken);
-      return Layer.mergeAll(
-        url === undefined
-          ? Gitea.layerNone
-          : Gitea.layerHttp({
-              url,
-              token: Option.map(Option.fromNullishOr(token), Redacted.make),
-              hosts,
+    // A changed mission bot token builds the bot again, and the memory core follows it.
+    select: (current) => ({ tokens: current.missionBotTokens }),
+    build: ({ tokens }) =>
+      Layer.unwrap(
+        Effect.map(detection.logins, () => {
+          const target = () => botTargetOf(detection.current().tea.logins, tokens);
+          return Layer.mergeAll(
+            Forge.layer({ detection, ...(forgeRun === undefined ? {} : { run: forgeRun }) }),
+            MissionBot.layer({
+              target,
+              stateDir,
+              settingsPath: missionSettings,
+              statusLine:
+                missionStatusLine === undefined
+                  ? undefined
+                  : [...missionStatusLine, join(stateDir, UsageLimits.LIMITS_FOLDER)],
             }),
-        MissionBot.layer({
-          url: url ?? '',
-          token: Option.map(botToken, Redacted.make),
-          stateDir,
-          settingsPath: missionSettings,
-          statusLine:
-            missionStatusLine === undefined
-              ? undefined
-              : [...missionStatusLine, join(stateDir, UsageLimits.LIMITS_FOLDER)],
+            // The memory core lives on the git host the owner sets in the app; the mission bot's
+            // token is one choice on its Gitea. `COMMS_MEMORY_CORE` is read only for a copy.
+            MemoryCoreSettings.layerFile({
+              folder: settingsDir,
+              oldFolder: stateDir,
+              facts: {
+                seedUrl: Option.getOrUndefined(memoryCore ?? Option.none()),
+                get appGiteaUrl() {
+                  return Option.getOrUndefined(target())?.url;
+                },
+                get missionBotToken() {
+                  return Option.getOrUndefined(target())?.token;
+                },
+              },
+            }),
+          );
         }),
-        // The memory core lives on the git host the owner sets in the app; the mission bot's
-        // token is one choice on the app's Gitea. `COMMS_MEMORY_CORE` is read only for a copy.
-        MemoryCoreSettings.layerFile({
-          folder: settingsDir,
-          oldFolder: stateDir,
-          facts: {
-            seedUrl: Option.getOrUndefined(memoryCore ?? Option.none()),
-            appGiteaUrl: url,
-            missionBotToken: Option.getOrUndefined(Option.map(botToken, Redacted.make)),
-          },
-        }),
-      );
-    },
+      ),
   });
   // A changed multiplexer or socket builds the multiplexer's adapter again, without a restart.
   const multiplexerLayer = reloading({
@@ -311,7 +323,7 @@ export const herdrReadiness = MultiplexerOutbound.use(
   (herdrOutbound) => herdrOutbound.snapshot,
 ).pipe(Effect.asVoid);
 
-/** A memory core on the mission bot takes the new token or Gitea URL once the forge is rebuilt. */
+/** A memory core on the mission bot takes the new token once the forge is rebuilt. */
 const memoryCoreFollowsForge = Layer.effectDiscard(
   Effect.gen(function* () {
     const liveSettings = yield* LiveSettings;

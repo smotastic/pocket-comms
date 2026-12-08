@@ -270,21 +270,21 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
           defaultValue: '4410',
         },
         {
-          key: 'giteaUrl',
-          group: 'forge',
+          key: 'speechUrl',
+          group: 'voice',
           kind: 'http-url',
           secret: false,
           needsRestart: false,
-          envName: 'COMMS_GITEA_URL',
+          envName: 'COMMS_SPEECH_URL',
           value: 'http://localhost:3000',
         },
         {
-          key: 'giteaToken',
-          group: 'forge',
+          key: 'brainstormApiKey',
+          group: 'brainstorm',
           kind: 'text',
           secret: true,
           needsRestart: false,
-          envName: 'COMMS_GITEA_TOKEN',
+          envName: 'COMMS_BRAINSTORM_API_KEY',
           status: 'set',
         },
         {
@@ -572,7 +572,7 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
       return state.created;
     },
     issues: async (planet) => {
-      const list = state.issues.get(planet) ?? { _tag: 'NoGiteaRemote' };
+      const list = state.issues.get(planet) ?? { _tag: 'NoForge' };
       if (list instanceof RequestError) throw list;
       return list;
     },

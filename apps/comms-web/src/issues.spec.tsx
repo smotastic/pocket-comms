@@ -18,6 +18,7 @@ const issue = (overrides: Partial<IssueView> & Pick<IssueView, 'number'>): Issue
 const listed = (...issues: ReadonlyArray<IssueView>): IssueListView => ({
   _tag: 'Listed',
   repository: {
+    forge: 'gitea',
     owner: 'smotastic',
     name: 'pocket-comms',
     url: 'http://gitea.test/smotastic/pocket-comms',
@@ -120,8 +121,14 @@ describe('the planet screen', () => {
   });
 
   it.each([
-    [{ _tag: 'NotConfigured' } as const, /COMMS_GITEA_TOKEN/u],
-    [{ _tag: 'NoGiteaRemote' } as const, /no Gitea remote/u],
+    [
+      { _tag: 'ForgeNotReachable', reason: 'tea has no login for localhost.' } as const,
+      /tea has no login for localhost\./u,
+    ],
+    [
+      { _tag: 'NoForge', reason: 'Log in: gh auth login --hostname ghe.work' } as const,
+      /no forge Pocket Comms can reach.*gh auth login --hostname ghe\.work/u,
+    ],
     [listed(), /No open issues/u],
     [new RequestError('Gitea refused the token (401).', 503), /Gitea refused the token \(401\)\./u],
   ])('says why there is no issue to show: %j', async (list, text) => {

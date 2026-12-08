@@ -36,8 +36,6 @@ const main = Layer.unwrap(
         multiplexer: settings.multiplexer,
         socket: settings.multiplexer === 'hc' ? settings.hcSocket : settings.herdrSocket,
         tailscale: settings.allowedLogin ?? 'off',
-        gitea: settings.giteaUrl ?? 'none',
-        giteaToken: settings.giteaToken === undefined ? 'not set' : 'set',
         missionTokens: Object.keys(settings.missionBotTokens).join(', ') || 'none',
         deployScript: Option.getOrElse(boot.deployScript, () => 'not set'),
         flightArchive: settings.flightArchive ?? 'not set',

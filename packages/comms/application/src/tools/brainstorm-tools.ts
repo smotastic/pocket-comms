@@ -27,7 +27,7 @@ import * as Option from 'effect/Option';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import type { RepositoryGitError } from '../errors.js';
-import { GiteaOutbound } from '../ports/gitea.outbound.port.js';
+import { ForgeOutbound } from '../ports/forge.outbound.port.js';
 import { MemoryInbound } from '../ports/memory.inbound.port.js';
 import { RepositoriesOutbound } from '../ports/repositories.outbound.port.js';
 import { makeIssuePlanet } from '../use-cases/issue-planet.js';
@@ -52,7 +52,7 @@ const Folder = Schema.optional(
 const LineNumber = Schema.Int.check(Schema.isGreaterThan(0));
 
 const IssueNumber = Schema.Int.check(Schema.isGreaterThan(0)).annotate({
-  description: "The issue's number in the planet's Gitea repository.",
+  description: "The issue's number in the planet's forge repository.",
 });
 
 const Images = Schema.optional(
@@ -167,7 +167,7 @@ const targetOf = (
 
 export const makeBrainstormTools = Effect.gen(function* () {
   const planetsOutbound = yield* RepositoriesOutbound;
-  const giteaOutbound = yield* GiteaOutbound;
+  const forgeOutbound = yield* ForgeOutbound;
   const issuePlanet = yield* makeIssuePlanet;
   const registry = yield* makePlanetRegistry;
   const memory = yield* MemoryInbound;
@@ -196,17 +196,20 @@ export const makeBrainstormTools = Effect.gen(function* () {
 
   const repositoryOf = (planet: string) =>
     Effect.gen(function* () {
-      const { repository } = yield* findPlanet(planet);
+      const { repository, noForge } = yield* findPlanet(planet);
       if (Option.isNone(repository)) {
-        return yield* refuse(`${planet} has no repository on Gitea.`);
+        return yield* refuse(
+          `${planet} has no forge Pocket Comms can reach. ${noForge ?? ''}`.trim(),
+        );
       }
       return repository.value;
     });
 
-  const giteaRefusals = {
-    GiteaNotConfiguredError: () => refuse('The app has no Gitea token.'),
-    GiteaUnavailableError: (error: { readonly reason: string }) =>
-      refuse(`Gitea cannot be reached: ${error.reason}`),
+  const forgeRefusals = {
+    ForgeNotReachableError: (error: { readonly reason?: string | undefined }) =>
+      refuse(error.reason ?? "The planet's forge cannot be used."),
+    ForgeUnavailableError: (error: { readonly reason: string }) =>
+      refuse(`The forge cannot be reached: ${error.reason}`),
   };
 
   const gitRefusal = (planet: string) => (error: RepositoryGitError) =>
@@ -252,16 +255,16 @@ export const makeBrainstormTools = Effect.gen(function* () {
       defineTool({
         name: 'list_planets',
         description:
-          "The owner's planets: the git repositories they registered, by name, and whether each has a repository on the owner's Gitea, where issues can be filed.",
+          "The owner's planets: the git repositories they registered, by name, and whether each has a repository on a forge Pocket Comms reaches, where issues can be filed.",
         parameters: Schema.Struct({}),
         run: () =>
           Effect.gen(function* () {
             const planets = yield* registry.planets;
             const listed = yield* Effect.forEach(planets, (planet) =>
-              planetsOutbound.originUrl(planet).pipe(
-                Effect.map((origin) => ({
+              findPlanet(planet.name).pipe(
+                Effect.map(({ repository }) => ({
                   name: planet.name,
-                  onGitea: Option.isSome(Option.flatMap(origin, giteaOutbound.repositoryOf)),
+                  onForge: Option.isSome(repository),
                 })),
               ),
             );
@@ -271,14 +274,14 @@ export const makeBrainstormTools = Effect.gen(function* () {
       defineTool({
         name: 'list_open_issues',
         description:
-          "A planet's open Gitea issues, by number and title. Read them before proposing an issue, so no idea is filed twice.",
+          "A planet's open issues on its forge, by number and title. Read them before proposing an issue, so no idea is filed twice.",
         parameters: Schema.Struct({ planet: PlanetName }),
         run: ({ planet }) =>
           Effect.gen(function* () {
             const repository = yield* repositoryOf(planet);
-            const issues = yield* giteaOutbound
+            const issues = yield* forgeOutbound
               .openIssues(repository)
-              .pipe(Effect.catchTags(giteaRefusals));
+              .pipe(Effect.catchTags(forgeRefusals));
             return {
               output: orderIssues(issues).map((issue) => ({
                 number: issue.number,
@@ -408,9 +411,9 @@ export const makeBrainstormTools = Effect.gen(function* () {
         run: ({ planet, number }) =>
           Effect.gen(function* () {
             const repository = yield* repositoryOf(planet);
-            const issue = yield* giteaOutbound.issue(repository, number).pipe(
+            const issue = yield* forgeOutbound.issue(repository, number).pipe(
               Effect.catchTags({
-                ...giteaRefusals,
+                ...forgeRefusals,
                 IssueNotFoundError: () => refuse(`${planet} has no issue #${number}.`),
               }),
             );
@@ -443,7 +446,7 @@ export const makeBrainstormTools = Effect.gen(function* () {
       defineTool({
         name: 'propose_issue',
         description:
-          'Proposes an idea as a Gitea issue in a planet. The owner sees it as a card, may edit it, and creates or discards it; you learn their decision in the next message. This ends your turn. Nothing is filed without the owner.',
+          "Proposes an idea as an issue on a planet's forge. The owner sees it as a card, may edit it, and creates or discards it; you learn their decision in the next message. This ends your turn. Nothing is filed without the owner.",
         parameters: Schema.Struct({
           planet: PlanetName,
           title: Schema.String.annotate({ description: 'A short issue title.' }),
@@ -462,7 +465,7 @@ export const makeBrainstormTools = Effect.gen(function* () {
             const { repository } = yield* findPlanet(proposed.success.planet);
             if (Option.isNone(repository)) {
               return yield* refuse(
-                `${proposed.success.planet} has no repository on Gitea, so no issue can be filed there.`,
+                `${proposed.success.planet} has no forge Pocket Comms can reach, so no issue can be filed there.`,
               );
             }
             yield* hooks.propose(proposed.success, images.success, suggestionOf(lane, laneReason));

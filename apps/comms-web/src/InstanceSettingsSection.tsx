@@ -47,7 +47,8 @@ const GROUPS: ReadonlyArray<{
   {
     id: 'forge',
     title: 'The forge',
-    about: 'The Gitea whose issues the app reads. Without a URL, every planet stays at manual.',
+    about:
+      "Each planet's forge is found from its origin, through the CLI of the forge (tea, gh or glab) as it is logged in on this machine.",
   },
   {
     id: 'flight-archive',
@@ -68,9 +69,6 @@ const LABELS: Readonly<Record<string, string>> = {
   projectsFolder: 'Projects folder',
   worktreesFolder: 'Worktrees folder',
   agentArguments: 'Agent arguments',
-  giteaUrl: 'Gitea URL',
-  giteaToken: 'Gitea token',
-  giteaHosts: 'Gitea host names',
   seedExclusions: 'Left out of the seed',
   flightArchive: 'Flight archive URL',
   databaseUrl: 'Database URL',
@@ -451,7 +449,8 @@ const Loaded = ({
     )}
     {GROUPS.map((group) => {
       const inGroup = settings.settings.filter((setting) => setting.group === group.id);
-      if (inGroup.length === 0) return null;
+      // The forge group always shows the mission bot's tokens.
+      if (inGroup.length === 0 && group.id !== 'forge') return null;
       const plain = inGroup.filter((setting) => !setting.secret);
       const secrets = inGroup.filter((setting) => setting.secret);
       return (

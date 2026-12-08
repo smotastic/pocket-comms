@@ -4,7 +4,6 @@ import {
   forgeHostOf,
   INSTANCE_SETTINGS,
   instanceSettingsOf,
-  missionBotTokenOf,
   settingOf,
   validateForgeHost,
   validateSetting,
@@ -39,9 +38,6 @@ describe('INSTANCE_SETTINGS', () => {
         'COMMS_BRAINSTORM_THINKING',
         'COMMS_DATABASE_URL',
         'COMMS_FLIGHT_ARCHIVE',
-        'COMMS_GITEA_HOSTS',
-        'COMMS_GITEA_TOKEN',
-        'COMMS_GITEA_URL',
         'COMMS_MULTIPLEXER',
         'COMMS_PORT',
         'COMMS_PROJECTS_ROOT',
@@ -59,9 +55,7 @@ describe('INSTANCE_SETTINGS', () => {
 
   it('marks the secrets and the settings that need a restart', () => {
     const secrets = INSTANCE_SETTINGS.filter((setting) => setting.secret).map((s) => s.key);
-    expect(secrets.slice().sort()).toEqual(
-      ['brainstormApiKey', 'databaseUrl', 'giteaToken'].slice().sort(),
-    );
+    expect(secrets.slice().sort()).toEqual(['brainstormApiKey', 'databaseUrl'].slice().sort());
     const restart = INSTANCE_SETTINGS.filter((setting) => setting.needsRestart).map((s) => s.key);
     expect(restart.slice().sort()).toEqual(['databaseUrl', 'port'].slice().sort());
   });
@@ -78,8 +72,8 @@ describe('validateSetting', () => {
   });
 
   it('takes an http or https URL only', () => {
-    expect(valid('giteaUrl', 'http://localhost:3000/')).toBe('http://localhost:3000');
-    expect(issueOf('giteaUrl', 'gitea:smotastic')).toHaveLength(1);
+    expect(valid('speechUrl', 'http://localhost:3000/')).toBe('http://localhost:3000');
+    expect(issueOf('speechUrl', 'gitea:smotastic')).toHaveLength(1);
     expect(issueOf('speechUrl', 'ftp://host')).toHaveLength(1);
   });
 
@@ -117,7 +111,7 @@ describe('validateSetting', () => {
   });
 
   it('cleans a comma list and a space list', () => {
-    expect(valid('giteaHosts', ' gitea , git.home ,')).toBe('gitea,git.home');
+    expect(valid('seedExclusions', ' gitea , git.home ,')).toBe('gitea,git.home');
     expect(valid('agentArguments', '  --model   opus ')).toBe('--model opus');
   });
 
@@ -140,8 +134,6 @@ describe('instanceSettingsOf', () => {
       projectsFolder: '/home/me/Development/projects',
       worktreesFolder: '/home/me/.herdr/worktrees',
       agentArguments: [],
-      giteaUrl: undefined,
-      giteaHosts: ['gitea'],
       seedExclusions: [],
       brainstormThinking: 'off',
       piCredentialFile: '/home/me/.pi/agent/auth.json',
@@ -151,14 +143,14 @@ describe('instanceSettingsOf', () => {
   it('reads the stored values and the secrets', () => {
     const settings = instanceSettingsOf(
       { port: '4500', multiplexer: 'hc', agentArguments: '--a --b', seedExclusions: 'x,y' },
-      { giteaToken: 'secret' },
+      { brainstormApiKey: 'secret' },
       home,
     );
     expect(settings.port).toBe(4500);
     expect(settings.multiplexer).toBe('hc');
     expect(settings.agentArguments).toEqual(['--a', '--b']);
     expect(settings.seedExclusions).toEqual(['x', 'y']);
-    expect(settings.giteaToken).toBe('secret');
+    expect(settings.brainstormApiKey).toBe('secret');
   });
 
   it('reads the mission bot tokens per forge host', () => {
@@ -207,24 +199,5 @@ describe('forgeHostOf', () => {
   it('is none without a URL or for one that does not read', () => {
     expect(forgeHostOf(undefined)).toBeUndefined();
     expect(forgeHostOf('not a url')).toBeUndefined();
-  });
-});
-
-describe('missionBotTokenOf', () => {
-  it("is the bot token of the forge URL's host", () => {
-    const settings = instanceSettingsOf({ giteaUrl: 'http://localhost:3000' }, {}, '/home/me', {
-      localhost: 'bot',
-      'github.com': 'other',
-    });
-    expect(missionBotTokenOf(settings)).toBe('bot');
-  });
-
-  it('is none without a forge URL or without a token for its host', () => {
-    expect(
-      missionBotTokenOf(instanceSettingsOf({}, {}, '/h', { localhost: 'bot' })),
-    ).toBeUndefined();
-    expect(
-      missionBotTokenOf(instanceSettingsOf({ giteaUrl: 'http://git.home' }, {}, '/h', {})),
-    ).toBeUndefined();
   });
 });

@@ -259,12 +259,22 @@ describe('PlanetsInbound.preflight', () => {
 
       expect(down.result).toBe('no-go');
       expect(down.checks[1]?.reason).toBe('Not checked: Gitea cannot be reached.');
-      expect(noToken.checks[1]?.reason).toBe('Not checked: The app has no Gitea token.');
+      expect(noToken.checks[1]?.reason).toBe('Not checked: tea has no login for gitea.');
+    }).pipe(Effect.provide(layer())),
+  );
+
+  it.effect('reads the forge logins again for a fresh preflight only (spec 067)', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      yield* PlanetsInbound.use((inbound) => inbound.preflight('app'));
+      expect(state.forgeRefreshes).toBe(0);
+      yield* PlanetsInbound.use((inbound) => inbound.preflight('app', true));
+      expect(state.forgeRefreshes).toBe(1);
     }).pipe(Effect.provide(layer())),
   );
 
   it.effect(
-    'fails every check for a planet whose origin is not on Gitea, or a missing repository',
+    'fails every check for a planet whose origin has no forge, or a missing repository',
     () =>
       Effect.gen(function* () {
         const state = yield* FakeState;
@@ -276,10 +286,10 @@ describe('PlanetsInbound.preflight', () => {
         const missing = yield* PlanetsInbound.use((inbound) => inbound.preflight('app'));
 
         expect(elsewhere.checks[0]?.reason).toBe(
-          'github.com is a forge Pocket Comms does not support.',
+          'No forge CLI on this machine has a login for github.com.',
         );
         expect(missing.checks[1]?.reason).toBe(
-          'Not checked: Gitea has no repository owner/app, or the token cannot read it.',
+          'Not checked: Gitea has no repository owner/app, or smotastic cannot read it.',
         );
         expect(missing.result).toBe('no-go');
       }).pipe(Effect.provide(layer())),
@@ -458,7 +468,7 @@ describe('PlanetsInbound.preflight: deploy (spec 036)', () => {
           {
             id: 'm-1',
             planet: 'app',
-            repository: { owner: 'owner', name: 'app' },
+            repository: { forge: 'gitea', host: 'gitea', owner: 'owner', name: 'app' },
             issue: { number: 3, title: 'Three', url: 'http://gitea.test/owner/app/issues/3' },
             lane: 'hop',
             state: 'rolled-back',
@@ -493,7 +503,7 @@ describe('PlanetsInbound.preflight: deploy (spec 036)', () => {
           {
             id: 'm-1',
             planet: 'app',
-            repository: { owner: 'owner', name: 'app' },
+            repository: { forge: 'gitea', host: 'gitea', owner: 'owner', name: 'app' },
             issue: { number: 3, title: 'Three', url: 'http://gitea.test/owner/app/issues/3' },
             lane: 'hop',
             state: 'rolled-back',
@@ -524,7 +534,7 @@ describe('PlanetsInbound.preflight: deploy (spec 036)', () => {
       const down = {
         id: 'm-2',
         planet: 'app',
-        repository: { owner: 'owner', name: 'app' },
+        repository: { forge: 'gitea', host: 'gitea', owner: 'owner', name: 'app' },
         issue: { number: 4, title: 'Four', url: 'http://gitea.test/owner/app/issues/4' },
         lane: 'hop',
         state: 'down',

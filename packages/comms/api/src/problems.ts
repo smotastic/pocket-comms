@@ -258,27 +258,28 @@ export const problems = {
         detail: error.reason,
       }),
     ),
-  noGiteaRemote: (error: { readonly planet: string }) =>
+  noForge: (error: { readonly planet: string; readonly reason?: string | undefined }) =>
     Effect.fail(
       conflictProblem({
-        slug: 'no-gitea-remote',
-        title: 'The planet is not on Gitea',
-        detail: `The origin of ${error.planet} is not a repository on the app's Gitea.`,
+        slug: 'no-forge',
+        title: 'The planet has no forge Pocket Comms can reach',
+        detail:
+          error.reason ?? `The origin of ${error.planet} is on no forge Pocket Comms can reach.`,
       }),
     ),
-  giteaNotConfigured: () =>
+  forgeNotReachable: (error: { readonly reason?: string | undefined }) =>
     Effect.fail(
       conflictProblem({
-        slug: 'gitea-not-configured',
-        title: 'Gitea is not configured',
-        detail: 'Set COMMS_GITEA_TOKEN on the server to use Gitea issues.',
+        slug: 'forge-not-reachable',
+        title: 'The forge cannot be reached',
+        detail: error.reason ?? "The forge's CLI on this machine cannot reach the forge.",
       }),
     ),
-  giteaUnavailable: (error: { readonly reason: string }) =>
+  forgeUnavailable: (error: { readonly reason: string }) =>
     Effect.fail(
       serviceUnavailableProblem({
-        slug: 'gitea-unavailable',
-        title: 'Gitea cannot be read',
+        slug: 'forge-unavailable',
+        title: 'The forge cannot be read',
         detail: error.reason,
       }),
     ),

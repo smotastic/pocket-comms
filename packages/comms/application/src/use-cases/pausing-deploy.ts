@@ -1,7 +1,7 @@
-import { pausingDeploy, type GiteaRepository, type MissionsFile } from '@pocket-comms/comms-domain';
+import { pausingDeploy, type ForgeRepository, type MissionsFile } from '@pocket-comms/comms-domain';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import { GiteaOutbound } from '../ports/gitea.outbound.port.js';
+import { ForgeOutbound } from '../ports/forge.outbound.port.js';
 
 /**
  * The deploy failure that pauses the planet now (spec 037, issue 162): its latest deploy, failed
@@ -10,11 +10,11 @@ import { GiteaOutbound } from '../ports/gitea.outbound.port.js';
  * Resume does. The planet's preflight and the missions list both ask this, so they always agree.
  */
 export const makePausingMission = Effect.gen(function* () {
-  const gitea = yield* GiteaOutbound;
+  const gitea = yield* ForgeOutbound;
   return Effect.fnUntraced(function* (
     file: MissionsFile,
     planet: string,
-    repository?: GiteaRepository,
+    repository?: ForgeRepository,
   ) {
     const failed = pausingDeploy(file, planet);
     if (failed === undefined) return undefined;

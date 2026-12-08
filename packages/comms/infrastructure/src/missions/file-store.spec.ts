@@ -2,7 +2,7 @@ import { describe, expect, it } from '@effect/vitest';
 import { MissionsOutbound } from '@pocket-comms/comms-application';
 import { EMPTY_MISSIONS, type MissionsFile } from '@pocket-comms/comms-domain';
 import * as Effect from 'effect/Effect';
-import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { layerFile } from './file-store.js';
@@ -17,7 +17,7 @@ const file: MissionsFile = {
     {
       id: 'm1',
       planet: 'pocket-home',
-      repository: { owner: 'smotastic', name: 'pocket-home' },
+      repository: { forge: 'gitea', host: 'localhost', owner: 'smotastic', name: 'pocket-home' },
       issue: { number: 7, title: 'Fix the header', url: 'http://gitea/7' },
       lane: 'hop',
       state: 'merged',
@@ -33,7 +33,7 @@ const file: MissionsFile = {
     {
       id: 'm2',
       planet: 'pocket-lens',
-      repository: { owner: 'smotastic', name: 'pocket-lens' },
+      repository: { forge: 'gitea', host: 'localhost', owner: 'smotastic', name: 'pocket-lens' },
       issue: { number: 3, title: 'Albums', url: 'http://gitea/3' },
       lane: 'full-flight',
       state: 'queued',
@@ -42,7 +42,7 @@ const file: MissionsFile = {
     {
       id: 'm3',
       planet: 'pocket-lens',
-      repository: { owner: 'smotastic', name: 'pocket-lens' },
+      repository: { forge: 'gitea', host: 'localhost', owner: 'smotastic', name: 'pocket-lens' },
       issue: { number: 38, title: 'Exposure', url: 'http://gitea/38' },
       lane: 'hop',
       state: 'releasing',
@@ -70,7 +70,7 @@ const file: MissionsFile = {
     {
       id: 'm4',
       planet: 'pocket-coach',
-      repository: { owner: 'smotastic', name: 'pocket-coach' },
+      repository: { forge: 'gitea', host: 'localhost', owner: 'smotastic', name: 'pocket-coach' },
       issue: { number: 9, title: 'Plans', url: 'http://gitea/9' },
       lane: 'hop',
       state: 'rolled-back',
@@ -90,7 +90,7 @@ const file: MissionsFile = {
     {
       id: 'm7',
       planet: 'pocket-lens',
-      repository: { owner: 'smotastic', name: 'pocket-lens' },
+      repository: { forge: 'gitea', host: 'localhost', owner: 'smotastic', name: 'pocket-lens' },
       issue: { number: 12, title: 'Limited', url: 'http://gitea/12' },
       lane: 'hop',
       state: 'waiting',
@@ -101,7 +101,7 @@ const file: MissionsFile = {
     {
       id: 'm8',
       planet: 'pocket-comms',
-      repository: { owner: 'smotastic', name: 'pocket-comms' },
+      repository: { forge: 'gitea', host: 'localhost', owner: 'smotastic', name: 'pocket-comms' },
       issue: { number: 175, title: 'Logbook', url: 'http://gitea/175' },
       lane: 'full-flight',
       state: 'released',
@@ -113,7 +113,7 @@ const file: MissionsFile = {
     {
       id: 'm6',
       planet: 'pocket-lens',
-      repository: { owner: 'smotastic', name: 'pocket-lens' },
+      repository: { forge: 'gitea', host: 'localhost', owner: 'smotastic', name: 'pocket-lens' },
       issue: { number: 11, title: 'Lost', url: 'http://gitea/11' },
       lane: 'hop',
       state: 'deploy-lost',
@@ -123,7 +123,7 @@ const file: MissionsFile = {
     {
       id: 'm7',
       planet: 'pocket-lens',
-      repository: { owner: 'smotastic', name: 'pocket-lens' },
+      repository: { forge: 'gitea', host: 'localhost', owner: 'smotastic', name: 'pocket-lens' },
       issue: { number: 12, title: 'Down', url: 'http://gitea/12' },
       lane: 'hop',
       state: 'down',
@@ -133,7 +133,7 @@ const file: MissionsFile = {
     {
       id: 'm8',
       planet: 'pocket-lens',
-      repository: { owner: 'smotastic', name: 'pocket-lens' },
+      repository: { forge: 'gitea', host: 'localhost', owner: 'smotastic', name: 'pocket-lens' },
       issue: { number: 13, title: 'Red master', url: 'http://gitea/13' },
       lane: 'hop',
       state: 'awaiting-deploy',
@@ -146,7 +146,7 @@ const file: MissionsFile = {
     {
       id: 'm8',
       planet: 'pocket-lens',
-      repository: { owner: 'smotastic', name: 'pocket-lens' },
+      repository: { forge: 'gitea', host: 'localhost', owner: 'smotastic', name: 'pocket-lens' },
       issue: { number: 13, title: 'CI', url: 'http://gitea/13' },
       lane: 'hop',
       state: 'releasing',
@@ -156,7 +156,7 @@ const file: MissionsFile = {
     {
       id: 'm5',
       planet: 'pocket-coach',
-      repository: { owner: 'smotastic', name: 'pocket-coach' },
+      repository: { forge: 'gitea', host: 'localhost', owner: 'smotastic', name: 'pocket-coach' },
       issue: { number: 10, title: 'Sessions', url: 'http://gitea/10' },
       lane: 'hop',
       state: 'awaiting-deploy',
@@ -181,6 +181,24 @@ describe('the missions file store', () => {
 
       expect(yield* (yield* store(path)).load).toEqual(file);
       expect(statSync(join(path, 'missions.json')).mode & 0o777).toBe(0o600);
+    }),
+  );
+
+  it.effect('loads a mission stored before spec 067 as on Gitea, with no host yet', () =>
+    Effect.gen(function* () {
+      const path = folder();
+      yield* (yield* store(path)).save(file);
+      const stored = JSON.parse(readFileSync(join(path, 'missions.json'), 'utf-8'));
+      stored.missions[0].repository = { owner: 'smotastic', name: 'pocket-home' };
+      writeFileSync(join(path, 'missions.json'), JSON.stringify(stored));
+
+      const loaded = yield* (yield* store(path)).load;
+      expect(loaded.missions[0]?.repository).toEqual({
+        forge: 'gitea',
+        host: '',
+        owner: 'smotastic',
+        name: 'pocket-home',
+      });
     }),
   );
 

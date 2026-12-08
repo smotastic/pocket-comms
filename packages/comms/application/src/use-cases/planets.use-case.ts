@@ -10,7 +10,8 @@ import {
   type LastDeployFacts,
   type AutonomyLevel,
   orderPlanets,
-  originHost,
+  FORGE_CLIS,
+  FORGE_NAMES,
   preflightOf,
   profileOf,
   registerPlanet,
@@ -30,7 +31,7 @@ import {
   PlanetNotFoundError,
   RepositoryNotFoundError,
 } from '../errors.js';
-import { GiteaOutbound, type LinkedRepository } from '../ports/gitea.outbound.port.js';
+import { ForgeOutbound, type LinkedRepository } from '../ports/forge.outbound.port.js';
 import { DeployOutbound } from '../ports/deploy.outbound.port.js';
 import { MissionBotOutbound } from '../ports/mission-bot.outbound.port.js';
 import { MissionsOutbound } from '../ports/missions.outbound.port.js';
@@ -54,7 +55,7 @@ export const makePlanets = Effect.gen(function* () {
   const planetsOutbound = yield* PlanetsOutbound;
   const herdrOutbound = yield* MultiplexerOutbound;
   const repositoriesOutbound = yield* RepositoriesOutbound;
-  const giteaOutbound = yield* GiteaOutbound;
+  const forgeOutbound = yield* ForgeOutbound;
   const missionBot = yield* MissionBotOutbound;
   const deployOutbound = yield* DeployOutbound;
   const missionsOutbound = yield* MissionsOutbound;
@@ -128,29 +129,32 @@ export const makePlanets = Effect.gen(function* () {
       return { _tag: 'RolledBack', what, fixIssue: latest.fixIssue, how } satisfies LastDeployFacts;
     });
 
-  const factsOf = (planet: string, repository: LinkedRepository) =>
-    Effect.gen(function* () {
-      const branch = yield* giteaOutbound.defaultBranch(repository);
+  const factsOf = (planet: string, repository: LinkedRepository, user: string) => {
+    const forge = { forge: repository.forge, user };
+    return Effect.gen(function* () {
+      const branch = yield* forgeOutbound.defaultBranch(repository);
       if (Option.isNone(branch)) {
         return {
           _tag: 'Unreadable',
-          reason: `Gitea has no repository ${repository.owner}/${repository.name}, or the token cannot read it.`,
+          forge,
+          reason: `${FORGE_NAMES[repository.forge]} has no repository ${repository.owner}/${repository.name}, or ${user} cannot read it.`,
         } satisfies PreflightFacts;
       }
       const ref = branch.value;
       const [agentsMd, agentsMdText, workflows, runs] = yield* Effect.all(
         [
-          giteaOutbound.entryNames(repository, ref, 'AGENTS.md'),
-          giteaOutbound.fileText(repository, ref, 'AGENTS.md'),
+          forgeOutbound.entryNames(repository, ref, 'AGENTS.md'),
+          forgeOutbound.fileText(repository, ref, 'AGENTS.md'),
           Effect.forEach(WORKFLOW_FOLDERS, (folder) =>
-            giteaOutbound.entryNames(repository, ref, folder),
+            forgeOutbound.entryNames(repository, ref, folder),
           ),
-          giteaOutbound.pushRuns(repository, ref),
+          forgeOutbound.pushRuns(repository, ref),
         ],
         { concurrency: 'unbounded' },
       );
       return {
         _tag: 'Read',
+        forge,
         defaultBranch: ref,
         agentsMd: agentsMd.length > 0,
         workflows: workflows.flat().some(isWorkflow),
@@ -162,23 +166,30 @@ export const makePlanets = Effect.gen(function* () {
       } satisfies PreflightFacts;
     }).pipe(
       Effect.catchTags({
-        GiteaNotConfiguredError: () =>
+        ForgeNotReachableError: (error) =>
           Effect.succeed<PreflightFacts>({
             _tag: 'Unreadable',
-            reason: 'The app has no Gitea token.',
+            forge,
+            reason: error.reason ?? `The ${FORGE_CLIS[repository.forge]} CLI cannot be used.`,
           }),
-        GiteaUnavailableError: (error) =>
-          Effect.succeed<PreflightFacts>({ _tag: 'Unreadable', reason: error.reason }),
+        ForgeUnavailableError: (error) =>
+          Effect.succeed<PreflightFacts>({ _tag: 'Unreadable', forge, reason: error.reason }),
       }),
     );
+  };
+
+  /** The forge finding of a planet's origin; none when it has no origin. */
+  const findingOf = Effect.fnUntraced(function* (planet: Repository) {
+    const origin = yield* repositoriesOutbound.originUrl(planet);
+    return Option.isNone(origin) ? undefined : yield* forgeOutbound.repositoryOf(origin.value);
+  });
 
   const compute = Effect.fnUntraced(function* (planet: Repository) {
-    const origin = yield* repositoriesOutbound.originUrl(planet);
-    const repository = Option.flatMap(origin, giteaOutbound.repositoryOf);
+    const finding = yield* findingOf(planet);
     return preflightOf(
-      Option.isNone(repository)
-        ? { _tag: 'NotOnGitea', host: Option.getOrUndefined(Option.map(origin, originHost)) }
-        : yield* factsOf(planet.name, repository.value),
+      finding?._tag === 'Found'
+        ? yield* factsOf(planet.name, finding.repository, finding.user)
+        : { _tag: 'NoForge', message: finding?.message },
     );
   });
 
@@ -218,6 +229,8 @@ export const makePlanets = Effect.gen(function* () {
     const planet = yield* find(name);
     const now = yield* Clock.currentTimeMillis;
     const deployKey = yield* deployKeyOf(name);
+    // A fresh preflight reads the CLIs' logins again, so a new login counts at once (spec 067).
+    if (fresh) yield* forgeOutbound.refresh;
     const kept = fresh ? undefined : (yield* Ref.get(reused)).get(name);
     const computed =
       kept !== undefined && now - kept.at < PREFLIGHT_REUSE_MS && kept.deployKey === deployKey
@@ -251,12 +264,11 @@ export const makePlanets = Effect.gen(function* () {
   const choose = Effect.fn('Planets.choose')(function* (name: string, level: AutonomyLevel) {
     const { registry } = yield* split;
     const planet = yield* find(name);
-    const origin = yield* repositoriesOutbound.originUrl(planet);
-    const onGitea = Option.isSome(Option.flatMap(origin, giteaOutbound.repositoryOf));
-    if (!levelAllowed(level, onGitea)) {
+    const finding = yield* findingOf(planet);
+    if (!levelAllowed(level, finding?._tag === 'Found')) {
       return yield* new ForgeNotSupportedError({
         planet: name,
-        host: Option.getOrUndefined(Option.map(origin, originHost)),
+        host: finding?._tag === 'NoForge' ? finding.host : undefined,
       });
     }
     const next = chooseAutonomy(registry, name, level);

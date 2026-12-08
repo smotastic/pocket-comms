@@ -14,27 +14,27 @@ describe("Settings' instance settings", () => {
   it('shows each group with its values and defaults, and a secret only by its status', async () => {
     open();
 
-    const forge = await screen.findByRole('form', { name: 'The forge settings' });
-    expect(within(forge).getByLabelText('Gitea URL')).toHaveProperty(
+    const voice = await screen.findByRole('form', { name: 'Voice settings' });
+    expect(within(voice).getByLabelText('Speech URL')).toHaveProperty(
       'value',
       'http://localhost:3000',
     );
     const access = screen.getByRole('form', { name: 'Access settings' });
     expect(within(access).getByLabelText(/^Port/u)).toHaveProperty('placeholder', '4410');
-    expect(screen.getByText('Gitea token: Set')).toBeDefined();
+    expect(screen.getByText('API key: Set')).toBeDefined();
     expect(screen.queryByText('Restart')).toBeNull();
   });
 
   it('sends only the changed settings, an emptied one as removed', async () => {
     const fake = open();
     const user = userEvent.setup();
-    const forge = await screen.findByRole('form', { name: 'The forge settings' });
+    const voice = await screen.findByRole('form', { name: 'Voice settings' });
 
-    await user.clear(within(forge).getByLabelText('Gitea URL'));
-    await user.click(within(forge).getByRole('button', { name: 'Save' }));
+    await user.clear(within(voice).getByLabelText('Speech URL'));
+    await user.click(within(voice).getByRole('button', { name: 'Save' }));
 
     await waitFor(() =>
-      expect(fake.calls.changedInstanceSettings).toEqual([{ values: { giteaUrl: null } }]),
+      expect(fake.calls.changedInstanceSettings).toEqual([{ values: { speechUrl: null } }]),
     );
   });
 
@@ -72,10 +72,10 @@ describe("Settings' instance settings", () => {
     open();
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Replace the Gitea token' }));
-    await user.type(screen.getByLabelText('New Gitea token'), 'new-token');
+    await user.click(await screen.findByRole('button', { name: 'Replace the API key' }));
+    await user.type(screen.getByLabelText('New API key'), 'new-token');
     await user.click(
-      within(screen.getByRole('form', { name: 'Replace the Gitea token' })).getByRole('button', {
+      within(screen.getByRole('form', { name: 'Replace the API key' })).getByRole('button', {
         name: 'Save',
       }),
     );
@@ -87,22 +87,22 @@ describe("Settings' instance settings", () => {
     const fake = open();
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Replace the Gitea token' }));
-    await user.type(screen.getByLabelText('New Gitea token'), 'new-token');
+    await user.click(await screen.findByRole('button', { name: 'Replace the API key' }));
+    await user.type(screen.getByLabelText('New API key'), 'new-token');
     await user.click(
-      within(screen.getByRole('form', { name: 'Replace the Gitea token' })).getByRole('button', {
+      within(screen.getByRole('form', { name: 'Replace the API key' })).getByRole('button', {
         name: 'Save',
       }),
     );
     await waitFor(() =>
       expect(fake.calls.changedInstanceSettings).toEqual([
-        { secrets: { giteaToken: 'new-token' } },
+        { secrets: { brainstormApiKey: 'new-token' } },
       ]),
     );
     expect(screen.queryByText('new-token')).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: 'Remove the Gitea token' }));
-    await screen.findByText('Gitea token: Not set');
+    await user.click(screen.getByRole('button', { name: 'Remove the API key' }));
+    await screen.findByText('API key: Not set');
   });
 
   it('asks for a restart after a setting that needs one, and restarts', async () => {

@@ -32,7 +32,7 @@ import {
   EMPTY_AUTOPILOT,
   EMPTY_MISSIONS,
   type AutopilotFile,
-  type GiteaRepository,
+  type RepositoryName,
   type MissionsFile,
   type UsageRecord,
   type LimitReport,
@@ -67,8 +67,8 @@ import * as PubSub from 'effect/PubSub';
 import * as Redacted from 'effect/Redacted';
 import * as Stream from 'effect/Stream';
 import {
-  GiteaNotConfiguredError,
-  GiteaUnavailableError,
+  ForgeNotReachableError,
+  ForgeUnavailableError,
   MultiplexerRejectedError,
   IssueNotFoundError,
   PullRequestNotFoundError,
@@ -118,7 +118,12 @@ import {
   BrainstormStoreOutbound,
   type StoredBrainstorm,
 } from '../ports/brainstorm-store.outbound.port.js';
-import { GiteaOutbound, type PullRequestInfo } from '../ports/gitea.outbound.port.js';
+import {
+  ForgeOutbound,
+  type PullRequestAddress,
+  type PullRequestInfo,
+  type RepositoryFinding,
+} from '../ports/forge.outbound.port.js';
 import { MultiplexerOutbound, type StartedAgent } from '../ports/multiplexer.outbound.port.js';
 import { ImagesOutbound, type StoredImage } from '../ports/images.outbound.port.js';
 import {
@@ -241,6 +246,8 @@ export class FakeState extends Context.Service<
     readonly issues: Map<string, Array<Issue>>;
     /** The fake Gitea has a token. */
     giteaConfigured: boolean;
+    /** How often the forge's logins were read again (spec 067). */
+    forgeRefreshes: number;
     /** Why the fake Gitea fails, when it does. */
     giteaFailure: string | undefined;
     /**
@@ -873,25 +880,51 @@ const gitea = (state: FakeState['Service']) => {
   const request = <A, E = never>(
     call: string,
     result: () => Effect.Effect<A, E>,
-  ): Effect.Effect<A, E | GiteaNotConfiguredError | GiteaUnavailableError> =>
-    Effect.suspend((): Effect.Effect<A, E | GiteaNotConfiguredError | GiteaUnavailableError> => {
-      if (!state.giteaConfigured) return Effect.fail(new GiteaNotConfiguredError());
+  ): Effect.Effect<A, E | ForgeNotReachableError | ForgeUnavailableError> =>
+    Effect.suspend((): Effect.Effect<A, E | ForgeNotReachableError | ForgeUnavailableError> => {
+      if (!state.giteaConfigured) {
+        return Effect.fail(new ForgeNotReachableError({ reason: 'tea has no login for gitea.' }));
+      }
       state.giteaCalls.push(call);
       return state.giteaFailure === undefined
         ? result()
-        : Effect.fail(new GiteaUnavailableError({ reason: state.giteaFailure }));
+        : Effect.fail(new ForgeUnavailableError({ reason: state.giteaFailure }));
     });
-  return GiteaOutbound.of({
-    repositoryOf: (remoteUrl) => {
-      const remote = parseRemote(remoteUrl);
-      return remote?.host === 'gitea'
-        ? Option.some({
-            owner: remote.owner,
-            name: remote.name,
-            url: `http://gitea.test/${remote.owner}/${remote.name}`,
-          })
-        : Option.none();
-    },
+  return ForgeOutbound.of({
+    // The fake's one forge host is `gitea`; any other host has no forge (spec 067).
+    repositoryOf: (remoteUrl) =>
+      Effect.sync((): RepositoryFinding => {
+        const remote = parseRemote(remoteUrl);
+        if (remote === undefined) {
+          return {
+            _tag: 'NoForge',
+            host: undefined,
+            reason: 'not-a-repository',
+            message: undefined,
+          };
+        }
+        return remote.host === 'gitea'
+          ? {
+              _tag: 'Found',
+              repository: {
+                forge: 'gitea',
+                host: 'gitea',
+                owner: remote.owner,
+                name: remote.name,
+                url: `http://gitea.test/${remote.owner}/${remote.name}`,
+              },
+              user: 'smotastic',
+            }
+          : {
+              _tag: 'NoForge',
+              host: remote.host,
+              reason: 'unknown-host',
+              message: `No forge CLI on this machine has a login for ${remote.host}.`,
+            };
+      }),
+    refresh: Effect.sync(() => {
+      state.forgeRefreshes += 1;
+    }),
     defaultBranch: ({ owner, name }) =>
       request(`defaultBranch ${owner}/${name}`, () =>
         Effect.succeed(
@@ -938,7 +971,7 @@ const gitea = (state: FakeState['Service']) => {
           ? Effect.succeed(
               Option.fromNullishOr(state.tagRuns.get(`${owner}/${name} ${workflow} ${tag}`)),
             )
-          : Effect.fail(new GiteaUnavailableError({ reason: state.tagRunFailure })),
+          : Effect.fail(new ForgeUnavailableError({ reason: state.tagRunFailure })),
       ),
     commitStatus: ({ owner, name }, sha) =>
       request(`commitStatus ${owner}/${name} ${sha}`, () =>
@@ -972,11 +1005,11 @@ const gitea = (state: FakeState['Service']) => {
         return Effect.void;
       }),
     markInProgress: ({ owner, name }, number) =>
-      request<void, IssueNotFoundError | GiteaUnavailableError>(
+      request<void, IssueNotFoundError | ForgeUnavailableError>(
         `markInProgress ${owner}/${name} ${number}`,
         () => {
           if (state.giteaMarkFailure !== undefined) {
-            return Effect.fail(new GiteaUnavailableError({ reason: state.giteaMarkFailure }));
+            return Effect.fail(new ForgeUnavailableError({ reason: state.giteaMarkFailure }));
           }
           const issues = state.issues.get(`${owner}/${name}`) ?? [];
           const index = issues.findIndex((issue) => issue.number === number);
@@ -1009,15 +1042,17 @@ const gitea = (state: FakeState['Service']) => {
         issues[index] = { ...found, title, body };
         return Effect.void;
       }),
-    pullRequestOf: (address) => {
-      if (!URL.canParse(address)) return { _tag: 'NotAPullRequest' };
-      const url = new URL(address);
-      if (url.hostname !== 'gitea.test') return { _tag: 'OtherHost' };
-      return Option.match(parsePullRequestPath(url.pathname), {
-        onNone: () => ({ _tag: 'NotAPullRequest' }) as const,
-        onSome: (ref) => ({ _tag: 'PullRequest', ref }) as const,
-      });
-    },
+    pullRequestOf: (address) =>
+      Effect.sync((): PullRequestAddress => {
+        if (!URL.canParse(address)) return { _tag: 'NotAPullRequest' };
+        const url = new URL(address);
+        if (url.hostname !== 'gitea.test') return { _tag: 'OtherHost' };
+        return Option.match(parsePullRequestPath(url.pathname), {
+          onNone: () => ({ _tag: 'NotAPullRequest' }) as const,
+          onSome: (name) =>
+            ({ _tag: 'PullRequest', ref: { forge: 'gitea', host: 'gitea', ...name } }) as const,
+        });
+      }),
     pullRequest: (ref) =>
       request(`pullRequest ${pullRequestKey(ref)}`, () => {
         const found = state.pullRequests.get(pullRequestKey(ref));
@@ -1045,12 +1080,12 @@ const gitea = (state: FakeState['Service']) => {
           : Effect.succeed(found.files);
       }),
     attachImage: ({ owner, name }, number, image) =>
-      request<string, IssueNotFoundError | GiteaUnavailableError>(
+      request<string, IssueNotFoundError | ForgeUnavailableError>(
         `attachImage ${owner}/${name} ${number} ${image.name}`,
         () => {
           if (state.giteaRefusedImages.has(image.name)) {
             return Effect.fail(
-              new GiteaUnavailableError({ reason: `Gitea refused ${image.name} (422).` }),
+              new ForgeUnavailableError({ reason: `Gitea refused ${image.name} (422).` }),
             );
           }
           const found = state.issues
@@ -1099,7 +1134,7 @@ const missionBot = (fake: FakeState['Service']): MissionBotOutbound['Service'] =
       fake.bot.calls.push(line);
       return Effect.void;
     });
-  const name = (repository: GiteaRepository) => `${repository.owner}/${repository.name}`;
+  const name = (repository: RepositoryName) => `${repository.owner}/${repository.name}`;
   return {
     get configured() {
       return fake.bot.configured;
@@ -1351,6 +1386,7 @@ export const fakeLayer = () => {
         refusedRemovals: new Set(),
         issues: new Map(),
         giteaConfigured: true,
+        forgeRefreshes: 0,
         giteaFailure: undefined,
         giteaRepositories: new Map(),
         giteaMarkFailure: undefined,
@@ -1451,7 +1487,7 @@ export const fakeLayer = () => {
         .pipe(
           Context.add(ConversationOutbound, conversations(fake)),
           Context.add(RepositoriesOutbound, planets(fake)),
-          Context.add(GiteaOutbound, gitea(fake)),
+          Context.add(ForgeOutbound, gitea(fake)),
           Context.add(PlanetsOutbound, {
             load: Effect.sync(() =>
               fake.registry === 'none'

@@ -14,10 +14,10 @@ import type { BrainstormStateDto } from '../dto/brainstorm.dto.js';
 import {
   BrainstormBusyError,
   BrainstormNotSetUpError,
-  GiteaUnavailableError,
+  ForgeUnavailableError,
   IssueChangedError,
   IssueNotFoundError,
-  NoGiteaRemoteError,
+  NoForgeError,
   ProposalDecidedError,
   ProposalNotFoundError,
 } from '../errors.js';
@@ -584,8 +584,8 @@ describe('the brainstorm tools', () => {
           expect(outcomes.slice(0, 2)).toEqual([
             {
               output: [
-                { name: 'app', onGitea: true },
-                { name: 'notes', onGitea: false },
+                { name: 'app', onForge: true },
+                { name: 'notes', onForge: false },
               ],
               isError: false,
               pause: false,
@@ -855,7 +855,7 @@ describe('a decision on a proposal', () => {
     ),
   );
 
-  it.effect('keeps the card open when the planet has no Gitea remote or Gitea fails', () =>
+  it.effect('keeps the card open when the planet has no forge or its forge fails', () =>
     run((brainstorm, state) =>
       Effect.gen(function* () {
         const proposal = yield* proposed(brainstorm, state);
@@ -868,7 +868,7 @@ describe('a decision on a proposal', () => {
               issue: { planet: 'notes', title: 'Dark mode', body: '' },
             })
             .pipe(Effect.flip),
-        ).toEqual(new NoGiteaRemoteError({ planet: 'notes' }));
+        ).toEqual(new NoForgeError({ planet: 'notes', reason: undefined }));
 
         state.giteaFailure = 'Gitea answered 403.';
         expect(
@@ -878,7 +878,7 @@ describe('a decision on a proposal', () => {
               issue: { planet: 'app', title: 'Dark mode', body: '' },
             })
             .pipe(Effect.flip),
-        ).toEqual(new GiteaUnavailableError({ reason: 'Gitea answered 403.' }));
+        ).toEqual(new ForgeUnavailableError({ reason: 'Gitea answered 403.' }));
 
         expect(proposalIn(yield* entries(brainstorm))?.state).toEqual({ _tag: 'open' });
         expect(state.turns).toHaveLength(1);
@@ -1071,7 +1071,7 @@ describe('a decision on an edit', () => {
 
           state.giteaFailure = 'Gitea answered 403.';
           expect(yield* brainstorm.decide(proposal.id, apply).pipe(Effect.flip)).toEqual(
-            new GiteaUnavailableError({ reason: 'Gitea answered 403.' }),
+            new ForgeUnavailableError({ reason: 'Gitea answered 403.' }),
           );
           state.giteaFailure = undefined;
 
@@ -1423,7 +1423,7 @@ describe('images in the brainstorm', () => {
 
           const failed = yield* Effect.flip(brainstorm.decide(proposal.id, create));
           expect(failed).toEqual(
-            new GiteaUnavailableError({ reason: 'Gitea refused image-2.jpg (422).' }),
+            new ForgeUnavailableError({ reason: 'Gitea refused image-2.jpg (422).' }),
           );
           expect(proposalIn(yield* entries(brainstorm))).toMatchObject({
             state: {

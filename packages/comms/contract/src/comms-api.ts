@@ -1144,13 +1144,20 @@ export const Issue = Schema.Struct({
   }),
 }).annotate({ identifier: 'Issue', description: 'An open issue of the planet.' });
 
+const ForgeName = Schema.Literals(['gitea', 'github', 'gitlab']).annotate({
+  description: "The forge of the planet's `origin`: Gitea, GitHub or GitLab (spec 067).",
+  examples: ['gitea'],
+});
+
 export const IssueList = Schema.Union([
   Schema.Struct({
     _tag: Schema.tag('Listed').annotate({
-      description: 'The planet is on Gitea and the app can read it.',
+      description:
+        "The planet is on a forge Pocket Comms reaches, and the forge's CLI can read it.",
       examples: ['Listed'],
     }),
     repository: Schema.Struct({
+      forge: ForgeName,
       owner: Schema.String.annotate({
         description: "The repository's owner.",
         examples: ['smotastic'],
@@ -1160,14 +1167,15 @@ export const IssueList = Schema.Union([
         examples: ['pocket-comms'],
       }),
       url: Schema.String.annotate({
-        description: "The repository's page in Gitea.",
+        description: "The repository's page on its forge.",
         examples: ['http://localhost:3000/smotastic/pocket-comms'],
       }),
     }).annotate({
       identifier: 'IssueRepository',
-      description: "The planet's Gitea repository.",
+      description: "The planet's repository on its forge.",
       examples: [
         {
+          forge: 'gitea',
           owner: 'smotastic',
           name: 'pocket-comms',
           url: 'http://localhost:3000/smotastic/pocket-comms',
@@ -1180,15 +1188,25 @@ export const IssueList = Schema.Union([
     }),
   }),
   Schema.Struct({
-    _tag: Schema.tag('NoGiteaRemote').annotate({
-      description: "The planet's `origin` is not on the app's Gitea.",
-      examples: ['NoGiteaRemote'],
+    _tag: Schema.tag('NoForge').annotate({
+      description: "The planet's `origin` is on no forge Pocket Comms can reach (spec 067).",
+      examples: ['NoForge'],
+    }),
+    reason: Schema.optional(Schema.String).annotate({
+      description: 'Why, with the command that fixes it, such as the login of the forge CLI.',
+      examples: [
+        'github.com is GitHub, but gh is not installed on this machine. Install it: brew install gh',
+      ],
     }),
   }),
   Schema.Struct({
-    _tag: Schema.tag('NotConfigured').annotate({
-      description: 'The server has no Gitea token (`COMMS_GITEA_TOKEN`).',
-      examples: ['NotConfigured'],
+    _tag: Schema.tag('ForgeNotReachable').annotate({
+      description: "The forge's CLI cannot reach the planet's forge, such as without a login.",
+      examples: ['ForgeNotReachable'],
+    }),
+    reason: Schema.optional(Schema.String).annotate({
+      description: 'Why the forge cannot be reached.',
+      examples: ['tea has no login for localhost.'],
     }),
   }),
 ]).annotate({

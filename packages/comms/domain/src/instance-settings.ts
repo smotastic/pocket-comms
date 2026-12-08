@@ -88,14 +88,6 @@ const DEFINITIONS = {
     defaultValue: '~/.herdr/worktrees',
   },
   agentArguments: { group: 'machine', kind: { _tag: 'space-list' }, envName: 'COMMS_AGENT_ARGS' },
-  giteaUrl: { group: 'forge', kind: httpUrl, envName: 'COMMS_GITEA_URL' },
-  giteaToken: { group: 'forge', kind: text, envName: 'COMMS_GITEA_TOKEN', secret: true },
-  giteaHosts: {
-    group: 'forge',
-    kind: { _tag: 'comma-list' },
-    envName: 'COMMS_GITEA_HOSTS',
-    defaultValue: 'gitea',
-  },
   seedExclusions: { group: 'forge', kind: { _tag: 'comma-list' }, envName: 'COMMS_SEED_EXCLUDE' },
   flightArchive: { group: 'flight-archive', kind: text, envName: 'COMMS_FLIGHT_ARCHIVE' },
   databaseUrl: {
@@ -271,11 +263,8 @@ export interface InstanceSettings {
   readonly projectsFolder: string;
   readonly worktreesFolder: string;
   readonly agentArguments: ReadonlyArray<string>;
-  readonly giteaUrl: string | undefined;
-  readonly giteaToken: string | undefined;
   /** The mission bot's token per forge host (spec 067), by host name. */
   readonly missionBotTokens: Readonly<Record<string, string>>;
-  readonly giteaHosts: ReadonlyArray<string>;
   readonly seedExclusions: ReadonlyArray<string>;
   readonly flightArchive: string | undefined;
   readonly databaseUrl: string | undefined;
@@ -326,10 +315,7 @@ export const instanceSettingsOf = (
     projectsFolder: required('projectsFolder'),
     worktreesFolder: required('worktreesFolder'),
     agentArguments: list('agentArguments', ' '),
-    giteaUrl: read('giteaUrl'),
-    giteaToken: read('giteaToken'),
     missionBotTokens,
-    giteaHosts: list('giteaHosts', ','),
     seedExclusions: list('seedExclusions', ','),
     flightArchive: read('flightArchive'),
     databaseUrl: read('databaseUrl'),
@@ -355,6 +341,19 @@ export const OLD_MISSION_BOT_TOKEN = 'missionBotToken';
 /** The environment name of the one mission bot token before spec 067. */
 export const OLD_MISSION_BOT_TOKEN_ENV = 'COMMS_MISSION_GITEA_TOKEN';
 
+/**
+ * The Gitea settings of a release before spec 067, which finds each planet's forge from its
+ * origin instead: the one-time import reads the URL's host for the old bot token, and opening
+ * the settings folder drops them.
+ */
+export const OLD_GITEA_SETTINGS = {
+  url: 'giteaUrl',
+  token: 'giteaToken',
+  hosts: 'giteaHosts',
+  urlEnv: 'COMMS_GITEA_URL',
+  envNames: ['COMMS_GITEA_URL', 'COMMS_GITEA_TOKEN', 'COMMS_GITEA_HOSTS'],
+} as const;
+
 const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
 const HOST_NAME = new RegExp(`^${LABEL}(?:\\.${LABEL})*$`, 'u');
 
@@ -379,13 +378,4 @@ export const forgeHostOf = (url: string | undefined): string | undefined => {
   } catch {
     return undefined;
   }
-};
-
-/**
- * The mission bot's token for the app's Gitea: the token of its URL's host. Until each planet's
- * forge is found from its origin, the mission bot works on that Gitea only (spec 067).
- */
-export const missionBotTokenOf = (settings: InstanceSettings): string | undefined => {
-  const host = forgeHostOf(settings.giteaUrl);
-  return host === undefined ? undefined : settings.missionBotTokens[host];
 };

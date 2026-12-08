@@ -1,7 +1,7 @@
 import type {
   InvalidInputError,
   PullRequestListFullError,
-  PullRequestRef,
+  PullRequestName,
 } from '@pocket-comms/comms-domain';
 import * as Context from 'effect/Context';
 import type * as Effect from 'effect/Effect';
@@ -13,8 +13,8 @@ import type {
 } from '../dto/pull-request.dto.js';
 import type {
   AgentNotFoundError,
-  GiteaNotConfiguredError,
-  GiteaUnavailableError,
+  ForgeNotReachableError,
+  ForgeUnavailableError,
   MultiplexerUnavailableError,
   InvalidPullRequestError,
   NoConversationError,
@@ -27,7 +27,7 @@ import { makePullRequests } from '../use-cases/pull-requests.use-case.js';
 // its pane id; the list belongs to the agent's conversation, by its session id.
 
 type Lookup = AgentNotFoundError | MultiplexerUnavailableError;
-type Gitea = GiteaNotConfiguredError | GiteaUnavailableError;
+type Gitea = ForgeNotReachableError | ForgeUnavailableError;
 
 export class PullRequestsInbound extends Context.Service<
   PullRequestsInbound,
@@ -54,12 +54,12 @@ export class PullRequestsInbound extends Context.Service<
     /** Removes the pull request from the agent's list; one that is not there changes nothing. */
     readonly remove: (
       ref: string,
-      pullRequest: PullRequestRef,
+      pullRequest: PullRequestName,
     ) => Effect.Effect<void, Lookup | PullRequestsStoreError>;
-    /** The changed files of an attached pull request, read from Gitea now. */
+    /** The changed files of an attached pull request, read from its forge now. */
     readonly changes: (
       ref: string,
-      pullRequest: PullRequestRef,
+      pullRequest: PullRequestName,
     ) => Effect.Effect<
       PullRequestChangesDto,
       Lookup | Gitea | PullRequestNotFoundError | PullRequestsStoreError

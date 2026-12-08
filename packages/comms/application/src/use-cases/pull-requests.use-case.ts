@@ -5,6 +5,7 @@ import {
   parseUnifiedDiff,
   samePullRequest,
   type AttachedPullRequestRef,
+  type PullRequestName,
   type PullRequestRef,
 } from '@pocket-comms/comms-domain';
 import * as Clock from 'effect/Clock';
@@ -21,7 +22,7 @@ import {
   NoConversationError,
   PullRequestNotFoundError,
 } from '../errors.js';
-import { GiteaOutbound, type PullRequestInfo } from '../ports/gitea.outbound.port.js';
+import { ForgeOutbound, type PullRequestInfo } from '../ports/forge.outbound.port.js';
 import { PullRequestsOutbound } from '../ports/pull-requests.outbound.port.js';
 import { makeLoadAgents } from './agents.js';
 
@@ -29,14 +30,16 @@ import { makeLoadAgents } from './agents.js';
 // session id of the agent's conversation; title and state are read from Gitea each time, so they
 // are never stale.
 
-const OTHER_HOST = "Only pull requests on this app's Gitea can be attached.";
+const OTHER_HOST = "Only pull requests on a planet's forge can be attached.";
 const NOT_A_PULL_REQUEST =
-  'This is not the address of a pull request, such as <gitea>/<owner>/<repo>/pulls/<number>.';
+  'This is not the address of a pull request, such as <forge>/<owner>/<repo>/pulls/<number>.';
 
-/** How many pull requests of one list are read from Gitea at once. */
+/** How many pull requests of one list are read from their forge at once. */
 const READ_CONCURRENCY = 4;
 
-const plain = ({ owner, name, number }: PullRequestRef): PullRequestRef => ({
+const plain = ({ forge, host, owner, name, number }: PullRequestRef): PullRequestRef => ({
+  forge,
+  host,
   owner,
   name,
   number,
@@ -54,7 +57,7 @@ const viewOf = (
 
 export const makePullRequests = Effect.gen(function* () {
   const { find } = yield* makeLoadAgents;
-  const giteaOutbound = yield* GiteaOutbound;
+  const forgeOutbound = yield* ForgeOutbound;
   const store = yield* PullRequestsOutbound;
   // One change of the file at a time, so two attaches never lose one another.
   const writing = yield* Semaphore.make(1);
@@ -81,7 +84,7 @@ export const makePullRequests = Effect.gen(function* () {
 
   const refOf = Effect.fn('PullRequests.refOf')(function* (input: AttachPullRequestInput) {
     if ('url' in input) {
-      const address = giteaOutbound.pullRequestOf(input.url.trim());
+      const address = yield* forgeOutbound.pullRequestOf(input.url.trim());
       if (address._tag === 'OtherHost') {
         return yield* new InvalidPullRequestError({ reason: OTHER_HOST });
       }
@@ -91,7 +94,9 @@ export const makePullRequests = Effect.gen(function* () {
       return address.ref;
     }
     const repository = yield* Effect.fromResult(parseRepositoryName(input.repository.trim()));
-    return { ...repository, number: input.number };
+    // Named without a page, its forge is found from the planets' repositories (spec 067).
+    const ref: PullRequestRef = { forge: 'gitea', host: '', ...repository, number: input.number };
+    return ref;
   });
 
   const attach = Effect.fn('PullRequests.attach')(function* (
@@ -101,7 +106,7 @@ export const makePullRequests = Effect.gen(function* () {
     const session = yield* sessionOf(ref);
     if (Option.isNone(session)) return yield* new NoConversationError({ ref });
     const pullRequest = yield* refOf(input);
-    const info = yield* giteaOutbound.pullRequest(pullRequest);
+    const info = yield* forgeOutbound.pullRequest(pullRequest);
     const now = yield* Clock.currentTimeMillis;
     const entry: AttachedPullRequestRef = { ...plain(pullRequest), url: info.url, attachedAt: now };
     yield* writing.withPermits(1)(
@@ -128,15 +133,16 @@ export const makePullRequests = Effect.gen(function* () {
     return yield* Effect.forEach(
       attached,
       (entry) =>
-        giteaOutbound.pullRequest(entry).pipe(
+        forgeOutbound.pullRequest(entry).pipe(
           Effect.map((info) => viewOf(entry, info)),
           Effect.catchTags({
             PullRequestNotFoundError: () =>
               unavailable(entry)(
-                'Gitea has no such pull request now, or the token cannot read it.',
+                "The forge has no such pull request now, or its CLI's login cannot read it.",
               ),
-            GiteaNotConfiguredError: () => unavailable(entry)('Gitea is not set up.'),
-            GiteaUnavailableError: (error) => unavailable(entry)(error.reason),
+            ForgeNotReachableError: (error) =>
+              unavailable(entry)(error.reason ?? 'The forge cannot be reached.'),
+            ForgeUnavailableError: (error) => unavailable(entry)(error.reason),
           }),
         ),
       { concurrency: READ_CONCURRENCY },
@@ -145,7 +151,7 @@ export const makePullRequests = Effect.gen(function* () {
 
   const remove = Effect.fn('PullRequests.remove')(function* (
     ref: string,
-    pullRequest: PullRequestRef,
+    pullRequest: PullRequestName,
   ) {
     const session = yield* sessionOf(ref);
     if (Option.isNone(session)) return;
@@ -162,17 +168,18 @@ export const makePullRequests = Effect.gen(function* () {
 
   const changes = Effect.fn('PullRequests.changes')(function* (
     ref: string,
-    pullRequest: PullRequestRef,
+    pullRequest: PullRequestName,
   ) {
     const session = yield* sessionOf(ref);
     const attached = Option.isNone(session)
       ? undefined
       : (yield* listOf(session.value)).list.find((entry) => samePullRequest(entry, pullRequest));
     if (attached === undefined) {
-      return yield* new PullRequestNotFoundError(plain(pullRequest));
+      const { owner, name, number } = pullRequest;
+      return yield* new PullRequestNotFoundError({ owner, name, number });
     }
-    const info = yield* giteaOutbound.pullRequest(attached);
-    const diff = yield* giteaOutbound.pullRequestDiff(attached, MAX_DIFF_BYTES);
+    const info = yield* forgeOutbound.pullRequest(attached);
+    const diff = yield* forgeOutbound.pullRequestDiff(attached, MAX_DIFF_BYTES);
     if (Option.isSome(diff)) {
       return {
         pullRequest: viewOf(attached, info),
@@ -180,7 +187,7 @@ export const makePullRequests = Effect.gen(function* () {
         files: parseUnifiedDiff(diff.value),
       } satisfies PullRequestChangesDto;
     }
-    const files = yield* giteaOutbound.pullRequestFiles(attached);
+    const files = yield* forgeOutbound.pullRequestFiles(attached);
     return {
       pullRequest: viewOf(attached, info),
       tooLarge: true,

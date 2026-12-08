@@ -2618,7 +2618,7 @@
             "additionalProperties": false,
             "properties": {
               "_tag": {
-                "description": "The planet is on Gitea and the app can read it.",
+                "description": "The planet is on a forge Pocket Comms reaches, and the forge's CLI can read it.",
                 "enum": ["Listed"],
                 "examples": ["Listed"],
                 "type": "string"
@@ -2642,10 +2642,24 @@
             "additionalProperties": false,
             "properties": {
               "_tag": {
-                "description": "The planet's `origin` is not on the app's Gitea.",
-                "enum": ["NoGiteaRemote"],
-                "examples": ["NoGiteaRemote"],
+                "description": "The planet's `origin` is on no forge Pocket Comms can reach (spec 067).",
+                "enum": ["NoForge"],
+                "examples": ["NoForge"],
                 "type": "string"
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why, with the command that fixes it, such as the login of the forge CLI.",
+                "examples": [
+                  "github.com is GitHub, but gh is not installed on this machine. Install it: brew install gh"
+                ]
               }
             },
             "required": ["_tag"],
@@ -2655,10 +2669,22 @@
             "additionalProperties": false,
             "properties": {
               "_tag": {
-                "description": "The server has no Gitea token (`COMMS_GITEA_TOKEN`).",
-                "enum": ["NotConfigured"],
-                "examples": ["NotConfigured"],
+                "description": "The forge's CLI cannot reach the planet's forge, such as without a login.",
+                "enum": ["ForgeNotReachable"],
+                "examples": ["ForgeNotReachable"],
                 "type": "string"
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why the forge cannot be reached.",
+                "examples": ["tea has no login for localhost."]
               }
             },
             "required": ["_tag"],
@@ -2669,15 +2695,22 @@
       },
       "IssueRepository": {
         "additionalProperties": false,
-        "description": "The planet's Gitea repository.",
+        "description": "The planet's repository on its forge.",
         "examples": [
           {
+            "forge": "gitea",
             "name": "pocket-comms",
             "owner": "smotastic",
             "url": "http://localhost:3000/smotastic/pocket-comms"
           }
         ],
         "properties": {
+          "forge": {
+            "description": "The forge of the planet's `origin`: Gitea, GitHub or GitLab (spec 067).",
+            "enum": ["gitea", "github", "gitlab"],
+            "examples": ["gitea"],
+            "type": "string"
+          },
           "name": {
             "description": "The repository's name.",
             "examples": ["pocket-comms"],
@@ -2689,12 +2722,12 @@
             "type": "string"
           },
           "url": {
-            "description": "The repository's page in Gitea.",
+            "description": "The repository's page on its forge.",
             "examples": ["http://localhost:3000/smotastic/pocket-comms"],
             "type": "string"
           }
         },
-        "required": ["owner", "name", "url"],
+        "required": ["forge", "owner", "name", "url"],
         "type": "object"
       },
       "IssueTaskCreated": {

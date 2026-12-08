@@ -313,7 +313,13 @@ describe('a running mission', () => {
   it.effect('follows its pull request to merged, cleans up and starts the next one', () =>
     Effect.gen(function* () {
       const { state, service } = yield* started;
-      const ref = { owner: 'owner', name: 'app', number: 12 };
+      const ref = {
+        forge: 'gitea',
+        host: 'gitea',
+        owner: 'owner',
+        name: 'app',
+        number: 12,
+      } as const;
       state.attachedLists = {
         s1: [{ ...ref, url: 'http://gitea.test/owner/app/pulls/12', attachedAt: 1 }],
       };
@@ -363,7 +369,17 @@ describe('a running mission', () => {
           files: [],
         });
         state.attachedLists = {
-          s1: [{ owner: 'owner', name: 'app', number: 12, url: 'http://pr/12', attachedAt: 1 }],
+          s1: [
+            {
+              forge: 'gitea',
+              host: 'gitea',
+              owner: 'owner',
+              name: 'app',
+              number: 12,
+              url: 'http://pr/12',
+              attachedAt: 1,
+            },
+          ],
         };
         state.pullRequests.set('owner/app#12', pullRequest('open'));
         yield* service.advance;
@@ -406,7 +422,17 @@ describe('a running mission', () => {
       const { state, service } = yield* started;
       state.changed.add('/worktrees/fix-7-fix-the-header');
       state.attachedLists = {
-        s1: [{ owner: 'owner', name: 'app', number: 12, url: 'http://pr/12', attachedAt: 1 }],
+        s1: [
+          {
+            forge: 'gitea',
+            host: 'gitea',
+            owner: 'owner',
+            name: 'app',
+            number: 12,
+            url: 'http://pr/12',
+            attachedAt: 1,
+          },
+        ],
       };
       state.pullRequests.set('owner/app#12', {
         title: 'x',
@@ -424,7 +450,17 @@ describe('a running mission', () => {
     Effect.gen(function* () {
       const { state, service } = yield* started;
       state.attachedLists = {
-        s1: [{ owner: 'owner', name: 'app', number: 12, url: 'http://pr/12', attachedAt: 1 }],
+        s1: [
+          {
+            forge: 'gitea',
+            host: 'gitea',
+            owner: 'owner',
+            name: 'app',
+            number: 12,
+            url: 'http://pr/12',
+            attachedAt: 1,
+          },
+        ],
       };
       state.pullRequests.set('owner/app#12', {
         title: 'x',
@@ -609,7 +645,17 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
       if (running?.agent === undefined) return yield* Effect.die('The mission did not start.');
       agentOf(state, running.agent);
       state.attachedLists = {
-        s1: [{ owner: 'owner', name: 'app', number: 12, url: 'http://pr/12', attachedAt: 1 }],
+        s1: [
+          {
+            forge: 'gitea',
+            host: 'gitea',
+            owner: 'owner',
+            name: 'app',
+            number: 12,
+            url: 'http://pr/12',
+            attachedAt: 1,
+          },
+        ],
       };
       state.pullRequests.set('owner/app#12', {
         title: 'fix: the header',
@@ -745,7 +791,17 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
         if (second?.agent === undefined) return yield* Effect.die('#8 did not start.');
         agentOf(state, second.agent);
         state.attachedLists = {
-          s1: [{ owner: 'owner', name: 'app', number: 13, url: 'http://pr/13', attachedAt: 2 }],
+          s1: [
+            {
+              forge: 'gitea',
+              host: 'gitea',
+              owner: 'owner',
+              name: 'app',
+              number: 13,
+              url: 'http://pr/13',
+              attachedAt: 2,
+            },
+          ],
         };
         state.pullRequests.set('owner/app#13', {
           title: 'fix: b',
@@ -1150,7 +1206,17 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
       if (running?.agent === undefined) return yield* Effect.die('#8 did not start.');
       agentOf(state, running.agent);
       state.attachedLists = {
-        s1: [{ owner: 'owner', name: 'app', number: 13, url: 'http://pr/13', attachedAt: 2 }],
+        s1: [
+          {
+            forge: 'gitea',
+            host: 'gitea',
+            owner: 'owner',
+            name: 'app',
+            number: 13,
+            url: 'http://pr/13',
+            attachedAt: 2,
+          },
+        ],
       };
       state.pullRequests.set('owner/app#13', {
         title: 'ci: fix the release',
@@ -1288,7 +1354,17 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
         if (running?.agent === undefined) return yield* Effect.die('#8 did not start.');
         agentOf(state, running.agent);
         state.attachedLists = {
-          s1: [{ owner: 'owner', name: 'app', number: 13, url: 'http://pr/13', attachedAt: 2 }],
+          s1: [
+            {
+              forge: 'gitea',
+              host: 'gitea',
+              owner: 'owner',
+              name: 'app',
+              number: 13,
+              url: 'http://pr/13',
+              attachedAt: 2,
+            },
+          ],
         };
         state.pullRequests.set('owner/app#13', {
           title: 'fix: b',
@@ -1439,7 +1515,7 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
     const waiting = (overrides: Partial<Mission> = {}): Mission => ({
       id: 'w',
       planet: 'app',
-      repository: { owner: 'owner', name: 'app' },
+      repository: { forge: 'gitea', host: 'gitea', owner: 'owner', name: 'app' },
       issue: { number: 7, title: 'Fix the header', url: 'http://gitea.test/owner/app/issues/7' },
       lane: 'hop',
       state: 'awaiting-deploy',
@@ -1630,7 +1706,7 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
 describe('the mission that pauses its planet (issue 162)', () => {
   const finished = (overrides: Partial<Mission> & Pick<Mission, 'id' | 'state'>): Mission => ({
     planet: 'app',
-    repository: { owner: 'owner', name: 'app' },
+    repository: { forge: 'gitea', host: 'gitea', owner: 'owner', name: 'app' },
     issue: { number: 7, title: 'Fix the header', url: 'http://gitea.test/owner/app/issues/7' },
     lane: 'hop',
     sentAt: 1,

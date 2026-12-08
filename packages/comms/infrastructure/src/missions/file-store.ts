@@ -1,6 +1,7 @@
 import { MissionsOutbound, MissionsStoreError } from '@pocket-comms/comms-application';
 import {
   EMPTY_MISSIONS,
+  FORGES,
   type Mission,
   type MissionsFile,
   type MissionState,
@@ -17,6 +18,15 @@ import { join } from 'node:path';
 // server's state folder. A write goes to a temporary file that is renamed over the old one. A file
 // that does not read is kept as `.bad` and counts as no missions.
 
+// A repository stored before spec 067 has no forge and no host: it was on the app's one Gitea,
+// whose host the forge finds again as the only tea login.
+const LegacyForge = {
+  forge: Schema.Literals(FORGES).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed('gitea' as const)),
+  ),
+  host: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(''))),
+};
+
 const FILE = 'missions.json';
 
 const optional = <S extends Schema.Top>(schema: S) => Schema.optional(schema);
@@ -24,7 +34,7 @@ const optional = <S extends Schema.Top>(schema: S) => Schema.optional(schema);
 const StoredMission = Schema.Struct({
   id: Schema.String,
   planet: Schema.String,
-  repository: Schema.Struct({ owner: Schema.String, name: Schema.String }),
+  repository: Schema.Struct({ ...LegacyForge, owner: Schema.String, name: Schema.String }),
   issue: Schema.Struct({ number: Schema.Number, title: Schema.String, url: Schema.String }),
   lane: Schema.Literals(['hop', 'full-flight']),
   state: Schema.Literals([

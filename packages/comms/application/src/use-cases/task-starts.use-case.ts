@@ -28,12 +28,12 @@ import {
   DeliveryUncertainError,
   IssueClosedError,
   IssueNotFoundError,
-  NoGiteaRemoteError,
+  NoForgeError,
   NoTaskStartError,
   WorktreeBusyError,
   WorktreeNotFoundError,
 } from '../errors.js';
-import { GiteaOutbound } from '../ports/gitea.outbound.port.js';
+import { ForgeOutbound } from '../ports/forge.outbound.port.js';
 import { MultiplexerOutbound } from '../ports/multiplexer.outbound.port.js';
 import { RepositoriesOutbound } from '../ports/repositories.outbound.port.js';
 import { TaskStartsOutbound } from '../ports/task-starts.outbound.port.js';
@@ -54,7 +54,7 @@ const kindOf = (agent: Agent): AgentToStart => (agent.kind === 'pi' ? 'pi' : 'cl
 export const makeTaskStarts = Effect.gen(function* () {
   const herdrOutbound = yield* MultiplexerOutbound;
   const planetsOutbound = yield* RepositoriesOutbound;
-  const giteaOutbound = yield* GiteaOutbound;
+  const forgeOutbound = yield* ForgeOutbound;
   const starts = yield* TaskStartsOutbound;
   const issuePlanet = yield* makeIssuePlanet;
   const { load, find } = yield* makeLoadAgents;
@@ -80,7 +80,7 @@ export const makeTaskStarts = Effect.gen(function* () {
     if (number === undefined) return undefined;
     const { repository } = yield* issuePlanet(planet.name);
     if (Option.isNone(repository)) return undefined;
-    const issue = yield* giteaOutbound.issue(repository.value, number);
+    const issue = yield* forgeOutbound.issue(repository.value, number);
     return issue.pull || issue.state !== 'open' ? undefined : issue;
   });
 
@@ -192,7 +192,7 @@ export const makeTaskStarts = Effect.gen(function* () {
   const startInWorktree = Effect.fn('TaskStarts.startInWorktree')(function* (
     input: StartAgentInWorktreeInput,
   ) {
-    const { planet, repository } = yield* issuePlanet(input.planet);
+    const { planet, repository, noForge } = yield* issuePlanet(input.planet);
     const worktree = (yield* planetsOutbound.worktrees(planet))
       .slice(1)
       .find(
@@ -214,9 +214,9 @@ export const makeTaskStarts = Effect.gen(function* () {
     let prompt = kept?.prompt;
     if (prompt === undefined) {
       if (Option.isNone(repository)) {
-        return yield* new NoGiteaRemoteError({ planet: planet.name });
+        return yield* new NoForgeError({ planet: planet.name, reason: noForge });
       }
-      const issue = yield* giteaOutbound.issue(repository.value, input.number);
+      const issue = yield* forgeOutbound.issue(repository.value, input.number);
       if (issue.pull) return yield* new IssueNotFoundError({ number: input.number });
       if (issue.state !== 'open') return yield* new IssueClosedError({ number: input.number });
       prompt = issueTask(issue);

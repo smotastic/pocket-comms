@@ -71,24 +71,25 @@ const setup = (
 describe('InstanceSettingsInbound', () => {
   it.effect('shows each setting with its value or default, and a secret only by its status', () => {
     const { layer } = setup({
-      values: { giteaUrl: 'http://localhost:3000' },
-      secrets: { giteaToken: Redacted.make('gitea-secret') },
-      unreadable: ['brainstormApiKey'],
+      values: { speechUrl: 'http://localhost:3000' },
+      secrets: { brainstormApiKey: Redacted.make('brainstorm-secret') },
+      unreadable: ['databaseUrl'],
     });
     return Effect.gen(function* () {
       const view = yield* (yield* InstanceSettingsInbound).read;
       const byKey = new Map(view.settings.map((setting) => [setting.key, setting]));
-      expect(byKey.get('giteaUrl')).toMatchObject({
+      expect(byKey.get('speechUrl')).toMatchObject({
         value: 'http://localhost:3000',
-        group: 'forge',
+        group: 'voice',
       });
+      expect(byKey.has('giteaUrl')).toBe(false);
       expect(byKey.get('port')).toMatchObject({ defaultValue: '4410', needsRestart: true });
       expect(byKey.get('projectsFolder')?.defaultValue).toBe('/home/me/Development/projects');
       expect(byKey.get('multiplexer')?.choices).toEqual(['herdr', 'hc']);
-      expect(byKey.get('giteaToken')).toMatchObject({ secret: true, status: 'set' });
-      expect(byKey.get('brainstormApiKey')?.status).toBe('unreadable');
+      expect(byKey.get('brainstormApiKey')).toMatchObject({ secret: true, status: 'set' });
+      expect(byKey.get('databaseUrl')?.status).toBe('unreadable');
       expect(byKey.has('missionBotToken')).toBe(false);
-      expect(JSON.stringify(view)).not.toContain('gitea-secret');
+      expect(JSON.stringify(view)).not.toContain('brainstorm-secret');
       expect(view).toMatchObject({ restartNeeded: false, canRestart: true });
     }).pipe(Effect.provide(layer));
   });
@@ -98,16 +99,16 @@ describe('InstanceSettingsInbound', () => {
     return Effect.gen(function* () {
       const inbound = yield* InstanceSettingsInbound;
       const view = yield* inbound.change({
-        values: { giteaUrl: 'http://localhost:3000/', port: '4500', speechModel: null },
-        secrets: { giteaToken: ' token ' },
+        values: { speechUrl: 'http://localhost:3000/', port: '4500', speechModel: null },
+        secrets: { brainstormApiKey: ' token ' },
       });
       expect(saved).toHaveLength(1);
       expect(saved[0]?.values).toEqual({
-        giteaUrl: 'http://localhost:3000',
+        speechUrl: 'http://localhost:3000',
         port: '4500',
         speechModel: null,
       });
-      const token = saved[0]?.secrets?.giteaToken;
+      const token = saved[0]?.secrets?.brainstormApiKey;
       expect(token === null || token === undefined ? undefined : Redacted.value(token)).toBe(
         'token',
       );
@@ -120,16 +121,16 @@ describe('InstanceSettingsInbound', () => {
     return Effect.gen(function* () {
       const error = yield* (yield* InstanceSettingsInbound)
         .change({
-          values: { port: 'abc', giteaToken: 'x', nothing: 'y' },
-          secrets: { giteaUrl: 'http://x', databaseUrl: 'http://not-postgres' },
+          values: { port: 'abc', brainstormApiKey: 'x', nothing: 'y' },
+          secrets: { speechUrl: 'http://x', databaseUrl: 'http://not-postgres' },
         })
         .pipe(Effect.flip);
       const issues = error._tag === 'InvalidInputError' ? error.issues : [];
       expect(issues.map((issue) => issue.field)).toEqual([
         'port',
-        'giteaToken',
+        'brainstormApiKey',
         'nothing',
-        'giteaUrl',
+        'speechUrl',
         'databaseUrl',
       ]);
       expect(saved).toEqual([]);
@@ -153,9 +154,8 @@ describe('InstanceSettingsInbound', () => {
     }).pipe(Effect.provide(layer));
   });
 
-  it.effect("lists the forge hosts with a mission bot token and the Gitea URL's host", () => {
+  it.effect('lists the forge hosts with a mission bot token', () => {
     const { layer } = setup({
-      values: { giteaUrl: 'http://localhost:3000' },
       botTokens: { 'github.com': Redacted.make('gh-bot-secret') },
       unreadableBotTokens: ['gitlab.example.com'],
     });
@@ -164,7 +164,6 @@ describe('InstanceSettingsInbound', () => {
       expect(view.hosts).toEqual([
         { host: 'github.com', status: 'set' },
         { host: 'gitlab.example.com', status: 'unreadable' },
-        { host: 'localhost', status: 'not-set' },
       ]);
       expect(JSON.stringify(view)).not.toContain('gh-bot-secret');
     }).pipe(Effect.provide(layer));

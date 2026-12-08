@@ -17,7 +17,7 @@ export const issuesHandlers = HttpApiBuilder.group(
         issuesInbound.issues(params.planet).pipe(
           Effect.catchTags({
             PlanetNotFoundError: problems.planetNotFound,
-            GiteaUnavailableError: problems.giteaUnavailable,
+            ForgeUnavailableError: problems.forgeUnavailable,
           }),
         ),
       )
@@ -32,9 +32,9 @@ export const issuesHandlers = HttpApiBuilder.group(
           .pipe(
             Effect.catchTags({
               PlanetNotFoundError: problems.planetNotFound,
-              NoGiteaRemoteError: problems.noGiteaRemote,
-              GiteaNotConfiguredError: problems.giteaNotConfigured,
-              GiteaUnavailableError: problems.giteaUnavailable,
+              NoForgeError: problems.noForge,
+              ForgeNotReachableError: problems.forgeNotReachable,
+              ForgeUnavailableError: problems.forgeUnavailable,
               IssueNotFoundError: problems.issueNotFound,
               IssueClosedError: problems.issueClosed,
               InvalidInputError: problems.invalidInput,
@@ -50,9 +50,9 @@ export const issuesHandlers = HttpApiBuilder.group(
           Effect.catchTags({
             MissionRefusedError: problems.missionRefused,
             PlanetNotFoundError: problems.planetNotFound,
-            NoGiteaRemoteError: problems.noGiteaRemote,
-            GiteaNotConfiguredError: problems.giteaNotConfigured,
-            GiteaUnavailableError: problems.giteaUnavailable,
+            NoForgeError: problems.noForge,
+            ForgeNotReachableError: problems.forgeNotReachable,
+            ForgeUnavailableError: problems.forgeUnavailable,
             IssueNotFoundError: problems.issueNotFound,
             MissionsStoreError: problems.missionsUnavailable,
           }),
@@ -62,9 +62,9 @@ export const issuesHandlers = HttpApiBuilder.group(
         issuesInbound.close({ planet: params.planet, number: Number(params.number) }).pipe(
           Effect.catchTags({
             PlanetNotFoundError: problems.planetNotFound,
-            NoGiteaRemoteError: problems.noGiteaRemote,
-            GiteaNotConfiguredError: problems.giteaNotConfigured,
-            GiteaUnavailableError: problems.giteaUnavailable,
+            NoForgeError: problems.noForge,
+            ForgeNotReachableError: problems.forgeNotReachable,
+            ForgeUnavailableError: problems.forgeUnavailable,
             IssueNotFoundError: problems.issueNotFound,
           }),
         ),

@@ -53,7 +53,7 @@ import {
   BrainstormNotSetUpError,
   IssueChangedError,
   IssueNotFoundError,
-  NoGiteaRemoteError,
+  NoForgeError,
   ProposalDecidedError,
   ProposalNotFoundError,
 } from '../errors.js';
@@ -61,7 +61,7 @@ import {
   BrainstormStoreOutbound,
   type StoredBrainstorm,
 } from '../ports/brainstorm-store.outbound.port.js';
-import { GiteaOutbound, type LinkedRepository } from '../ports/gitea.outbound.port.js';
+import { ForgeOutbound, type LinkedRepository } from '../ports/forge.outbound.port.js';
 import { MissionsInbound } from '../ports/missions.inbound.port.js';
 import { ImagesOutbound, type StoredImage } from '../ports/images.outbound.port.js';
 import {
@@ -178,7 +178,7 @@ const imagesNote = (numbers: ReadonlyArray<number>, seen: boolean) =>
 export const makeBrainstorm = Effect.gen(function* () {
   const runtime = yield* AgentRuntime;
   const store = yield* BrainstormStoreOutbound;
-  const giteaOutbound = yield* GiteaOutbound;
+  const forgeOutbound = yield* ForgeOutbound;
   const missions = yield* MissionsInbound;
   const imagesOutbound = yield* ImagesOutbound;
   const transcriber = yield* Transcriber;
@@ -379,7 +379,7 @@ export const makeBrainstorm = Effect.gen(function* () {
 
   const repositoryOf = (planet: string) =>
     Effect.gen(function* () {
-      const { repository } = yield* issuePlanet(planet).pipe(
+      const { repository, noForge } = yield* issuePlanet(planet).pipe(
         Effect.catchTag('PlanetNotFoundError', (error) =>
           Effect.fail(
             new InvalidInputError({
@@ -388,7 +388,7 @@ export const makeBrainstorm = Effect.gen(function* () {
           ),
         ),
       );
-      if (Option.isNone(repository)) return yield* new NoGiteaRemoteError({ planet });
+      if (Option.isNone(repository)) return yield* new NoForgeError({ planet, reason: noForge });
       return repository.value;
     });
 
@@ -430,7 +430,7 @@ export const makeBrainstorm = Effect.gen(function* () {
         const imageNumber = numbers.get(id) ?? 0;
         const image = yield* imagesOutbound.read(id);
         if (Option.isNone(image)) return yield* removed(imageNumber);
-        const url = yield* giteaOutbound.attachImage(repository, number, {
+        const url = yield* forgeOutbound.attachImage(repository, number, {
           name: `image-${imageNumber}.${IMAGE_EXTENSIONS[image.value.kind]}`,
           kind: image.value.kind,
           bytes: image.value.bytes,
@@ -468,11 +468,11 @@ export const makeBrainstorm = Effect.gen(function* () {
   ) =>
     Effect.gen(function* () {
       if (proposal.attached.length > 0) {
-        const current = yield* giteaOutbound.issue(repository, created.number);
+        const current = yield* forgeOutbound.issue(repository, created.number);
         // An earlier update may have reached Gitea although its answer was lost.
         const linked = proposal.attached.every((image) => current.body.includes(image.url));
         if (!linked)
-          yield* giteaOutbound.updateIssue(repository, created.number, {
+          yield* forgeOutbound.updateIssue(repository, created.number, {
             title: current.title,
             body: bodyWithImages(current.body, proposal.attached, proposal.images),
           });
@@ -506,7 +506,7 @@ export const makeBrainstorm = Effect.gen(function* () {
       if (Result.isFailure(proposed)) return yield* proposed.failure;
       const images = yield* chooseImages(chosen);
       const repository = yield* repositoryOf(proposed.success.planet);
-      const created = yield* giteaOutbound.createIssue(repository, {
+      const created = yield* forgeOutbound.createIssue(repository, {
         title: proposed.success.title,
         body: proposed.success.body,
       });
@@ -543,7 +543,7 @@ export const makeBrainstorm = Effect.gen(function* () {
       if (Result.isFailure(text)) return yield* text.failure;
       const images = yield* chooseImages(chosen);
       const repository = yield* repositoryOf(proposal.planet);
-      const current = yield* giteaOutbound.issue(repository, proposal.number);
+      const current = yield* forgeOutbound.issue(repository, proposal.number);
       if (current.pull) return yield* new IssueNotFoundError({ number: proposal.number });
       if (baseChanged(proposal.base, current)) {
         return yield* new IssueChangedError({ number: proposal.number });
@@ -552,7 +552,7 @@ export const makeBrainstorm = Effect.gen(function* () {
         images.length === 0
           ? { ...proposal, images }
           : yield* attachImages({ ...proposal, images }, repository, proposal.number);
-      yield* giteaOutbound.updateIssue(repository, proposal.number, {
+      yield* forgeOutbound.updateIssue(repository, proposal.number, {
         title: text.success.title,
         body: bodyWithImages(text.success.body, withImages.attached, images),
       });

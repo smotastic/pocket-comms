@@ -3,6 +3,7 @@ import {
   PullRequestsStoreError,
   type AttachedLists,
 } from '@pocket-comms/comms-application';
+import { FORGES } from '@pocket-comms/comms-domain';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
@@ -16,9 +17,19 @@ import { join } from 'node:path';
 // over the old one. A file that does not read is reported and a read leaves it alone, so only the
 // next attach or removal writes over it.
 
+// A repository stored before spec 067 has no forge and no host: it was on the app's one Gitea,
+// whose host the forge finds again as the only tea login.
+const LegacyForge = {
+  forge: Schema.Literals(FORGES).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed('gitea' as const)),
+  ),
+  host: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(''))),
+};
+
 const FILE = 'pull-requests.json';
 
 const Attached = Schema.Struct({
+  ...LegacyForge,
   owner: Schema.String,
   name: Schema.String,
   number: Schema.Int,

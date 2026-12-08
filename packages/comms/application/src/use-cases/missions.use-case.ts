@@ -52,9 +52,9 @@ import * as Ref from 'effect/Ref';
 import * as Semaphore from 'effect/Semaphore';
 import * as Stream from 'effect/Stream';
 import type { MissionDto, MissionOutcomeInput, MissionsDto } from '../dto/mission.dto.js';
-import { MissionNotFoundError, MissionRefusedError, NoGiteaRemoteError } from '../errors.js';
+import { MissionNotFoundError, MissionRefusedError, NoForgeError } from '../errors.js';
 import { DeployOutbound } from '../ports/deploy.outbound.port.js';
-import { type CommitStatus, GiteaOutbound } from '../ports/gitea.outbound.port.js';
+import { type CommitStatus, ForgeOutbound } from '../ports/forge.outbound.port.js';
 import { MissionBotOutbound } from '../ports/mission-bot.outbound.port.js';
 import { MissionsOutbound } from '../ports/missions.outbound.port.js';
 import { PlanetsOutbound } from '../ports/planets.outbound.port.js';
@@ -153,7 +153,7 @@ const reasonOf = (error: unknown): string =>
 export const makeMissions = Effect.gen(function* () {
   const store = yield* MissionsOutbound;
   const bot = yield* MissionBotOutbound;
-  const gitea = yield* GiteaOutbound;
+  const gitea = yield* ForgeOutbound;
   const repositories = yield* RepositoriesOutbound;
   const multiplexer = yield* MultiplexerOutbound;
   const attached = yield* PullRequestsOutbound;
@@ -987,8 +987,9 @@ export const makeMissions = Effect.gen(function* () {
           'Missions have no bot token: set the mission bot token of the forge host in Settings.',
       });
     }
-    const { planet, repository } = yield* issuePlanet(planetName);
-    if (Option.isNone(repository)) return yield* new NoGiteaRemoteError({ planet: planet.name });
+    const { planet, repository, noForge } = yield* issuePlanet(planetName);
+    if (Option.isNone(repository))
+      return yield* new NoForgeError({ planet: planet.name, reason: noForge });
     const preflight = yield* planets.preflight(planet.name, true);
     if (preflight.autonomy.effective === 'manual') {
       const failed = preflight.checks.filter((check) => !check.passed).map((check) => check.reason);
@@ -1011,7 +1012,12 @@ export const makeMissions = Effect.gen(function* () {
       const sent: Mission = {
         id: crypto.randomUUID(),
         planet: planet.name,
-        repository: { owner: repository.value.owner, name: repository.value.name },
+        repository: {
+          forge: repository.value.forge,
+          host: repository.value.host,
+          owner: repository.value.owner,
+          name: repository.value.name,
+        },
         issue: { number: issue.number, title: issue.title, url: issue.url },
         lane,
         state: 'queued',
@@ -1430,11 +1436,7 @@ export const makeMissions = Effect.gen(function* () {
   ) =>
     Effect.gen(function* () {
       if (mission.pullRequest === undefined) return [];
-      const ref = {
-        owner: mission.repository.owner,
-        name: mission.repository.name,
-        number: mission.pullRequest.number,
-      };
+      const ref = { ...mission.repository, number: mission.pullRequest.number };
       const pull = yield* gitea.pullRequest(ref);
       if (pull.state !== 'merged' || pull.mergeCommit === undefined) return [];
       const files = yield* gitea.pullRequestFiles(ref);

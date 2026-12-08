@@ -14,6 +14,8 @@ const store = (path: string) =>
 const lists = {
   'session-1': [
     {
+      forge: 'gitea',
+      host: 'localhost',
       owner: 'smotastic',
       name: 'pocket-comms',
       number: 99,
@@ -21,6 +23,8 @@ const lists = {
       attachedAt: 1,
     },
     {
+      forge: 'gitea',
+      host: 'localhost',
       owner: 'smotastic',
       name: 'pocket-factory',
       number: 3,
@@ -49,6 +53,22 @@ describe('the attached pull requests file store', () => {
         agents: lists,
       });
       expect(statSync(join(path, 'pull-requests.json')).mode & 0o777).toBe(0o600);
+    }),
+  );
+
+  it.effect('loads a pull request attached before spec 067 as on Gitea, with no host yet', () =>
+    Effect.gen(function* () {
+      const path = folder();
+      mkdirSync(path, { recursive: true });
+      const { forge: _forge, host: _host, ...legacy } = lists['session-1'][0]!;
+      writeFileSync(
+        join(path, 'pull-requests.json'),
+        JSON.stringify({ version: 1, agents: { 'session-1': [legacy] } }),
+      );
+
+      expect(yield* (yield* store(path)).load).toEqual({
+        'session-1': [{ ...legacy, forge: 'gitea', host: '' }],
+      });
     }),
   );
 

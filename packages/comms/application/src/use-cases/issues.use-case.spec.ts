@@ -4,11 +4,11 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type { ImplementIssueInput } from '../dto/issue.dto.js';
 import {
-  GiteaNotConfiguredError,
-  GiteaUnavailableError,
+  ForgeNotReachableError,
+  ForgeUnavailableError,
   IssueClosedError,
   IssueNotFoundError,
-  NoGiteaRemoteError,
+  NoForgeError,
   PlanetNotFoundError,
 } from '../errors.js';
 import { IssuesInbound } from '../ports/issues.inbound.port.js';
@@ -40,7 +40,12 @@ describe('IssuesInbound.issues', () => {
 
       expect(list).toEqual({
         _tag: 'Listed',
-        repository: { owner: 'owner', name: 'app', url: 'http://gitea.test/owner/app' },
+        repository: {
+          forge: 'gitea',
+          owner: 'owner',
+          name: 'app',
+          url: 'http://gitea.test/owner/app',
+        },
         issues: [
           {
             number: 5,
@@ -131,24 +136,30 @@ describe('IssuesInbound.issues', () => {
     }).pipe(Effect.provide(layer())),
   );
 
-  it.effect('reports a planet whose origin is not on Gitea, without asking Gitea', () =>
+  it.effect('reports a planet whose origin has no forge, with the fix, without asking it', () =>
     Effect.gen(function* () {
       const state = yield* FakeState;
       state.origins.set('app', 'git@github.com:owner/app.git');
 
-      expect(yield* issues()).toEqual({ _tag: 'NoGiteaRemote' });
+      expect(yield* issues()).toEqual({
+        _tag: 'NoForge',
+        reason: 'No forge CLI on this machine has a login for github.com.',
+      });
       state.origins.delete('app');
-      expect(yield* issues()).toEqual({ _tag: 'NoGiteaRemote' });
+      expect(yield* issues()).toEqual({ _tag: 'NoForge', reason: undefined });
       expect(state.giteaCalls).toEqual([]);
     }).pipe(Effect.provide(layer())),
   );
 
-  it.effect('reports a missing token as not configured, without asking Gitea', () =>
+  it.effect('reports a forge CLI without a login, with its reason, without asking it', () =>
     Effect.gen(function* () {
       const state = yield* FakeState;
       state.giteaConfigured = false;
 
-      expect(yield* issues()).toEqual({ _tag: 'NotConfigured' });
+      expect(yield* issues()).toEqual({
+        _tag: 'ForgeNotReachable',
+        reason: 'tea has no login for gitea.',
+      });
       expect(state.giteaCalls).toEqual([]);
     }).pipe(Effect.provide(layer())),
   );
@@ -184,7 +195,7 @@ describe('IssuesInbound.issues', () => {
       const error = yield* Effect.flip(issues());
 
       expect(error).toEqual(
-        new GiteaUnavailableError({ reason: 'Gitea refused the token (401).' }),
+        new ForgeUnavailableError({ reason: 'Gitea refused the token (401).' }),
       );
     }).pipe(Effect.provide(layer())),
   );
@@ -350,15 +361,19 @@ describe('IssuesInbound.implement', () => {
     }).pipe(Effect.provide(layer())),
   );
 
-  it.effect('creates nothing without a token or a Gitea remote', () =>
+  it.effect('creates nothing without a forge login or a forge', () =>
     Effect.gen(function* () {
       const state = yield* FakeState;
       state.issues.set('owner/app', [fakeIssue({ number: 8 })]);
       state.giteaConfigured = false;
 
-      expect(yield* Effect.flip(implement())).toEqual(new GiteaNotConfiguredError());
+      expect(yield* Effect.flip(implement())).toEqual(
+        new ForgeNotReachableError({ reason: 'tea has no login for gitea.' }),
+      );
       state.origins.set('app', '/elsewhere/app');
-      expect(yield* Effect.flip(implement())).toEqual(new NoGiteaRemoteError({ planet: 'app' }));
+      expect(yield* Effect.flip(implement())).toEqual(
+        new NoForgeError({ planet: 'app', reason: undefined }),
+      );
       expect(state.calls).toEqual([]);
     }).pipe(Effect.provide(layer())),
   );
@@ -458,15 +473,19 @@ describe('IssuesInbound.close', () => {
     }).pipe(Effect.provide(layer())),
   );
 
-  it.effect('closes nothing without a token or a Gitea remote', () =>
+  it.effect('closes nothing without a forge login or a forge', () =>
     Effect.gen(function* () {
       const state = yield* FakeState;
       state.issues.set('owner/app', [fakeIssue({ number: 8 })]);
       state.giteaConfigured = false;
 
-      expect(yield* Effect.flip(close())).toEqual(new GiteaNotConfiguredError());
+      expect(yield* Effect.flip(close())).toEqual(
+        new ForgeNotReachableError({ reason: 'tea has no login for gitea.' }),
+      );
       state.origins.set('app', '/elsewhere/app');
-      expect(yield* Effect.flip(close())).toEqual(new NoGiteaRemoteError({ planet: 'app' }));
+      expect(yield* Effect.flip(close())).toEqual(
+        new NoForgeError({ planet: 'app', reason: undefined }),
+      );
       expect(state.giteaCalls).toEqual([]);
     }).pipe(Effect.provide(layer())),
   );
@@ -488,7 +507,7 @@ describe('IssuesInbound.close', () => {
       const error = yield* Effect.flip(close());
 
       expect(error).toEqual(
-        new GiteaUnavailableError({ reason: 'Gitea refused the token (403).' }),
+        new ForgeUnavailableError({ reason: 'Gitea refused the token (403).' }),
       );
     }).pipe(Effect.provide(layer())),
   );

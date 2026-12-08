@@ -1,5 +1,5 @@
 export * as Brainstorm from './brainstorm/index.js';
-export * as Gitea from './gitea/index.js';
+export * as Forge from './forge/index.js';
 export * as Hc from './hc/index.js';
 export * as Herdr from './herdr/index.js';
 export * as Images from './images/index.js';

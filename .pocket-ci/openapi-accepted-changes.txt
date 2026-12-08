@@ -83,3 +83,4 @@ GET /api/v1/memory/settings added `subschema #3` to the `setting` response prope
 GET /api/v1/memory/settings added the new `local` enum value to the `status/state` response property for the response status `200`
 PUT /api/v1/memory/settings added `subschema #3` to the `setting` response property `anyOf` list for the response status `200`
 PUT /api/v1/memory/settings added the new `local` enum value to the `status/state` response property for the response status `200`
+GET /api/v1/planets/{planet}/issues added `subschema #1, subschema #2, subschema #3` to the response body `anyOf` list for the response status `200`

@@ -52,9 +52,9 @@ export const taskStartsHandlers = HttpApiBuilder.group(
             Effect.catchTags({
               PlanetNotFoundError: problems.planetNotFound,
               RepositoryGitError: problems.planetGitFailed,
-              NoGiteaRemoteError: problems.noGiteaRemote,
-              GiteaNotConfiguredError: problems.giteaNotConfigured,
-              GiteaUnavailableError: problems.giteaUnavailable,
+              NoForgeError: problems.noForge,
+              ForgeNotReachableError: problems.forgeNotReachable,
+              ForgeUnavailableError: problems.forgeUnavailable,
               IssueNotFoundError: problems.issueNotFound,
               IssueClosedError: problems.issueClosed,
               WorktreeNotFoundError: problems.worktreeNotFound,

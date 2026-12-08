@@ -269,10 +269,10 @@ describe('the tasks requests', () => {
   });
 
   it("reads a planet's issues", async () => {
-    fetch.mockImplementation(async () => answer(200, { _tag: 'NotConfigured' }));
+    fetch.mockImplementation(async () => answer(200, { _tag: 'ForgeNotReachable' }));
 
     expect(await makeCommsClient('http://app').issues('pocket comms')).toEqual({
-      _tag: 'NotConfigured',
+      _tag: 'ForgeNotReachable',
     });
     const [input] = fetch.mock.calls[0] ?? [];
     expect(String(input instanceof Request ? input.url : input)).toBe(
