@@ -74,12 +74,15 @@ your Tailscale login is the access check, as on the phone.
 On the Mac, with the host that runs Pocket Comms from its release as `<host>`:
 
 ```sh
-ssh <host> "~/.local/share/pocket-comms/current/bin/pocket-comms herdr" | tar -xz -C ~/.config/herdr-app
+ssh <host> "zsh -lc '~/.local/share/pocket-comms/current/bin/pocket-comms herdr'" | tar -xz -C ~/.config/herdr-app
 ```
 
+The login shell (`zsh -lc`) is needed: a plain `ssh <host> '<command>'` does not read
+`~/.zprofile`, so it finds no Node.js from Homebrew ("Node.js is not on the PATH").
+
 `pocket-comms herdr` (ADR 0027) writes the mods of the running release as a gzipped tar to stdout:
-`mods/pocket-comms/`, `mods/pocket-sessions/`, `mods/pocket-agents/`, `mods/pocket-resume/`, `layouts/pocket-comms.json`, `themes/pocket-neon.json` and
-`backgrounds/pocket-comms/`. The layout's `server` prop is, in this order, `--server <url>`, or the
+`mods/pocket-comms/`, `mods/pocket-sessions/`, `mods/pocket-agents/`, `mods/pocket-resume/`,
+`layouts/pocket-comms.json`, `themes/pocket-neon.json` and `backgrounds/pocket-comms/`. The layout's `server` prop is, in this order, `--server <url>`, or the
 host's tailnet name when a Tailscale login is set in Settings. When Herdr runs on the same machine
 as the server, write the files directly with `pocket-comms herdr --to ~/.config/herdr-app`; without
 Tailscale the layout then names `http://127.0.0.1:<port>` with the local access token, and the file
@@ -93,8 +96,8 @@ development build instead:
 ssh <host> "zsh -lc 'cd <checkout> && pnpm --silent herdr:pack'" | tar -xz -C ~/.config/herdr-app
 ```
 
-The login shell (`zsh -lc`) is needed: a plain `ssh <host> '<command>'` does not read
-`~/.zprofile`, so it finds no `pnpm` from Homebrew. `herdr:pack` uses the same address rules, with
+It needs the login shell for the same reason: without it, `pnpm` is not on the PATH. `herdr:pack`
+uses the same address rules, with
 `COMMS_URL` for `--server`; `COMMS_TOKEN` adds a local access token.
 
 Then choose the **pocket-comms** layout in Herdr (the command palette's layout switch, or the
