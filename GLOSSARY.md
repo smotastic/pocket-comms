@@ -278,8 +278,9 @@ _Avoid_: queue, pending, drafts
 ### The memory core
 
 **Memory core**:
-The one git repository of an instance that holds the owner's entries as Markdown files: to-dos
-and, later, notes. Only Pocket Comms writes it; it is never a planet.
+The one git repository of an instance that holds the agents' memory as Markdown files: the
+planets' to-dos and the notes of agents and the brainstorm. Only Pocket Comms writes it; it is
+never a planet, and it holds no personal life admin (ADR 0030).
 _Avoid_: brain, second brain, knowledge base, vault
 
 **Git host**:
@@ -299,6 +300,16 @@ _Avoid_: task (that is a new task's), ticket, issue (that is the tracker's)
 An entry that holds knowledge that outlives one agent, with a one-line summary and a planet (or
 none); agents and the brainstorm keep and curate notes alone. A to-do can come from a note.
 _Avoid_: memo, page
+
+**Knowledge**:
+What outlives one piece of work, such as a note, an ADR or the glossary (ADR 0030).
+_Avoid_: brain, wisdom
+
+**Project information**:
+What belongs to one piece of work and stops changing when the work merges, such as a spec, a
+plan, tasks, an issue or a pull request; it lives in the flight archive and the tracker, never
+in the memory core (ADR 0030).
+_Avoid_: project knowledge, docs
 
 **Alert**:
 A message of the owner's monitoring (Alertmanager or Grafana) that something is wrong; one
