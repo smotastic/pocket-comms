@@ -1,4 +1,4 @@
-// Packs the Herdr mod of Pocket Comms (spec 057, ADR 0027): the built `apps/comms-herdr`, laid
+// Packs the Herdr mods of Pocket Comms (spec 057, ADR 0027): the built `apps/comms-herdr`, laid
 // out as the Herdr app's home, with this instance's address in the layout, as a gzipped tar on
 // stdout. Run it from the repository's root as `pnpm --silent herdr:pack`; on the MacBook:
 //   ssh <host> "zsh -lc 'cd <checkout> && pnpm --silent herdr:pack'" | tar -xz -C ~/.config/herdr-app
@@ -8,6 +8,7 @@ import {
   cpSync,
   existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -71,8 +72,10 @@ try {
   cpSync(built, stage, { recursive: true });
   // `herdr-app check` writes editor files (jsconfig.json, gpui-kit.d.ts) into the mod it checks;
   // Herdr writes its own on the Mac.
-  for (const file of ['jsconfig.json', 'gpui-kit.d.ts']) {
-    rmSync(join(stage, 'mods/pocket-comms', file), { force: true });
+  for (const mod of readdirSync(join(stage, 'mods'))) {
+    for (const file of ['jsconfig.json', 'gpui-kit.d.ts']) {
+      rmSync(join(stage, 'mods', mod, file), { force: true });
+    }
   }
   const layoutFile = join(stage, 'layouts/pocket-comms.json');
   const layout = JSON.parse(readFileSync(layoutFile, 'utf8'));

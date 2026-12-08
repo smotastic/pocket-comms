@@ -13,12 +13,16 @@ declare module 'gpui-kit' {
 
   export interface Timer {
     after(ms: number, handler: (cx: AsyncContext) => void): Task;
+    every(ms: number, handler: (cx: AsyncContext) => void): Task;
   }
+
+  export type MouseButton = 'left' | 'right' | 'middle' | 'back' | 'forward';
 
   export interface Context {
     notify(): void;
     stop_propagation(): void;
     open_url(url: string): void;
+    write_to_clipboard(text: string): void;
     spawn(body: (cx: AsyncContext) => unknown): Task;
     readonly timer: Timer;
   }
@@ -33,6 +37,13 @@ declare module 'gpui-kit' {
     children(children: Iterable<Child>): this;
     when(condition: unknown, branch: (el: this) => this): this;
     on_click(handler: (event: ClickEvent, cx: Context) => void): this;
+    on_mouse_down(button: MouseButton, handler: (event: unknown, cx: Context) => void): this;
+    on_mouse_up(button: MouseButton, handler: (event: unknown, cx: Context) => void): this;
+    on_mouse_move(handler: (event: unknown, cx: Context) => void): this;
+    on_hover(handler: (hovered: boolean, cx: Context) => void): this;
+    tooltip(text: string): this;
+    track_scroll(handle: import('gpui-base').ScrollHandle): this;
+    mode(value: 'always' | 'hover' | 'scrolling'): this;
     hover(style: (el: this) => this): this;
     frames(list: Array<string>, ms: number): this;
     size_full(): this;
@@ -42,6 +53,13 @@ declare module 'gpui-kit' {
     min_h(value: number): this;
     min_w(value: number): this;
     flex_1(): this;
+    flex(): this;
+    flex_auto(): this;
+    flex_initial(): this;
+    ml(value: number): this;
+    mt(value: number): this;
+    max_w(value: number): this;
+    justify_center(): this;
     flex_none(): this;
     flex_wrap(): this;
     gap(value: number): this;
@@ -143,12 +161,22 @@ declare module 'gpui-kit' {
   export function div(): Element;
   /** A picture from Herdr's home folder, in full colour. */
   export function image(path: string): Element;
+  /** A one-color glyph from Herdr's home folder, drawn in the text color. */
+  export function svg(path: string): Element;
 }
 
 declare module 'gpui-base' {
   import type { Context, Element } from 'gpui-kit';
 
   export function h_flex(): Element;
+
+  /** A plain scroll area's position. Create in init() and attach with track_scroll. */
+  export interface ScrollHandle {
+    /** Reveals the zero-based direct child with the smallest scroll needed. */
+    scroll_to_item(index: number): void;
+  }
+
+  export const ScrollHandle: { new: () => ScrollHandle };
   export function v_flex(): Element;
 
   export interface InputState {
@@ -197,7 +225,7 @@ declare module 'herdr' {
   /** True throughout `herdr-app check`, false in a live window. */
   export function checking(): boolean;
   /** The window, or null when there is none (during `herdr-app check`). */
-  export function window(): { readonly visible: boolean } | null;
+  export function window(): { readonly visible: boolean; readonly active: boolean } | null;
   /** Every color of the layout's theme, by name. */
   export function theme(): Record<string, string>;
   export function props(): unknown;
@@ -231,4 +259,87 @@ declare module 'herdr' {
   export function spaces(): ReadonlyArray<{ readonly id: string; readonly folder: string }>;
   /** Runs an app command, such as `layout.hide`. */
   export function run(name: string, args?: Record<string, unknown>): null;
+  /** Sets a shared value; every mod renders again so it can react. */
+  export function setShared(key: string, value: unknown): null;
+  /** The user's home folder. */
+  export function home(): string;
+
+  export interface ExecResult {
+    readonly code: number;
+    readonly stdout: string;
+    readonly stderr: string;
+  }
+
+  /** Runs a program with the user's environment; `on`: on that machine, through herdr-core. */
+  export function exec(
+    command: string,
+    args?: Array<string>,
+    options?: { cwd?: string; on?: string | null; timeout?: number },
+  ): Promise<ExecResult>;
+  /** Runs `hc` (herdr-core) with the given arguments. Add "--json" for machine output. */
+  export function hc(args: Array<string>): Promise<ExecResult>;
+  /** Posts a notification, shown by the toast mod. */
+  export function notify(n: {
+    title: string;
+    body?: string;
+    level?: 'info' | 'success' | 'warning' | 'error';
+    timeout?: number;
+  }): string;
+
+  /** One pending watch. Keep this handle while the folder is shown. */
+  export interface FolderWatch extends Promise<Array<string>> {
+    cancel(): void;
+  }
+
+  /** Waits for changes under a folder. */
+  export function watchFolder(path: string): FolderWatch;
+
+  export type Status = 'working' | 'blocked' | 'done' | 'idle';
+
+  export interface TabInfo {
+    readonly id: string;
+    /** Position in its space, from 1. */
+    readonly index: number;
+    readonly name: string;
+    readonly named: boolean;
+    readonly active: boolean;
+    readonly status: Status | null;
+    /** Put away on this screen: lists hide it. */
+    readonly settled: boolean;
+  }
+
+  export interface SpaceInfo {
+    readonly id: string;
+    readonly index: number;
+    readonly name: string;
+    readonly named: boolean;
+    readonly folder: string;
+    /** The machine it lives on, null for this one. */
+    readonly machine: string | null;
+    readonly active: boolean;
+    readonly status: Status | null;
+    readonly tabs: ReadonlyArray<TabInfo>;
+  }
+
+  /** Spaces in order. Mods render again when they change. */
+  export function spaces(): Array<SpaceInfo>;
+  /** Machines' layout documents on this connection. Null names this computer. */
+  export function machines(): Array<{
+    readonly name: string | null;
+    readonly layout: 'loading' | 'ready' | 'unavailable';
+  }>;
+
+  export interface PaneInfo {
+    readonly pane: string;
+    /** null for a mod pane. */
+    readonly terminal: string | null;
+    readonly tab: string;
+    readonly title: string;
+    readonly cwd: string | null;
+    readonly status: Status | null;
+    readonly program: { readonly name: string; readonly shell: boolean; readonly agent: boolean };
+  }
+
+  /** Every pane in every tab. Live. */
+  export function panes(): Array<PaneInfo>;
 }
