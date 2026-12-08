@@ -55,7 +55,7 @@ export const NO_LOGINS: ForgeLogins = {
 };
 
 /** Why a host has no forge Pocket Comms can reach. */
-export type NoForgeReason = 'unknown-host' | 'cli-missing' | 'not-logged-in' | 'not-supported-yet';
+export type NoForgeReason = 'unknown-host' | 'cli-missing' | 'not-logged-in';
 
 /** The forge of a host, or why there is none, with the command that fixes it. */
 export type ForgeFinding =

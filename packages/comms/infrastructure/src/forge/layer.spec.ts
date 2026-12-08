@@ -19,7 +19,10 @@ const GH = JSON.stringify({
   hosts: { 'github.com': [{ state: 'success', active: true, login: 'octo' }] },
 });
 
-/** A machine whose tea has these logins and whose gh is logged in to github.com. */
+/**
+ * A machine whose tea has these logins, whose gh is logged in to github.com and whose glab is
+ * logged in to gitlab.work.test.
+ */
 const machine = (logins: ReadonlyArray<typeof LOCAL>) => {
   const calls: Array<ReadonlyArray<string>> = [];
   const run: CliRunner = (program, args) =>
@@ -27,7 +30,12 @@ const machine = (logins: ReadonlyArray<typeof LOCAL>) => {
       calls.push([program, ...args]);
       if (program === 'tea' && args[0] === 'logins') return answer(JSON.stringify(logins));
       if (program === 'tea') return answer('{"default_branch":"master"}', 'HTTP/1.1 200 OK\n');
-      if (program === 'gh') return answer(GH);
+      if (program === 'gh' && args[0] === 'auth') return answer(GH);
+      if (program === 'gh') return answer('HTTP/2.0 200 OK\r\n\r\n{"default_branch":"main"}');
+      if (program === 'glab' && args[0] === 'auth') {
+        return answer('', 'gitlab.work.test\n  ✓ Logged in to gitlab.work.test as me\n');
+      }
+      if (program === 'glab') return answer('HTTP/1.1 200 OK\n\n{"default_branch":"trunk"}');
       if (program === 'ssh')
         return answer(`hostname ${args[1] === 'gitea' ? 'localhost' : args[1]}\n`);
       return missing;
@@ -43,7 +51,7 @@ const forgeOf = (logins: ReadonlyArray<typeof LOCAL>) =>
   });
 
 describe('the forge of every planet', () => {
-  it.effect('finds a Gitea planet, and keeps a GitHub one at manual for now', () =>
+  it.effect('finds a Gitea, a GitHub and a GitLab planet', () =>
     Effect.gen(function* () {
       const { forge } = yield* forgeOf([LOCAL]);
 
@@ -51,12 +59,15 @@ describe('the forge of every planet', () => {
         _tag: 'Found',
         repository: { forge: 'gitea', host: 'localhost', owner: 'smotastic' },
       });
-      expect(yield* forge.repositoryOf('git@github.com:octo/app.git')).toEqual({
-        _tag: 'NoForge',
-        host: 'github.com',
-        reason: 'not-supported-yet',
-        message:
-          'github.com is GitHub, which Pocket Comms does not reach yet; the planet stays at manual.',
+      expect(yield* forge.repositoryOf('git@github.com:octo/app.git')).toMatchObject({
+        _tag: 'Found',
+        repository: { forge: 'github', host: 'github.com', owner: 'octo', name: 'app' },
+        user: 'octo',
+      });
+      expect(yield* forge.repositoryOf('https://gitlab.work.test/team/app.git')).toMatchObject({
+        _tag: 'Found',
+        repository: { forge: 'gitlab', host: 'gitlab.work.test', owner: 'team', name: 'app' },
+        user: 'me',
       });
     }),
   );
@@ -80,15 +91,57 @@ describe('the forge of every planet', () => {
     }),
   );
 
-  it.effect('says GitHub and GitLab are not reached yet, and a host tea has no login for', () =>
+  it.effect('reads GitHub through gh and GitLab through glab, on the host of the repository', () =>
+    Effect.gen(function* () {
+      const { forge, calls } = yield* forgeOf([LOCAL]);
+
+      expect(
+        yield* forge.defaultBranch({ forge: 'github', host: 'github.com', owner: 'a', name: 'b' }),
+      ).toMatchObject({ value: 'main' });
+      expect(calls.at(-1)).toEqual([
+        'gh',
+        'api',
+        '--hostname',
+        'github.com',
+        '--include',
+        '--method',
+        'GET',
+        'repos/a/b',
+      ]);
+      expect(
+        yield* forge.defaultBranch({
+          forge: 'gitlab',
+          host: 'gitlab.work.test',
+          owner: 'team',
+          name: 'app',
+        }),
+      ).toMatchObject({ value: 'trunk' });
+      expect(calls.at(-1)).toEqual([
+        'glab',
+        'api',
+        '--hostname',
+        'gitlab.work.test',
+        '--include',
+        '--method',
+        'GET',
+        'projects/team%2Fapp',
+      ]);
+    }),
+  );
+
+  it.effect('says when a CLI has no login for the host', () =>
     Effect.gen(function* () {
       const { forge } = yield* forgeOf([LOCAL]);
 
       expect(
         yield* forge
-          .openIssues({ forge: 'github', host: 'github.com', owner: 'a', name: 'b' })
+          .openIssues({ forge: 'github', host: 'ghe.work.test', owner: 'a', name: 'b' })
           .pipe(Effect.flip),
-      ).toEqual(new ForgeNotReachableError({ reason: 'Pocket Comms does not reach GitHub yet.' }));
+      ).toEqual(
+        new ForgeNotReachableError({
+          reason: 'gh has no login for ghe.work.test; log in with gh first.',
+        }),
+      );
       expect(
         yield* forge
           .openIssues({ forge: 'gitea', host: 'other.test', owner: 'a', name: 'b' })
@@ -124,7 +177,26 @@ describe('the forge of every planet', () => {
         expect(yield* forge.pullRequestOf('https://git.work.test/a/b/pulls/3')).toEqual({
           _tag: 'NotAPullRequest',
         });
-        expect(yield* forge.pullRequestOf('https://github.com/a/b/pull/3')).toEqual({
+        expect(yield* forge.pullRequestOf('https://github.com/a/b/pull/3/files')).toEqual({
+          _tag: 'PullRequest',
+          ref: { forge: 'github', host: 'github.com', owner: 'a', name: 'b', number: 3 },
+        });
+        expect(
+          yield* forge.pullRequestOf('https://gitlab.work.test/team/app/-/merge_requests/12'),
+        ).toEqual({
+          _tag: 'PullRequest',
+          ref: {
+            forge: 'gitlab',
+            host: 'gitlab.work.test',
+            owner: 'team',
+            name: 'app',
+            number: 12,
+          },
+        });
+        expect(yield* forge.pullRequestOf('https://github.com/a/b/issues/3')).toEqual({
+          _tag: 'NotAPullRequest',
+        });
+        expect(yield* forge.pullRequestOf('https://bitbucket.org/a/b/pull-requests/3')).toEqual({
           _tag: 'OtherHost',
         });
         expect(yield* forge.pullRequestOf('http://localhost:3000/a/b/issues/3')).toEqual({

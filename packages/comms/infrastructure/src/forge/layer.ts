@@ -2,9 +2,9 @@ import {
   ForgeNotReachableError,
   ForgeOutbound,
   type PullRequestAddress,
-  type RepositoryFinding,
 } from '@pocket-comms/comms-application';
 import {
+  FORGE_CLIS,
   FORGE_NAMES,
   parsePullRequestPath,
   type Forge,
@@ -15,15 +15,17 @@ import type * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
+import { apiCli } from './api.js';
 import type { CliRunner } from './cli.js';
 import type { Detection } from './detect.js';
 import { makeGitea, type ForgeOperations } from './gitea.js';
+import { makeGithub } from './github.js';
+import { glabConnection, makeGitlab } from './gitlab.js';
 import { teaConnection } from './tea.js';
 
 // The forge of every planet (spec 067): the detection says which forge a remote is on, and each
-// call goes to the adapter of its repository's forge. Gitea is reached through `tea`; GitHub and
-// GitLab are found, but answer that Pocket Comms does not reach them yet, so their planets stay
-// at manual until their adapters come.
+// call goes to the adapter of its repository's forge: Gitea through `tea`, GitHub through `gh`
+// and GitLab through `glab`, each as it is logged in on the machine.
 
 export interface ForgeOptions {
   readonly detection: Detection;
@@ -35,8 +37,34 @@ export interface ForgeOptions {
   readonly diffTimeout?: Duration.Input;
 }
 
-const notYet = (forge: Forge) =>
-  new ForgeNotReachableError({ reason: `Pocket Comms does not reach ${FORGE_NAMES[forge]} yet.` });
+const notLoggedIn = (forge: Forge, host: string) =>
+  new ForgeNotReachableError({
+    reason: `${FORGE_CLIS[forge]} has no login for ${host}; log in with ${FORGE_CLIS[forge]} first.`,
+  });
+
+/**
+ * The path of a pull request page below a forge's root: `owner/name/pull/<n>` on GitHub and
+ * `owner/name/-/merge_requests/<n>` on GitLab; none for any other page.
+ */
+export const pullRequestPathOf = (
+  forge: 'github' | 'gitlab',
+  pathname: string,
+): { readonly owner: string; readonly name: string; readonly number: number } | undefined => {
+  const pattern =
+    forge === 'github'
+      ? /^\/([^/]+)\/([^/]+)\/pull\/(\d+)(?:\/[^?#]*)?\/?$/u
+      : /^\/([^/]+)\/([^/]+)\/-\/merge_requests\/(\d+)(?:\/[^?#]*)?\/?$/u;
+  const match = pattern.exec(pathname);
+  if (match === null) return undefined;
+  const number = Number(match[3]);
+  return Number.isSafeInteger(number) && number > 0
+    ? {
+        owner: decodeURIComponent(match[1] ?? ''),
+        name: decodeURIComponent(match[2] ?? ''),
+        number,
+      }
+    : undefined;
+};
 
 /**
  * The `tea` login of a host. A repository stored before spec 067 has no host (`''`): it was on
@@ -85,24 +113,49 @@ export const makeForge = ({
     ...(diffTimeout === undefined ? {} : { diffTimeout }),
   });
 
+  /** A GitHub or GitLab host's API, once its CLI has a login for it. */
+  const hostApi = (forge: 'github' | 'gitlab', host: string) =>
+    Effect.flatMap(detection.logins, (logins) => {
+      const known = (forge === 'github' ? logins.gh.hosts : logins.glab.hosts).some(
+        (login) => login.host === host,
+      );
+      return known
+        ? Effect.succeed(
+            apiCli({
+              program: forge === 'github' ? 'gh' : 'glab',
+              forgeName: FORGE_NAMES[forge],
+              host,
+              ...(run === undefined ? {} : { run }),
+            }),
+          )
+        : Effect.fail(notLoggedIn(forge, host));
+    });
+
+  const github = makeGithub({
+    connect: (host) => hostApi('github', host),
+    ...(timeout === undefined ? {} : { timeout }),
+    ...(diffTimeout === undefined ? {} : { diffTimeout }),
+  });
+  const gitlab = makeGitlab({
+    connect: (host) =>
+      Effect.map(hostApi('gitlab', host), (api) =>
+        glabConnection(host, api, run === undefined ? {} : { run }),
+      ),
+    ...(timeout === undefined ? {} : { timeout }),
+    ...(uploadTimeout === undefined ? {} : { uploadTimeout }),
+    ...(diffTimeout === undefined ? {} : { diffTimeout }),
+  });
+  const adapters: Readonly<Record<Forge, ForgeOperations>> = { gitea, github, gitlab };
+
   // Each operation goes to the adapter of its repository's forge.
   const routed = <K extends keyof ForgeOperations>(key: K): ForgeOperations[K] =>
     ((repository: ForgeRepository, ...rest: ReadonlyArray<unknown>) =>
-      repository.forge === 'gitea'
-        ? (gitea[key] as (...args: ReadonlyArray<unknown>) => unknown)(repository, ...rest)
-        : Effect.fail(notYet(repository.forge))) as unknown as ForgeOperations[K];
+      (adapters[repository.forge][key] as (...args: ReadonlyArray<unknown>) => unknown)(
+        repository,
+        ...rest,
+      )) as unknown as ForgeOperations[K];
 
-  const repositoryOf = (remoteUrl: string) =>
-    Effect.map(detection.find(remoteUrl), (finding): RepositoryFinding => {
-      if (finding._tag === 'NoForge' || finding.repository.forge === 'gitea') return finding;
-      const { forge, host } = finding.repository;
-      return {
-        _tag: 'NoForge',
-        host,
-        reason: 'not-supported-yet',
-        message: `${host} is ${FORGE_NAMES[forge]}, which Pocket Comms does not reach yet; the planet stays at manual.`,
-      };
-    });
+  const repositoryOf = (remoteUrl: string) => detection.find(remoteUrl);
 
   const pullRequestOf = (address: string) =>
     Effect.map(detection.logins, (logins): PullRequestAddress => {
@@ -110,6 +163,14 @@ export const makeForge = ({
       const url = new URL(address);
       if (url.protocol !== 'http:' && url.protocol !== 'https:') return { _tag: 'NotAPullRequest' };
       const host = url.hostname.toLowerCase();
+      for (const forge of ['github', 'gitlab'] as const) {
+        const hosts = forge === 'github' ? logins.gh.hosts : logins.glab.hosts;
+        if (!hosts.some((login) => login.host === host)) continue;
+        const found = pullRequestPathOf(forge, url.pathname);
+        return found === undefined
+          ? { _tag: 'NotAPullRequest' }
+          : { _tag: 'PullRequest', ref: { forge, host, ...found } };
+      }
       const own = logins.tea.logins.filter((login) => login.host === host);
       if (own.length === 0) return { _tag: 'OtherHost' };
       for (const login of own) {
