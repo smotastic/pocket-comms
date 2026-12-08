@@ -3050,6 +3050,32 @@ describe('the memory core setting API (spec 056)', () => {
     });
   });
 
+  it('answers and saves a local memory core (spec 066)', async () => {
+    let sent: unknown;
+    const local = {
+      setting: { access: 'local' as const },
+      missionBotAvailable: false,
+      author: { name: 'Pocket Comms', email: 'pocket-comms@localhost' },
+      status: { state: 'local' as const, at: '2026-12-08T10:00:00.000Z' },
+    };
+    const call = settingsServe({
+      settings: Effect.succeed(local),
+      save: (input) =>
+        Effect.sync(() => {
+          sent = input;
+          return local;
+        }),
+    });
+
+    const read = await call('/api/v1/memory/settings');
+    expect(await read.json()).toEqual(local);
+    const saved = await call('/api/v1/memory/settings', put({ access: 'local' }));
+
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual(local);
+    expect(sent).toEqual({ access: 'local' });
+  });
+
   it('saves a setting and answers it without the token', async () => {
     let sent: unknown;
     const call = settingsServe({

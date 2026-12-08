@@ -79,3 +79,7 @@ GET /api/v1/todos/{id} api path removed without deprecation
 POST /api/v1/todos/{id}/diagnosis api path removed without deprecation
 POST /api/v1/todos/{id}/done api path removed without deprecation
 POST /api/v1/todos/{id}/investigate api path removed without deprecation
+GET /api/v1/memory/settings added `subschema #3` to the `setting` response property `anyOf` list for the response status `200`
+GET /api/v1/memory/settings added the new `local` enum value to the `status/state` response property for the response status `200`
+PUT /api/v1/memory/settings added `subschema #3` to the `setting` response property `anyOf` list for the response status `200`
+PUT /api/v1/memory/settings added the new `local` enum value to the `status/state` response property for the response status `200`

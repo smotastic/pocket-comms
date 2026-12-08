@@ -57,6 +57,19 @@ describe('the memory core setting file store', () => {
     }),
   );
 
+  it.effect('keeps a local memory core with only its access', () =>
+    Effect.gen(function* () {
+      const path = folder();
+      yield* (yield* store(path)).save({ access: 'local' });
+
+      expect(Option.getOrThrow(yield* (yield* store(path)).load)).toEqual({ access: 'local' });
+      expect(JSON.parse(readFileSync(join(path, 'memory-core.json'), 'utf-8'))).toEqual({
+        version: 2,
+        access: 'local',
+      });
+    }),
+  );
+
   it.effect('keeps the mission bot setting without a token', () =>
     Effect.gen(function* () {
       const path = folder();

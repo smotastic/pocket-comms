@@ -19,9 +19,17 @@ import { RequestError, type CommsClient, type MemoryCoreSettingsView } from './c
 import { memoryCoreSettingsKey, memoryCoreSettingsQuery, memoryKey } from './comms-queries.js';
 
 type Host = 'gitea' | 'github' | 'gitlab';
+/** Where the memory core lives: on this machine only (spec 066), or on a git host. */
+type Place = 'local' | Host;
 type State = MemoryCoreSettingsView['status']['state'];
+type Setting = NonNullable<MemoryCoreSettingsView['setting']>;
+type RemoteSetting = Exclude<Setting, { readonly access: 'local' }>;
 
-const HOSTS: ReadonlyArray<{ readonly id: Host; readonly label: string }> = [
+const isRemote = (setting: Setting | null | undefined): setting is RemoteSetting =>
+  setting !== undefined && setting !== null && setting.access !== 'local';
+
+const PLACES: ReadonlyArray<{ readonly id: Place; readonly label: string }> = [
+  { id: 'local', label: 'Local only' },
   { id: 'gitea', label: 'Gitea' },
   { id: 'github', label: 'GitHub' },
   { id: 'gitlab', label: 'GitLab' },
@@ -44,6 +52,7 @@ const STATES: Readonly<Record<State, { readonly label: string; readonly tone: Ba
   unchecked: { label: 'Not checked yet', tone: 'muted' },
   connected: { label: 'Connected', tone: 'success' },
   failing: { label: 'Not reachable', tone: 'danger' },
+  local: { label: 'Local only', tone: 'muted' },
 };
 
 const originOf = (url: string) => {
@@ -73,30 +82,33 @@ const Summary = ({ settings }: { readonly settings: MemoryCoreSettingsView }) =>
       {state.label}
     </Badge>
   );
+  const commitsBy = {
+    term: 'Commits by',
+    details:
+      author === undefined || author === null
+        ? 'Known after the first check'
+        : `${author.name} <${author.email}>`,
+  };
   const items =
     setting === undefined || setting === null
       ? [{ term: 'Status', details: badge }]
-      : [
-          { term: 'Git host', details: HOST_NAMES[setting.host] },
-          { term: 'Repository', details: setting.url },
-          {
-            term: 'Access',
-            details:
-              setting.access === 'mission-bot'
-                ? 'Mission bot'
-                : setting.tokenSet
-                  ? 'Token (set)'
-                  : 'No token',
-          },
-          {
-            term: 'Commits by',
-            details:
-              author === undefined || author === null
-                ? 'Known after the first check'
-                : `${author.name} <${author.email}>`,
-          },
-          { term: 'Status', details: badge },
-        ];
+      : setting.access === 'local'
+        ? [{ term: 'Where', details: 'Local only' }, commitsBy, { term: 'Status', details: badge }]
+        : [
+            { term: 'Git host', details: HOST_NAMES[setting.host] },
+            { term: 'Repository', details: setting.url },
+            {
+              term: 'Access',
+              details:
+                setting.access === 'mission-bot'
+                  ? 'Mission bot'
+                  : setting.tokenSet
+                    ? 'Token (set)'
+                    : 'No token',
+            },
+            commitsBy,
+            { term: 'Status', details: badge },
+          ];
   const line = statusLine(settings);
   return (
     <>
@@ -120,10 +132,13 @@ const ChangeForm = ({
   readonly onSaved: () => void;
 }) => {
   const queryClient = useQueryClient();
-  const saved = settings.setting ?? undefined;
-  const [host, setHost] = useState<Host>(
-    saved?.host ?? (settings.missionBotAvailable ? 'gitea' : 'github'),
+  const setting = settings.setting ?? undefined;
+  const savedLocal = setting?.access === 'local';
+  const saved = isRemote(setting) ? setting : undefined;
+  const [place, setPlace] = useState<Place>(
+    savedLocal ? 'local' : (saved?.host ?? (settings.missionBotAvailable ? 'gitea' : 'github')),
   );
+  const host = place === 'local' ? undefined : place;
   const [url, setUrl] = useState(saved?.url ?? '');
   const [missionBot, setMissionBot] = useState(
     saved === undefined ? settings.missionBotAvailable : saved.access === 'mission-bot',
@@ -135,12 +150,16 @@ const ChangeForm = ({
     saved?.tokenSet === true && saved.host === host && originOf(saved.url) === originOf(url);
   const save = useMutation({
     mutationFn: () =>
-      client.saveMemoryCoreSettings({
-        host,
-        url: url.trim(),
-        access: bot ? 'mission-bot' : 'token',
-        ...(bot || token.trim() === '' ? {} : { token: token.trim() }),
-      }),
+      client.saveMemoryCoreSettings(
+        host === undefined
+          ? { access: 'local' }
+          : {
+              host,
+              url: url.trim(),
+              access: bot ? 'mission-bot' : 'token',
+              ...(bot || token.trim() === '' ? {} : { token: token.trim() }),
+            },
+      ),
     onSuccess: (answer) => {
       queryClient.setQueryData(memoryCoreSettingsKey, answer);
       // Another repository has other entries.
@@ -165,58 +184,108 @@ const ChangeForm = ({
         }
       >
         <SegmentedControl
-          label="Git host"
-          options={HOSTS}
-          selected={host}
+          label="Where the memory core lives"
+          options={PLACES}
+          selected={place}
           onSelect={(next) => {
             edited();
-            setHost(next);
+            setPlace(next);
           }}
         />
-        <Input
-          label="Repository URL"
-          description="The HTTP or HTTPS clone URL, such as https://github.com/you/memory-core.git."
-          autoComplete="off"
-          value={url}
-          onChange={(event) => {
-            edited();
-            setUrl(event.target.value);
-          }}
-        />
-        {host === 'gitea' && settings.missionBotAvailable ? (
-          <Switch
-            label="Use the mission bot"
-            description="Only for a repository on the app's Gitea; it needs no token."
-            isSelected={missionBot}
-            onChange={(on) => {
+        {host === undefined ? (
+          <Text size="sm" tone="muted">
+            The memory core stays on this machine and is never pushed. Its entries and history stay.
+          </Text>
+        ) : (
+          <RemoteFields
+            host={host}
+            savedLocal={savedLocal}
+            missionBotAvailable={settings.missionBotAvailable}
+            url={url}
+            onUrl={(next) => {
+              edited();
+              setUrl(next);
+            }}
+            missionBot={missionBot}
+            onMissionBot={(on) => {
               edited();
               setMissionBot(on);
             }}
-          />
-        ) : null}
-        {bot ? null : (
-          <Input
-            label="Token"
-            type="password"
-            autoComplete="off"
-            description={TOKEN_HINTS[host]}
-            placeholder={tokenKept ? 'Set (type to replace)' : 'Not set'}
-            value={token}
-            onChange={(event) => {
+            bot={bot}
+            token={token}
+            tokenKept={tokenKept}
+            onToken={(next) => {
               edited();
-              setToken(event.target.value);
+              setToken(next);
             }}
           />
         )}
-        <Text size="sm" tone="muted">
-          An empty repository gets the current history. A repository with commits keeps its own
-          entries.
-        </Text>
       </Form>
       {save.error === null ? null : <Alert>{reasonOf(save.error)}</Alert>}
     </Stack>
   );
 };
+
+/** The fields of a memory core on a git host: its URL, the mission bot or a token. */
+const RemoteFields = ({
+  host,
+  savedLocal,
+  missionBotAvailable,
+  url,
+  onUrl,
+  missionBot,
+  onMissionBot,
+  bot,
+  token,
+  tokenKept,
+  onToken,
+}: {
+  readonly host: Host;
+  readonly savedLocal: boolean;
+  readonly missionBotAvailable: boolean;
+  readonly url: string;
+  readonly onUrl: (url: string) => void;
+  readonly missionBot: boolean;
+  readonly onMissionBot: (on: boolean) => void;
+  readonly bot: boolean;
+  readonly token: string;
+  readonly tokenKept: boolean;
+  readonly onToken: (token: string) => void;
+}) => (
+  <>
+    <Input
+      label="Repository URL"
+      description="The HTTP or HTTPS clone URL, such as https://github.com/you/memory-core.git."
+      autoComplete="off"
+      value={url}
+      onChange={(event) => onUrl(event.target.value)}
+    />
+    {host === 'gitea' && missionBotAvailable ? (
+      <Switch
+        label="Use the mission bot"
+        description="Only for a repository on the app's Gitea; it needs no token."
+        isSelected={missionBot}
+        onChange={onMissionBot}
+      />
+    ) : null}
+    {bot ? null : (
+      <Input
+        label="Token"
+        type="password"
+        autoComplete="off"
+        description={TOKEN_HINTS[host]}
+        placeholder={tokenKept ? 'Set (type to replace)' : 'Not set'}
+        value={token}
+        onChange={(event) => onToken(event.target.value)}
+      />
+    )}
+    <Text size="sm" tone="muted">
+      {savedLocal
+        ? 'An empty repository gets the local history. A repository with commits is taken only while the local memory core has no entries.'
+        : 'An empty repository gets the current history. A repository with commits keeps its own entries.'}
+    </Text>
+  </>
+);
 
 const Loaded = ({
   client,
@@ -254,7 +323,7 @@ export const MemoryCoreSection = ({ client }: { readonly client: CommsClient }) 
     <Stack gap="sm">
       <SectionHeader title="Memory core" />
       <Text tone="muted" size="sm">
-        The git repository of to-dos and notes. Pocket Comms clones it and pushes every change.
+        The git repository of to-dos and notes: on this machine only, or on a git host where Pocket Comms pushes every change.
       </Text>
       {settings.error === null ? null : <Alert>{settings.error.message}</Alert>}
       {settings.data === undefined ? (

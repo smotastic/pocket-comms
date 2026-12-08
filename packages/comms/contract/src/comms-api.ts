@@ -3081,6 +3081,13 @@ const MemoryCoreSettingSchema = Schema.Struct({
   }),
 });
 
+const LocalMemoryCoreSettingSchema = Schema.Struct({
+  access: Schema.Literal('local').annotate({
+    description: 'A local memory core: it commits on this machine and never pushes (spec 066).',
+    examples: ['local'],
+  }),
+});
+
 const CommitAuthorSchema = Schema.Struct({
   name: Schema.String.annotate({ description: "The author's name.", examples: ['smotastic'] }),
   email: Schema.String.annotate({
@@ -3090,17 +3097,24 @@ const CommitAuthorSchema = Schema.Struct({
 });
 
 export const MemoryCoreSettings = Schema.Struct({
-  setting: optional(MemoryCoreSettingSchema, {
-    description: 'The saved setting; none when no memory core is set.',
-    examples: [
-      {
-        host: 'github',
-        url: 'https://github.com/smotastic/memory-core.git',
-        access: 'token',
-        tokenSet: true,
-      },
-    ],
-  }),
+  // One flat union with the local variant after the remote one (spec 066), as `optional` makes it.
+  setting: Schema.optionalKey(
+    Schema.Union([
+      MemoryCoreSettingSchema,
+      Schema.Undefined,
+      LocalMemoryCoreSettingSchema,
+    ]).annotate({
+      description: 'The saved setting; none when no memory core is set.',
+      examples: [
+        {
+          host: 'github',
+          url: 'https://github.com/smotastic/memory-core.git',
+          access: 'token',
+          tokenSet: true,
+        },
+      ],
+    }),
+  ),
   missionBotAvailable: Schema.Boolean.annotate({
     description:
       'The instance has a mission bot and its own Gitea, so the mission bot can be chosen.',
@@ -3111,9 +3125,9 @@ export const MemoryCoreSettings = Schema.Struct({
     examples: [{ name: 'smotastic', email: '1234+smotastic@users.noreply.github.com' }],
   }),
   status: Schema.Struct({
-    state: Schema.Literals(['none', 'unchecked', 'connected', 'failing']).annotate({
+    state: Schema.Literals(['none', 'unchecked', 'connected', 'failing', 'local']).annotate({
       description:
-        '`none`: no memory core; `unchecked`: not reached since the start; `connected`: the last check, pull or push worked; `failing`: the last pull or push failed.',
+        '`none`: no memory core; `unchecked`: not reached since the start; `connected`: the last check, pull or push worked; `failing`: the last pull or push failed; `local`: a local memory core with no remote.',
       examples: ['connected'],
     }),
     user: optional(Schema.String, {
@@ -3138,16 +3152,20 @@ export const MemoryCoreSettings = Schema.Struct({
 });
 
 export const MemoryCoreSettingRequest = Schema.Struct({
-  host: Schema.String.check(Schema.isMaxLength(20)).annotate({
-    description: 'The git host: `gitea`, `github` or `gitlab`.',
-    examples: ['github'],
-  }),
-  url: Schema.String.check(Schema.isMaxLength(500)).annotate({
-    description: "The repository's HTTP or HTTPS clone URL.",
-    examples: ['https://github.com/smotastic/memory-core.git'],
-  }),
+  host: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(20)).annotate({
+      description: 'The git host: `gitea`, `github` or `gitlab`. Left out for the access `local`.',
+      examples: ['github'],
+    }),
+  ),
+  url: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(500)).annotate({
+      description: "The repository's HTTP or HTTPS clone URL. Left out for the access `local`.",
+      examples: ['https://github.com/smotastic/memory-core.git'],
+    }),
+  ),
   access: Schema.String.check(Schema.isMaxLength(20)).annotate({
-    description: '`token` or `mission-bot`.',
+    description: '`token`, `mission-bot`, or `local` for a memory core with no remote.',
     examples: ['token'],
   }),
   token: Schema.optionalKey(

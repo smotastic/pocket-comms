@@ -70,7 +70,9 @@ describe("an agent's model and usage (spec 048)", () => {
       'disabled',
       true,
     );
-    expect(within(more).getByText('The model changes once the agent is idle or done.')).toBeDefined();
+    expect(
+      within(more).getByText('The model changes once the agent is idle or done.'),
+    ).toBeDefined();
   });
 
   it('says why the server refused the change', async () => {

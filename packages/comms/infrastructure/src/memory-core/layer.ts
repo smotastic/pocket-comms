@@ -6,6 +6,7 @@ import {
   MemoryCoreNotConfiguredError,
   MemoryCoreOutbound,
   MemoryCorePushError,
+  type LocalMemoryCore,
   type MemoryCoreChange,
   type MemoryCoreRemote,
 } from '@pocket-comms/comms-application';
@@ -14,6 +15,7 @@ import {
   gitUsername,
   isEntryId,
   isSameRepository,
+  LOCAL_AUTHOR,
   MEMORY_CORE_README,
   NOTES_FOLDER,
   parseEntry,
@@ -44,7 +46,8 @@ import { HISTORY_FORMAT, parseHistory } from './history.js';
 // the one command that talks to the repository, in its environment (`http.extraHeader`), never in a
 // file git could change or erase. Every write pulls with a rebase first, commits once and pushes; a
 // refused push keeps the commit, and the next write pushes it. git runs with argument arrays, never
-// a shell, and no error or log line carries the token.
+// a shell, and no error or log line carries the token. A local memory core (spec 066) is the same
+// clone with no remote: it commits as Pocket Comms and never fetches or pushes.
 
 export interface MemoryCoreOptions {
   /** The server's state folder; the clone is its `memory-core` folder. */
@@ -203,15 +206,18 @@ const writeAll = (
     catch: fileError('write'),
   });
 
-/** The repository in use, and what its token's user gives once it is known. */
+/**
+ * The repository in use, and what its token's user gives once it is known; with no `remote`, the
+ * local memory core.
+ */
 interface Current {
-  readonly remote: MemoryCoreRemote;
+  readonly remote?: MemoryCoreRemote | undefined;
   user?: GitHostUser | undefined;
   author?: CommitAuthor | undefined;
 }
 
 const authOf = (current: Current): GitAuth | undefined =>
-  current.user === undefined
+  current.user === undefined || current.remote === undefined
     ? undefined
     : {
         username: gitUsername(current.remote.host, current.user.login),
@@ -255,10 +261,9 @@ export const layer = (options: MemoryCoreOptions) =>
         Effect.andThen(setStatus('failing', reason), Effect.fail(new MemoryCoreError({ reason })));
 
       /** The token's user, read once per remote from its git host. */
-      const identify = (target: Current) =>
+      const identify = (target: Current, remote: MemoryCoreRemote) =>
         Effect.gen(function* () {
           if (target.user !== undefined) return target.user;
-          const { remote } = target;
           const user = yield* gitHostOutbound
             .identify(remote.host, remote.address, remote.token)
             .pipe(Effect.catchTag('GitHostRefusedError', (error) => fail(error.reason)));
@@ -267,15 +272,23 @@ export const layer = (options: MemoryCoreOptions) =>
           return user;
         });
 
-      /** Sets the clone's origin and identity, and drops what missions' preparation left in it. */
+      /**
+       * Sets the clone's origin and identity, and drops what missions' preparation left in it. The
+       * local memory core has no origin and no mark.
+       */
       const configure = (path: string, target: Current) =>
         Effect.gen(function* () {
           const author = target.author;
           if (author === undefined) return;
-          // A start that stopped after `init` has no remote yet.
-          const url = target.remote.address.cloneUrl;
-          const added = yield* git(path, ['remote', 'add', 'origin', url]);
-          if (added.code !== 0) yield* run(path, ['remote', 'set-url', 'origin', url]);
+          const url = target.remote?.address.cloneUrl;
+          if (url === undefined) {
+            yield* git(path, ['remote', 'remove', 'origin']);
+            yield* git(path, ['config', '--unset-all', MARKER]);
+          } else {
+            // A start that stopped after `init` has no remote yet.
+            const added = yield* git(path, ['remote', 'add', 'origin', url]);
+            if (added.code !== 0) yield* run(path, ['remote', 'set-url', 'origin', url]);
+          }
           // Before spec 056 the mission bot prepared the clone as a worktree: its worktree config
           // would win over the identity below, and its credential file is no longer used.
           yield* git(path, ['config', '--unset-all', 'extensions.worktreeConfig']);
@@ -288,7 +301,7 @@ export const layer = (options: MemoryCoreOptions) =>
           yield* run(path, ['config', 'user.name', author.name]);
           yield* run(path, ['config', 'user.email', author.email]);
           yield* run(path, ['config', 'commit.gpgsign', 'false']);
-          yield* run(path, ['config', MARKER, url]);
+          if (url !== undefined) yield* run(path, ['config', MARKER, url]);
         });
 
       const initClone = (path: string) =>
@@ -313,7 +326,7 @@ export const layer = (options: MemoryCoreOptions) =>
        */
       const dropForeign = (target: Current) =>
         Effect.gen(function* () {
-          if (!existsSync(join(clone, '.git'))) return;
+          if (target.remote === undefined || !existsSync(join(clone, '.git'))) return;
           const marked = yield* git(clone, ['config', '--get', MARKER]);
           const url = marked.stdout.trim();
           if (marked.code !== 0 || url === '') return;
@@ -329,7 +342,9 @@ export const layer = (options: MemoryCoreOptions) =>
         const target = current;
         if (target === undefined) return yield* new MemoryCoreNotConfiguredError();
         if (prepared) return target;
-        yield* identify(target);
+        const { remote } = target;
+        if (remote === undefined) target.author = LOCAL_AUTHOR;
+        else yield* identify(target, remote);
         yield* recover;
         yield* dropForeign(target);
         yield* initClone(clone);
@@ -340,10 +355,12 @@ export const layer = (options: MemoryCoreOptions) =>
 
       /**
        * Brings the clone up to date: fetches `main` and rebases the clone's own commits on it.
-       * An empty memory core has nothing to fetch. A rebase that does not apply is undone.
+       * An empty memory core has nothing to fetch. A rebase that does not apply is undone. The
+       * local memory core has nothing to pull.
        */
       const pull = (target: Current) =>
         Effect.gen(function* () {
+          if (target.remote === undefined) return;
           const auth = authOf(target);
           const fetched = yield* git(clone, ['fetch', '-q', 'origin', BRANCH], auth);
           if (fetched.code !== 0) {
@@ -450,6 +467,11 @@ export const layer = (options: MemoryCoreOptions) =>
             yield* writeFiles(clone, change);
             yield* run(clone, ['add', '-A', '--', TODOS_FOLDER, NOTES_FOLDER, 'README.md']);
             const staged = yield* git(clone, ['diff', '--cached', '--quiet']);
+            if (target.remote === undefined) {
+              // The local memory core commits and never pushes (spec 066, requirement 2).
+              if (staged.code !== 0) yield* run(clone, ['commit', '-q', '-m', message]);
+              return;
+            }
             if (staged.code === 0) {
               const ahead = yield* git(clone, ['rev-list', '--count', `origin/${BRANCH}..HEAD`]);
               if (ahead.code === 0 && ahead.stdout.trim() === '0') return;
@@ -485,16 +507,44 @@ export const layer = (options: MemoryCoreOptions) =>
         return ahead.trim() !== '0';
       });
 
-      const use = (remote: MemoryCoreRemote | undefined) =>
+      /** Makes the local memory core the one in use; the next request prepares its clone. */
+      const switchToLocal = Effect.gen(function* () {
+        current = { author: LOCAL_AUTHOR };
+        prepared = false;
+        pulledAt = Number.NEGATIVE_INFINITY;
+        attemptedAt = Number.NEGATIVE_INFINITY;
+        status = { state: 'local', at: yield* isoNow };
+      });
+
+      const use = (target: MemoryCoreRemote | LocalMemoryCore | undefined) =>
         lock.withPermits(1)(
-          Effect.sync(() => {
-            current = remote === undefined ? undefined : { remote };
-            prepared = false;
-            pulledAt = Number.NEGATIVE_INFINITY;
-            attemptedAt = Number.NEGATIVE_INFINITY;
-            status = remote === undefined ? { state: 'none' } : { state: 'unchecked' };
+          target === 'local'
+            ? switchToLocal
+            : Effect.sync(() => {
+                current = target === undefined ? undefined : { remote: target };
+                prepared = false;
+                pulledAt = Number.NEGATIVE_INFINITY;
+                attemptedAt = Number.NEGATIVE_INFINITY;
+                status = target === undefined ? { state: 'none' } : { state: 'unchecked' };
+              }),
+        );
+
+      const connectLocal = <E>(persist: Effect.Effect<void, E>) =>
+        lock.withPermits(1)(
+          Effect.gen(function* () {
+            const wasLocal = current !== undefined && current.remote === undefined;
+            yield* persist;
+            // Saved as local again: nothing changes (spec 066, requirement 13).
+            if (!wasLocal) yield* Effect.uninterruptible(switchToLocal);
           }),
         );
+
+      /** Whether the clone holds a to-do or a note, so a repository with commits may replace it. */
+      const hasEntries = Effect.gen(function* () {
+        if (!existsSync(join(clone, '.git'))) return false;
+        const read = yield* readEntries(clone);
+        return read.fileIds.size > 0 || read.noteFileIds.size > 0;
+      });
 
       const connect = <E>(remote: MemoryCoreRemote, persist: Effect.Effect<void, E>) =>
         lock.withPermits(1)(
@@ -526,12 +576,20 @@ export const layer = (options: MemoryCoreOptions) =>
                 reason: `The repository ${remote.address.path} has branches but no ${BRANCH}. The memory core keeps its entries on ${BRANCH}.`,
               });
             }
+            const fromLocal = current !== undefined && current.remote === undefined;
             const same =
-              current !== undefined &&
+              current?.remote !== undefined &&
               isSameRepository(current.remote.address.cloneUrl, url) &&
               existsSync(join(clone, '.git'));
+            if (fromLocal && heads.length > 0 && (yield* hasEntries)) {
+              // A local core's entries never merge into another history (spec 066, req. 10).
+              return yield* new MemoryCoreMoveRefusedError({
+                reason: `The repository ${remote.address.path} already has entries, and the local memory core has its own. Choose an empty repository to keep the local entries.`,
+              });
+            }
             if (!same) {
-              if (yield* unpushed) {
+              // The local memory core never pushes, so its commits do not count as unpushed.
+              if (!fromLocal && (yield* unpushed)) {
                 return yield* new MemoryCoreMoveRefusedError({
                   reason:
                     'The memory core has commits that are not pushed yet. Try again when it can be pushed, or keep the current repository.',
@@ -602,6 +660,7 @@ export const layer = (options: MemoryCoreOptions) =>
         connection: Effect.sync(() => ({ status, author: current?.author })),
         use,
         connect,
+        connectLocal,
         entries,
         history,
         write,

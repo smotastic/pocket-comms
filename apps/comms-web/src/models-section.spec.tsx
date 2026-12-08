@@ -34,7 +34,12 @@ describe("Settings' models (spec 048)", () => {
 
     await waitFor(() =>
       expect(fake.calls.savedModelDefaults).toEqual([
-        { claude: 'opus', pi: 'openai/gpt-6-luna', missions: 'sonnet', brainstorm: 'openai/gpt-6-luna' },
+        {
+          claude: 'opus',
+          pi: 'openai/gpt-6-luna',
+          missions: 'sonnet',
+          brainstorm: 'openai/gpt-6-luna',
+        },
       ]),
     );
     expect(await within(defaults).findByText('Saved.')).toBeDefined();

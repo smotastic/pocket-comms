@@ -3044,13 +3044,13 @@
         "description": "The memory core setting to check and save, in place of the saved one.",
         "properties": {
           "access": {
-            "description": "`token` or `mission-bot`.",
+            "description": "`token`, `mission-bot`, or `local` for a memory core with no remote.",
             "examples": ["token"],
             "maxLength": 20,
             "type": "string"
           },
           "host": {
-            "description": "The git host: `gitea`, `github` or `gitlab`.",
+            "description": "The git host: `gitea`, `github` or `gitlab`. Left out for the access `local`.",
             "examples": ["github"],
             "maxLength": 20,
             "type": "string"
@@ -3062,13 +3062,13 @@
             "type": "string"
           },
           "url": {
-            "description": "The repository's HTTP or HTTPS clone URL.",
+            "description": "The repository's HTTP or HTTPS clone URL. Left out for the access `local`.",
             "examples": ["https://github.com/smotastic/memory-core.git"],
             "maxLength": 500,
             "type": "string"
           }
         },
-        "required": ["host", "url", "access"],
+        "required": ["access"],
         "type": "object"
       },
       "MemoryCoreSettings": {
@@ -3144,6 +3144,19 @@
               },
               {
                 "type": "null"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "access": {
+                    "description": "A local memory core: it commits on this machine and never pushes (spec 066).",
+                    "enum": ["local"],
+                    "examples": ["local"],
+                    "type": "string"
+                  }
+                },
+                "required": ["access"],
+                "type": "object"
               }
             ],
             "description": "The saved setting; none when no memory core is set.",
@@ -3192,8 +3205,8 @@
                 "examples": ["GitHub refused the token."]
               },
               "state": {
-                "description": "`none`: no memory core; `unchecked`: not reached since the start; `connected`: the last check, pull or push worked; `failing`: the last pull or push failed.",
-                "enum": ["none", "unchecked", "connected", "failing"],
+                "description": "`none`: no memory core; `unchecked`: not reached since the start; `connected`: the last check, pull or push worked; `failing`: the last pull or push failed; `local`: a local memory core with no remote.",
+                "enum": ["none", "unchecked", "connected", "failing", "local"],
                 "examples": ["connected"],
                 "type": "string"
               },

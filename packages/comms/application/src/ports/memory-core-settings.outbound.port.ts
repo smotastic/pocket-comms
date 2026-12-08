@@ -1,14 +1,17 @@
-import type { MemoryCoreSetting } from '@pocket-comms/comms-domain';
+import type { LocalMemoryCoreSetting, RemoteMemoryCoreSetting } from '@pocket-comms/comms-domain';
 import * as Context from 'effect/Context';
 import type * as Effect from 'effect/Effect';
 import type * as Option from 'effect/Option';
 import type * as Redacted from 'effect/Redacted';
 import type { MemoryCoreSettingsStoreError } from '../errors.js';
 
-/** The memory core's setting as kept: the setting and the owner's token, when it has one. */
-export interface StoredMemoryCoreSetting extends MemoryCoreSetting {
+/** A memory core on a git host as kept: the setting and the owner's token, when it has one. */
+export interface StoredRemoteSetting extends RemoteMemoryCoreSetting {
   readonly token?: Redacted.Redacted<string> | undefined;
 }
+
+/** The memory core's setting as kept: on a git host, or local (spec 066). */
+export type StoredMemoryCoreSetting = StoredRemoteSetting | LocalMemoryCoreSetting;
 
 /** What the instance offers the memory core's setting, from its configuration. */
 export interface MemoryCoreInstanceFacts {

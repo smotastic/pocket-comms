@@ -171,6 +171,7 @@ export {
   type MemoryCoreConnected,
   type MemoryCoreConnection,
   type MemoryCoreRead,
+  type LocalMemoryCore,
   type MemoryCoreRemote,
 } from './ports/memory-core.outbound.port.js';
 export { GitHostOutbound } from './ports/git-host.outbound.port.js';
