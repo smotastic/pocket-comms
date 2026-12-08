@@ -172,6 +172,13 @@ declare module 'gpui-base' {
   export interface TextareaState {
     value(): string;
     set_value(value: string): void;
+    on(
+      event: 'change' | 'submit' | 'focus' | 'blur',
+      handler: (event: unknown, cx: Context) => void,
+    ): boolean;
+    /** Grows with the content, between the two row counts. */
+    set_auto_grow(min_rows: number, max_rows: number): void;
+    focus(): void;
     release(): boolean;
   }
 
@@ -220,6 +227,8 @@ declare module 'herdr' {
   }>;
   /** The person's settings; `zoom` scales window pixels. */
   export function settings(): { readonly zoom?: number };
+  /** Spaces in order: `<machine>/<id>` for a space on another machine. */
+  export function spaces(): ReadonlyArray<{ readonly id: string; readonly folder: string }>;
   /** Runs an app command, such as `layout.hide`. */
   export function run(name: string, args?: Record<string, unknown>): null;
 }

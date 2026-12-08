@@ -46,6 +46,8 @@ export interface PlanetScreen {
   readonly notices: ReadonlyMap<string, Notice>;
   readonly choose: (level: Level, cx: Context) => void;
   readonly close: (cx: Context) => void;
+  /** Opens the planet's New task dialog in place of this one (spec 065, requirement 2). */
+  readonly newTask: (cx: Context) => void;
   /** The issue rows and their start panel, as the PLANETS tab draws them. */
   readonly rows: MissionsScreen;
 }
@@ -253,6 +255,7 @@ export const planetDialog = (screen: PlanetScreen): Element => {
           ),
         )
         .child(div().flex_1())
+        .child(button('new-task', '+ Task', 'secondary', screen.newTask))
         .child(button('close', 'Close', 'quiet', screen.close)),
     )
     .child(
