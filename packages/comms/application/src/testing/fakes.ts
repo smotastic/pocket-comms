@@ -236,6 +236,8 @@ export class FakeState extends Context.Service<
     readonly unready: Set<string>;
     /** The `origin` URL of every planet that has one. */
     readonly origins: Map<string, string>;
+    /** This machine's tailnet address for image links; none when Tailscale gives none. */
+    tailnetAddress: string | undefined;
     /** The worktrees of every planet. */
     readonly worktrees: Map<string, Array<Worktree>>;
     /** The worktree folders with uncommitted or untracked changes. */
@@ -856,6 +858,12 @@ const images = (state: FakeState['Service']): ImagesOutbound['Service'] => ({
         ? Option.none()
         : Option.some(`${FAKE_IMAGES_FOLDER}/${id}.${image.kind === 'png' ? 'png' : 'jpg'}`);
     }),
+  link: (id) =>
+    Effect.sync(() =>
+      state.images.has(id) && state.tailnetAddress !== undefined
+        ? Option.some(`${state.tailnetAddress}/api/v1/images/${id}`)
+        : Option.none(),
+    ),
   read: (id) =>
     Effect.sync(() =>
       Option.map(Option.fromNullishOr(state.images.get(id)), ({ kind, bytes }) => ({
@@ -903,15 +911,25 @@ const gitea = (state: FakeState['Service']) => {
             message: undefined,
           };
         }
-        return remote.host === 'gitea'
+        // `gitea` is the app's Gitea, `gitlab.test` a GitLab glab is logged in to, and
+        // `github.test` a GitHub gh is logged in to.
+        const forge =
+          remote.host === 'gitea'
+            ? 'gitea'
+            : remote.host === 'gitlab.test'
+              ? 'gitlab'
+              : remote.host === 'github.test'
+                ? 'github'
+                : undefined;
+        return forge !== undefined
           ? {
               _tag: 'Found',
               repository: {
-                forge: 'gitea',
-                host: 'gitea',
+                forge,
+                host: remote.host,
                 owner: remote.owner,
                 name: remote.name,
-                url: `http://gitea.test/${remote.owner}/${remote.name}`,
+                url: `http://${forge}.test/${remote.owner}/${remote.name}`,
               },
               user: 'smotastic',
             }
@@ -1381,6 +1399,7 @@ export const fakeLayer = () => {
         unready: new Set(),
         unanswered: new Set(),
         origins: new Map([['app', 'gitea:owner/app.git']]),
+        tailnetAddress: 'https://comms.test',
         worktrees: new Map([['app', [{ path: '/work/app', branch: 'master' }]]]),
         changed: new Set(),
         refusedRemovals: new Set(),

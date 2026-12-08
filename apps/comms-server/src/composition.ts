@@ -118,7 +118,7 @@ export interface ServerOptions {
   readonly webDist?: string;
   /** The release's version, from its `VERSION` file; `dev` outside a release. */
   readonly version?: string;
-  /** How the forge CLIs (`tea`, `gh`, `glab`) and `ssh` are run; tests give a fake. */
+  /** How the forge CLIs (`tea`, `gh`, `glab`), `ssh` and `tailscale` are run; tests give a fake. */
   readonly forgeRun?: Forge.CliRunner;
 }
 
@@ -268,7 +268,13 @@ export const services = ({
         }).pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env })))),
     }),
     Brainstorm.layerFile({ folder: stateDir }),
-    Images.layerFolder({ stateDir }),
+    // A forge without uploads links images on this server's tailnet address (spec 067).
+    Layer.unwrap(
+      Effect.map(
+        Images.tailnetAddress(forgeRun === undefined ? {} : { run: forgeRun }),
+        (address) => Images.layerFolder({ stateDir, address }),
+      ),
+    ),
     // Comms kept its push files in `push/` before pocket-push; the same folder keeps the keys and
     // with them every device's subscription.
     Push.layer({ folder: join(stateDir, 'push'), subject: PUSH_SUBJECT }),

@@ -1,4 +1,5 @@
 import {
+  type BotFacts,
   chooseAutonomy,
   effectiveAutonomy,
   levelAllowed,
@@ -160,7 +161,15 @@ export const makePlanets = Effect.gen(function* () {
         workflows: workflows.flat().some(isWorkflow),
         runs: Option.getOrUndefined(runs),
         profile: profileOf(Option.getOrUndefined(agentsMdText)),
-        bot: yield* missionBot.facts(repository),
+        // The mission bot speaks only Gitea until spec 067's third pull request; on another
+        // forge it could find a repository of the same name on Gitea, such as a mirror.
+        bot:
+          repository.forge === 'gitea'
+            ? yield* missionBot.facts(repository)
+            : ({
+                _tag: 'Unreadable',
+                reason: `The mission bot works only on Gitea so far: missions and Autopilot on ${FORGE_NAMES[repository.forge]} stay off until it reaches ${FORGE_NAMES[repository.forge]}.`,
+              } satisfies BotFacts),
         deploy: yield* deployFacts(planet, Option.getOrUndefined(agentsMdText)),
         lastDeploy: yield* lastDeployFacts(planet, repository),
       } satisfies PreflightFacts;

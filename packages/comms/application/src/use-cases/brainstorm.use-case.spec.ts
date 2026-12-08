@@ -1330,6 +1330,67 @@ describe('images in the brainstorm', () => {
     ),
   );
 
+  it.effect('links the images on a GitHub planet, which has no upload, with a tailnet note', () =>
+    run(
+      (brainstorm, state) =>
+        Effect.gen(function* () {
+          state.origins.set('app', 'git@github.test:owner/app.git');
+          const proposal = yield* proposed(brainstorm, state);
+
+          yield* brainstorm.decide(proposal.id, {
+            _tag: 'Create',
+            issue: { planet: 'app', title: 'Blue door', body: 'Paint it.' },
+            images: [IMAGE_A],
+          });
+          yield* idle(brainstorm);
+
+          expect(gitea(state)).toEqual([
+            'createIssue owner/app {"title":"Blue door","body":"Paint it."}',
+            'issue owner/app 12',
+            `updateIssue owner/app 12 ${JSON.stringify({
+              title: 'Blue door',
+              body: `Paint it.\n\n## Images\n\n[Image 1](https://comms.test/api/v1/images/${IMAGE_A})\n\n_The images stay in Pocket Comms for 30 days; the links work only on the owner's tailnet._`,
+            })}`,
+          ]);
+          expect(proposalIn(yield* entries(brainstorm))).toMatchObject({
+            attached: [{ image: IMAGE_A, url: `https://comms.test/api/v1/images/${IMAGE_A}` }],
+            state: { _tag: 'created', number: 12 },
+          });
+        }),
+      arrange,
+    ),
+  );
+
+  it.effect('says why an image cannot be linked without a tailnet address', () =>
+    run(
+      (brainstorm, state) =>
+        Effect.gen(function* () {
+          state.origins.set('app', 'git@github.test:owner/app.git');
+          state.tailnetAddress = undefined;
+          const proposal = yield* proposed(brainstorm, state);
+
+          const failed = yield* Effect.flip(
+            brainstorm.decide(proposal.id, {
+              _tag: 'Create',
+              issue: { planet: 'app', title: 'Blue door', body: 'Paint it.' },
+              images: [IMAGE_A],
+            }),
+          );
+
+          expect(failed).toEqual(
+            new ForgeUnavailableError({
+              reason:
+                'The images cannot be linked: Pocket Comms knows no tailnet address of this machine (tailscale status).',
+            }),
+          );
+          expect(proposalIn(yield* entries(brainstorm))).toMatchObject({
+            state: { _tag: 'attaching', number: 12 },
+          });
+        }),
+      arrange,
+    ),
+  );
+
   it.effect('creates the issue with one request when no image is chosen', () =>
     run(
       (brainstorm, state) =>

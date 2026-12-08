@@ -27,6 +27,12 @@ export const FORGE_CLIS: Readonly<Record<Forge, string>> = {
   gitlab: 'glab',
 };
 
+/**
+ * Whether the forge can upload an image to an issue. GitHub has no API for it: an issue there
+ * links the image on the Pocket Comms server instead (spec 067, requirement 11).
+ */
+export const uploadsImages = (forge: Forge): boolean => forge !== 'github';
+
 /** One login of `tea`: its name, its server's URL and host, and its user. */
 export interface TeaLogin {
   readonly name: string;

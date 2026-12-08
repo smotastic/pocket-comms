@@ -23,6 +23,11 @@ export class ImagesOutbound extends Context.Service<
     readonly save: (image: StoredImage) => Effect.Effect<string, ImageNotSavedError>;
     /** The absolute path of a kept image; none when there is no image with this id. */
     readonly path: (id: string) => Effect.Effect<Option.Option<string>>;
+    /**
+     * The image's page on this server, on the machine's tailnet, for an issue on a forge that
+     * cannot upload images (spec 067, requirement 11); none without such an image or address.
+     */
+    readonly link: (id: string) => Effect.Effect<Option.Option<string>>;
     readonly read: (id: string) => Effect.Effect<Option.Option<StoredImage>>;
     /**
      * Removes the images saved before `epochMillis`, and what a failed save left behind, and

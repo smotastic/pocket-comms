@@ -13,7 +13,9 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { CliRunner } from '../forge/cli.js';
 import { layerFolder } from './folder-store.js';
+import { tailnetAddress } from './tailnet.js';
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]);
 const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 7]);
@@ -118,6 +120,55 @@ describe('the image folder store', () => {
       const images = yield* store(stateDir());
 
       expect(yield* images.removeOlderThan(Date.now())).toBe(0);
+    }),
+  );
+
+  it.effect("links a kept image on the machine's tailnet address, and none without one", () =>
+    Effect.gen(function* () {
+      const dir = stateDir();
+      const images = yield* ImagesOutbound.pipe(
+        Effect.provide(
+          layerFolder({ stateDir: dir, address: Effect.succeed('https://mini.tail1.ts.net') }),
+        ),
+      );
+      const id = yield* images.save({ kind: 'png', bytes: PNG });
+
+      expect(yield* images.link(id)).toEqual(
+        Option.some(`https://mini.tail1.ts.net/api/v1/images/${id}`),
+      );
+      expect(yield* images.link(`image${'b'.repeat(21)}`)).toEqual(Option.none());
+      const none = yield* store(dir);
+      expect(yield* none.link(id)).toEqual(Option.none());
+    }),
+  );
+});
+
+describe("the machine's tailnet address", () => {
+  const status =
+    (stdout: string, code = 0): CliRunner =>
+    () =>
+      Effect.succeed({ code, stdout: Buffer.from(stdout), stderr: '', missing: false });
+
+  it.effect('is the DNS name tailscale gives for this machine, read once', () =>
+    Effect.gen(function* () {
+      let reads = 0;
+      const run: CliRunner = (program, args) => {
+        reads += 1;
+        expect([program, ...args]).toEqual(['tailscale', 'status', '--json']);
+        return status(JSON.stringify({ Self: { DNSName: 'mini.tail1.ts.net.' } }))(program, args);
+      };
+      const address = yield* tailnetAddress({ run });
+
+      expect(yield* address).toBe('https://mini.tail1.ts.net');
+      expect(yield* address).toBe('https://mini.tail1.ts.net');
+      expect(reads).toBe(1);
+    }),
+  );
+
+  it.effect('is none without tailscale or a name, and is asked again then', () =>
+    Effect.gen(function* () {
+      expect(yield* yield* tailnetAddress({ run: status('', 1) })).toBeUndefined();
+      expect(yield* yield* tailnetAddress({ run: status('{"Self":{}}') })).toBeUndefined();
     }),
   );
 });
