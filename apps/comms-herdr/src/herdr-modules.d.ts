@@ -255,8 +255,6 @@ declare module 'herdr' {
   }>;
   /** The person's settings; `zoom` scales window pixels. */
   export function settings(): { readonly zoom?: number };
-  /** Spaces in order: `<machine>/<id>` for a space on another machine. */
-  export function spaces(): ReadonlyArray<{ readonly id: string; readonly folder: string }>;
   /** Runs an app command, such as `layout.hide`. */
   export function run(name: string, args?: Record<string, unknown>): null;
   /** Sets a shared value; every mod renders again so it can react. */
@@ -309,6 +307,7 @@ declare module 'herdr' {
   }
 
   export interface SpaceInfo {
+    /** `<machine>/<id>` for a space on another machine. */
     readonly id: string;
     readonly index: number;
     readonly name: string;
