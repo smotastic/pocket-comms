@@ -130,6 +130,7 @@ export {
   type RepositoryName,
   type Issue,
   type IssueWork,
+  type ParsedRemote,
   type RemoteRepository,
   type Worktree,
 } from './issue.js';

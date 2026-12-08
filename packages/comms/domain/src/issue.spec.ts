@@ -51,7 +51,17 @@ describe('parseRemote', () => {
     ['https://git.example.com/gitea/a/b.git/', 'git.example.com', 'a', 'b'],
     ['git@github.com:a/b.git', 'github.com', 'a', 'b'],
   ])('reads %s', (url, host, owner, name) => {
-    expect(parseRemote(url)).toEqual({ host, owner, name });
+    expect(parseRemote(url)).toMatchObject({ host, owner, name });
+  });
+
+  it('keeps the whole namespace before the name, such as the nested groups of GitLab', () => {
+    expect(parseRemote('git@gitlab.com:group/sub/team/app.git')).toEqual({
+      host: 'gitlab.com',
+      owner: 'team',
+      name: 'app',
+      namespace: 'group/sub/team',
+    });
+    expect(parseRemote('gitea:smotastic/pocket-comms')?.namespace).toBe('smotastic');
   });
 
   it.each(['', '/Users/me/code/app', '../app.git', 'file:///srv/app.git', 'gitea:onlyrepo'])(

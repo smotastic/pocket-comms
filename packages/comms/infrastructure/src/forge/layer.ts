@@ -44,7 +44,8 @@ const notLoggedIn = (forge: Forge, host: string) =>
 
 /**
  * The path of a pull request page below a forge's root: `owner/name/pull/<n>` on GitHub and
- * `owner/name/-/merge_requests/<n>` on GitLab; none for any other page.
+ * `group/…/name/-/merge_requests/<n>` on GitLab, with the whole namespace as the owner; none
+ * for any other page.
  */
 export const pullRequestPathOf = (
   forge: 'github' | 'gitlab',
@@ -53,13 +54,13 @@ export const pullRequestPathOf = (
   const pattern =
     forge === 'github'
       ? /^\/([^/]+)\/([^/]+)\/pull\/(\d+)(?:\/[^?#]*)?\/?$/u
-      : /^\/([^/]+)\/([^/]+)\/-\/merge_requests\/(\d+)(?:\/[^?#]*)?\/?$/u;
+      : /^\/((?:[^/]+\/)*[^/]+)\/([^/]+)\/-\/merge_requests\/(\d+)(?:\/[^?#]*)?\/?$/u;
   const match = pattern.exec(pathname);
   if (match === null) return undefined;
   const number = Number(match[3]);
   return Number.isSafeInteger(number) && number > 0
     ? {
-        owner: decodeURIComponent(match[1] ?? ''),
+        owner: (match[1] ?? '').split('/').map(decodeURIComponent).join('/'),
         name: decodeURIComponent(match[2] ?? ''),
         number,
       }

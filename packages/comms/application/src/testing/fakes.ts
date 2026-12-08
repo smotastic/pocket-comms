@@ -927,9 +927,9 @@ const gitea = (state: FakeState['Service']) => {
               repository: {
                 forge,
                 host: remote.host,
-                owner: remote.owner,
+                owner: forge === 'gitlab' ? remote.namespace : remote.owner,
                 name: remote.name,
-                url: `http://${forge}.test/${remote.owner}/${remote.name}`,
+                url: `http://${forge}.test/${forge === 'gitlab' ? remote.namespace : remote.owner}/${remote.name}`,
               },
               user: 'smotastic',
             }

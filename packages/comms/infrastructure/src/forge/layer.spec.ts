@@ -193,6 +193,9 @@ describe('the forge of every planet', () => {
             number: 12,
           },
         });
+        expect(
+          yield* forge.pullRequestOf('https://gitlab.work.test/group/sub/app/-/merge_requests/5'),
+        ).toMatchObject({ ref: { owner: 'group/sub', name: 'app', number: 5 } });
         expect(yield* forge.pullRequestOf('https://github.com/a/b/issues/3')).toEqual({
           _tag: 'NotAPullRequest',
         });

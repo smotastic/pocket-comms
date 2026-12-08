@@ -423,4 +423,19 @@ describe("glab's upload", () => {
       );
     }),
   );
+
+  it.effect('names a project in nested groups by its whole path', () =>
+    Effect.gen(function* () {
+      const { gitlab, seen } = fakeGitlab((_method, path) =>
+        path === 'projects/group%2Fsub%2Fapp'
+          ? { status: 200, body: { default_branch: 'main' } }
+          : { status: 404 },
+      );
+
+      expect(
+        yield* gitlab.defaultBranch({ ...REPOSITORY, owner: 'group/sub', name: 'app' }),
+      ).toEqual(Option.some('main'));
+      expect(seen.map((each) => each.path)).toContain('projects/group%2Fsub%2Fapp');
+    }),
+  );
 });
