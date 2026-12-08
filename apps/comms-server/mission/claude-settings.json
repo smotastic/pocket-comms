@@ -24,7 +24,18 @@
       "Bash(git push * tag *)",
       "Bash(git push *refs/tags/*)",
       "Bash(tea *--login local*)",
-      "Bash(tea *-l local*)"
+      "Bash(tea *-l local*)",
+      "Bash(tea *)",
+      "Bash(gh auth *)",
+      "Bash(glab auth *)",
+      "Bash(glab config *)",
+      "Bash(*.config/gh/*)",
+      "Bash(*.config/glab-cli/*)",
+      "Bash(*tea/config.yml*)",
+      "Read(~/.config/gh/**)",
+      "Read(~/.config/glab-cli/**)",
+      "Read(~/.config/tea/**)",
+      "Read(~/Library/Application Support/tea/**)"
     ]
   }
 }

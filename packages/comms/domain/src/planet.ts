@@ -206,7 +206,8 @@ export type LastDeployFacts =
 
 /** Whether the mission bot may push to a repository and write its issues, as its forge says. */
 export type BotFacts =
-  | { readonly _tag: 'NoToken' }
+  /** No bot token for the repository's forge host; a stored fact before spec 067 has none. */
+  | { readonly _tag: 'NoToken'; readonly host?: string | undefined }
   | { readonly _tag: 'Unreadable'; readonly reason: string }
   | {
       readonly _tag: 'Read';
@@ -391,7 +392,9 @@ const missionBot = (bot: BotFacts): Omit<PreflightCheck, 'check'> => {
       return {
         passed: false,
         reason:
-          'Missions have no bot token: set the mission bot token of the forge host in Settings.',
+          bot.host === undefined || bot.host === ''
+            ? 'Missions have no bot token: set the mission bot token of the forge host in Settings.'
+            : `Missions have no bot token for ${bot.host}: set its mission bot token in Settings, under The forge.`,
       };
     case 'Unreadable':
       return { passed: false, reason: bot.reason };

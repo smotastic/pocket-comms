@@ -981,15 +981,15 @@ export const makeMissions = Effect.gen(function* () {
     lane: Lane,
     options: { readonly autopilot?: boolean } = {},
   ) {
-    if (!bot.configured) {
-      return yield* new MissionRefusedError({
-        reason:
-          'Missions have no bot token: set the mission bot token of the forge host in Settings.',
-      });
-    }
     const { planet, repository, noForge } = yield* issuePlanet(planetName);
     if (Option.isNone(repository))
       return yield* new NoForgeError({ planet: planet.name, reason: noForge });
+    // The bot works as its user of the planet's forge host, with that host's token (spec 067).
+    if (!bot.configuredFor(repository.value)) {
+      return yield* new MissionRefusedError({
+        reason: `Missions have no bot token for ${repository.value.host}: set its mission bot token in Settings, under The forge.`,
+      });
+    }
     const preflight = yield* planets.preflight(planet.name, true);
     if (preflight.autonomy.effective === 'manual') {
       const failed = preflight.checks.filter((check) => !check.passed).map((check) => check.reason);

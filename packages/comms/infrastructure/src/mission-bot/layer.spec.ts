@@ -13,7 +13,7 @@ import { gitEnvironment } from '../repositories/git.js';
 import { layer, missionSettings } from './layer.js';
 
 const TOKEN = 'bot-token-0123456789';
-const repository = { owner: 'owner', name: 'app' };
+const repository = { forge: 'gitea' as const, host: 'gitea.test', owner: 'owner', name: 'app' };
 
 interface Seen {
   readonly method: string | undefined;
@@ -22,7 +22,11 @@ interface Seen {
   readonly body?: unknown;
 }
 
-type Route = (path: string, method: string | undefined) => { status: number; body: unknown };
+type Route = (
+  path: string,
+  method: string | undefined,
+  body: unknown,
+) => { status: number; body: unknown };
 
 const fakeGitea = (route: Route) =>
   Effect.acquireRelease(
@@ -35,13 +39,14 @@ const fakeGitea = (route: Route) =>
           request.on('end', () => {
             const sent = Buffer.concat(chunks).toString('utf8');
             const path = (request.url ?? '/').replace('/api/v1', '');
+            const parsed: unknown = sent === '' ? undefined : JSON.parse(sent);
             seen.push({
               method: request.method,
               path,
               authorization: request.headers.authorization,
-              ...(sent === '' ? {} : { body: JSON.parse(sent) as unknown }),
+              ...(parsed === undefined ? {} : { body: parsed }),
             });
-            const { status, body } = route(path, request.method);
+            const { status, body } = route(path, request.method, parsed);
             response.writeHead(status, { 'content-type': 'application/json' });
             response.end(JSON.stringify(body));
           });
@@ -67,43 +72,66 @@ const bot = (
       layer({
         stateDir,
         settingsPath: '/release/mission/claude-settings.json',
-        target: () =>
-          token === null ? Option.none() : Option.some({ url, token: Redacted.make(token) }),
+        tokenFor: () => (token === null ? Option.none() : Option.some(Redacted.make(token))),
+        anyToken: () => token !== null,
+        giteaUrlFor: (host) => (host === 'gitea.test' ? url : undefined),
+        defaultHost: () => 'gitea.test',
       }),
     ),
   );
 
 describe('the mission bot target (spec 067)', () => {
-  it.effect('reads its target at each use, so a token saved in Settings applies at once', () =>
+  it.effect('reads its tokens at each use, so a token saved in Settings applies at once', () =>
     Effect.gen(function* () {
-      let target: Option.Option<{ url: string; token: Redacted.Redacted<string> }> = Option.none();
+      const tokens = new Map<string, string>();
       const missionBot = yield* MissionBotOutbound.pipe(
         Effect.provide(
           layer({
             stateDir: mkdtempSync(join(tmpdir(), 'bot-')),
             settingsPath: '/release/mission/claude-settings.json',
-            target: () => target,
+            tokenFor: (host) => Option.map(Option.fromNullishOr(tokens.get(host)), Redacted.make),
+            anyToken: () => tokens.size > 0,
+            giteaUrlFor: () => 'http://gitea.test',
+            defaultHost: () => undefined,
           }),
         ),
       );
+      const onGithub = { forge: 'github' as const, host: 'github.com', owner: 'o', name: 'r' };
       expect(missionBot.configured).toBe(false);
-      target = Option.some({ url: 'http://gitea.test', token: Redacted.make(TOKEN) });
+      expect(missionBot.configuredFor(onGithub)).toBe(false);
+      tokens.set('github.com', TOKEN);
       expect(missionBot.configured).toBe(true);
+      expect(missionBot.configuredFor(onGithub)).toBe(true);
+      expect(missionBot.configuredFor(repository)).toBe(false);
+      expect(yield* missionBot.facts(repository)).toEqual({ _tag: 'NoToken', host: 'gitea.test' });
     }),
+  );
+
+  it.effect('works on the Gitea host of a mission kept before spec 067, which has no host', () =>
+    Effect.gen(function* () {
+      const gitea = yield* fakeGitea(() => ({ status: 201, body: {} }));
+      yield* (yield* bot(gitea.url)).comment({ ...repository, host: '' }, 7, 'Hi');
+      expect(gitea.seen.map((each) => each.path)).toEqual(['/repos/owner/app/issues/7/comments']);
+    }).pipe(Effect.scoped),
   );
 });
 
-const labelsRoute =
-  (labels: ReadonlyArray<{ id: number; name: string }>): Route =>
-  (path, method) => {
+/** A repository's labels; a created label gets the id 99 and is listed from then on. */
+const labelsRoute = (start: ReadonlyArray<{ id: number; name: string }>): Route => {
+  const labels = [...start];
+  return (path, method, body) => {
     if (method === 'GET' && path.startsWith('/repos/owner/app/labels')) {
       return { status: 200, body: labels };
     }
     if (method === 'POST' && path === '/repos/owner/app/labels') {
-      return { status: 201, body: { id: 99, name: 'created' } };
+      const name =
+        typeof body === 'object' && body !== null && 'name' in body ? String(body.name) : '';
+      labels.push({ id: 99, name });
+      return { status: 201, body: { id: 99, name } };
     }
     return { status: method === 'DELETE' ? 204 : 200, body: [] };
   };
+};
 
 describe('the mission bot', () => {
   it.effect('refuses every write without a token, and says so in the facts', () =>
@@ -112,10 +140,10 @@ describe('the mission bot', () => {
       const missions = yield* bot(gitea.url, null);
 
       expect(missions.configured).toBe(false);
-      expect(yield* missions.facts(repository)).toEqual({ _tag: 'NoToken' });
+      expect(yield* missions.facts(repository)).toEqual({ _tag: 'NoToken', host: 'gitea.test' });
       const refused = yield* missions.comment(repository, 7, 'Hi').pipe(Effect.flip);
       expect(refused.reason).toBe(
-        'Missions have no bot token: set the mission bot token of the forge host in Settings.',
+        'Missions have no bot token for gitea.test: set its mission bot token in Settings, under The forge.',
       );
       expect(gitea.seen).toEqual([]);
     }).pipe(Effect.scoped),
@@ -139,7 +167,7 @@ describe('the mission bot', () => {
         canPush: true,
         canWriteIssues: true,
       });
-      expect(yield* missions.facts({ owner: 'owner', name: 'other' })).toEqual({
+      expect(yield* missions.facts({ ...repository, name: 'other' })).toEqual({
         _tag: 'Read',
         canPush: false,
         canWriteIssues: false,
@@ -298,10 +326,9 @@ describe('the mission bot', () => {
 
   it.effect('unmarks an issue whose in-progress label is already gone', () =>
     Effect.gen(function* () {
+      const inProgress = labelsRoute([{ id: 5, name: 'status/in-progress' }]);
       const removed = yield* fakeGitea((path, method) =>
-        method === 'DELETE'
-          ? { status: 404, body: {} }
-          : labelsRoute([{ id: 5, name: 'status/in-progress' }])(path, method),
+        method === 'DELETE' ? { status: 404, body: {} } : inProgress(path, method, undefined),
       );
       yield* (yield* bot(removed.url)).unmarkInProgress(repository, 7);
       expect(removed.seen.filter((each) => each.method === 'DELETE')).toHaveLength(1);
@@ -345,16 +372,27 @@ describe('the mission bot', () => {
         ['config', '--worktree', '--get-all', 'credential.helper'],
         { cwd: worktree, env, encoding: 'utf8' },
       );
-      expect(helpers.split('\n').slice(0, -1)).toEqual([
-        '',
-        `store --file ${join(stateDir, 'mission', 'git-credentials')}`,
-      ]);
+      expect(helpers).toBe('\n');
       expect(git(main, 'config', 'user.name')).toBe('Owner');
-      const credentials = join(stateDir, 'mission', 'git-credentials');
+      const credentials = join(stateDir, 'mission', 'credentials', 'gitea.test');
       expect(readFileSync(credentials, 'utf8')).toBe(
-        `http://mission-control:${TOKEN}@${new URL(gitea.url).host}\n`,
+        `username=mission-control\npassword=${TOKEN}\n`,
       );
       expect(statSync(credentials).mode & 0o777).toBe(0o600);
+
+      // git reads the token through the helper, and a refused login cannot erase it.
+      const server = new URL(gitea.url);
+      const ask = `protocol=http\nhost=${server.host}\n\n`;
+      const credential = (action: string) =>
+        execFileSync('git', ['credential', action], {
+          cwd: worktree,
+          env,
+          input: ask,
+          encoding: 'utf8',
+        });
+      expect(credential('fill')).toContain(`password=${TOKEN}`);
+      credential('reject');
+      expect(readFileSync(credentials, 'utf8')).toContain(TOKEN);
     }).pipe(Effect.scoped),
   );
 
