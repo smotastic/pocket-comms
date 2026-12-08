@@ -32,18 +32,6 @@ export const isRebuilt = (machine: MachineFacts | undefined): boolean =>
 /** The tree mark of a worktree row, or null for a row at the top. */
 export type Tree = '├─' | '└─' | null;
 
-const base = (path: string): string => path.replace(/\/+$/u, '').split('/').pop() ?? '';
-
-/**
- * A repo's name from its git folder: the folder that holds .git, a bare repo's own name, or the
- * folder that holds a hidden bare repo (`<project>/.bare`).
- */
-export const repoName = (common: string): string => {
-  if (common.endsWith('/.git')) return base(common.slice(0, -5));
-  const own = base(common);
-  return own === '.bare' ? base(common.slice(0, -own.length - 1)) : own.replace(/\.git$/u, '');
-};
-
 // The whole leading emoji, also a newer pictograph drawn as emoji without VS16. A trailing
 // selector, modifier or joiner would mean only part of a glyph matched.
 const EMOJI =
@@ -52,19 +40,6 @@ const EMOJI =
 /** The avatar of a space: its leading emoji, else its first letter in upper case. */
 export const spaceAvatar = (name: string): string =>
   EMOJI.exec(name)?.[0] ?? [...name][0]?.toUpperCase() ?? '?';
-
-/** Where a space is now: its first terminal's live folder, else the folder it was made in. */
-export const placeOf = (
-  space: { readonly folder: string; readonly tabs?: ReadonlyArray<{ readonly id: string }> },
-  panes: ReadonlyArray<{ readonly tab: string; readonly cwd: string | null }>,
-): string => {
-  const tabs = new Set((space.tabs ?? []).map((tab) => tab.id));
-  return panes.find((pane) => tabs.has(pane.tab) && pane.cwd)?.cwd || space.folder;
-};
-
-/** The key of a place: its machine (null for this computer) and its folder. */
-export const whereKey = (machine: string | null, place: string): string =>
-  JSON.stringify([machine, place]);
 
 /** Ahead and behind from `git rev-list --left-right --count HEAD...@{upstream}`. */
 export const parseCounts = (run: {

@@ -15,8 +15,12 @@ const MODS: Record<string, string> = {
   'pocket-agents': 'src/agents.ts',
 };
 
-export default defineConfig(({ mode }) => {
-  const mod = mode in MODS ? mode : 'pocket-comms';
+export default defineConfig(({ command, mode }) => {
+  // Vite's own modes (`vite build` alone, tests, tools that read this file) mean pocket-comms;
+  // any other mode must name a mod.
+  const own = ['production', 'development', 'test'].includes(mode);
+  const mod = own ? 'pocket-comms' : mode;
+  if (command === 'build' && !(mod in MODS)) throw new Error(`No Herdr mod is called ${mod}.`);
   const first = mod === 'pocket-comms';
   return {
     root: import.meta.dirname,

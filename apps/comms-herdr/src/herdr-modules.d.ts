@@ -88,6 +88,18 @@ declare module 'gpui-kit' {
     border_1(): this;
     border_b_1(): this;
     border_t_1(): this;
+    border(value: number): this;
+    border_t(value: number): this;
+    border_b(value: number): this;
+    border_l(value: number): this;
+    rounded_bl(value: number): this;
+    mr(value: number): this;
+    mx(value: number): this;
+    self_start(): this;
+    text_right(): this;
+    whitespace_nowrap(): this;
+    /** Turns the element once every `ms`. */
+    spin(ms: number): this;
     border_color(color: string): this;
     rounded(value: number): this;
     cursor_pointer(): this;
@@ -225,7 +237,11 @@ declare module 'herdr' {
   /** True throughout `herdr-app check`, false in a live window. */
   export function checking(): boolean;
   /** The window, or null when there is none (during `herdr-app check`). */
-  export function window(): { readonly visible: boolean; readonly active: boolean } | null;
+  export function window(): {
+    readonly visible: boolean;
+    readonly active: boolean;
+    readonly platform: 'linux' | 'macos' | 'windows';
+  } | null;
   /** Every color of the layout's theme, by name. */
   export function theme(): Record<string, string>;
   export function props(): unknown;
@@ -250,9 +266,56 @@ declare module 'herdr' {
   /** Writes a text file under the app's folder; refuses when its text is no longer `expected`. */
   export function writeTextFile(path: string, text: string, expected: string | null): Promise<null>;
   /** The agents Herdr runs, with their status. Live: a change renders the view again. */
-  export function agents(): ReadonlyArray<{
+  /** How a terminal shows, from the app's program table. */
+  export interface Program {
+    /** The table's key, such as "claude", "nvim", "shell". */
+    readonly key: string;
+    /** For people: "Claude Code", "Neovim", "zsh". */
+    readonly name: string;
+    /** A path in the home folder; draw it with `svg` when `tint`, else with `image`. */
+    readonly icon: string | null;
+    readonly tint: boolean;
+    readonly shell: boolean;
+    readonly agent: boolean;
+  }
+
+  export interface AgentInfo {
+    readonly address: string;
+    readonly pane: string;
+    readonly space: string;
+    readonly space_name: string;
+    readonly tab: string;
     readonly status: 'working' | 'blocked' | 'done' | 'idle';
-  }>;
+    readonly program: Program;
+    readonly title: string;
+    /** Higher: changed more recently. */
+    readonly seq: number;
+    /** Pinned with `terminal.pin`, on any Herdr client. */
+    readonly pinned: boolean;
+    readonly focused: boolean;
+  }
+
+  /** The agents Herdr runs, with their status. Live: a change renders the view again. */
+  export function agents(): ReadonlyArray<AgentInfo>;
+
+  /** A core terminal as `hc ls --json` describes it. */
+  export interface TerminalInfo {
+    readonly address: string;
+    readonly state?: string;
+    readonly parent?: string | null;
+    readonly status?: string | null;
+    readonly name?: string | null;
+    readonly template?: string | null;
+    readonly labels?: Record<string, string> | null;
+    readonly program?: Program | null;
+  }
+
+  /** Every core terminal. Live. */
+  export function terminals(): ReadonlyArray<TerminalInfo>;
+  /** The focused place; `agent` is the agent shown there. Null with no window. */
+  export function focused(): { readonly agent: string | null } | null;
+  /** Sets the order agent.next, agent.prev and agent.select go in. */
+  export function setAgentOrder(addresses: Array<string>): null;
   /** The person's settings; `zoom` scales window pixels. */
   export function settings(): { readonly zoom?: number };
   /** Runs an app command, such as `layout.hide`. */
@@ -336,7 +399,8 @@ declare module 'herdr' {
     readonly title: string;
     readonly cwd: string | null;
     readonly status: Status | null;
-    readonly program: { readonly name: string; readonly shell: boolean; readonly agent: boolean };
+    readonly program: Program;
+    readonly focused: boolean;
   }
 
   /** Every pane in every tab. Live. */

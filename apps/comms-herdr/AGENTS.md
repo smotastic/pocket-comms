@@ -3,11 +3,11 @@
 The Herdr mod that shows Pocket Comms in the Herdr desktop app (spec 057, ADR 0027). How to
 install it is in [docs/herdr.md](../../docs/herdr.md).
 
-- **Three mods, one build.** `src/main.ts` is `pocket-comms`, `src/sessions.ts` the sidebar's
-  `pocket-sessions` list and `src/resume.ts` the `pocket-resume` mod that types `claude --resume`
-  into a lost terminal. Each is a Vite entry and one file in its own mod folder; they share no
-  module, so the bundle has no shared chunk. Their logic is in `sessions-model.ts` and
-  `resume-model.ts`.
+- **Four mods, four builds.** `src/main.ts` is `pocket-comms`, `src/sessions.ts` the sidebar's
+  `pocket-sessions` list, `src/agents.ts` its `pocket-agents` list and `src/resume.ts` the
+  `pocket-resume` mod that types `claude --resume` into a lost terminal. A mod must be one file, so
+  each is its own `vite build --mode <mod>` (`vite.config.ts`, the `build` target); a module two
+  mods share, such as `git-place.ts`, is copied into each. Their logic is in the `*-model.ts` files.
 - **A client like the web app.** It reaches comms only through the contract's typed client
   (`type:device`, dependency-cruiser's `no-server-code-in-device`). A new call goes through
   `src/comms.ts`; a new endpoint goes into the contract first.

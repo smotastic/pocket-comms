@@ -132,6 +132,7 @@ for (const required of [
   'herdr-app/mods/pocket-comms',
   'herdr-app/mods/pocket-sessions',
   'herdr-app/mods/pocket-resume',
+  'herdr-app/mods/pocket-agents',
   'herdr-app/layouts/pocket-comms.json',
   'claude-plugin/plugins/pocket-comms/hooks/hooks.json',
   'node_modules/effect',

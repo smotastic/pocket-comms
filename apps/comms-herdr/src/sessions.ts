@@ -33,14 +33,12 @@ import {
   moves,
   nestRows,
   parseCounts,
-  placeOf,
-  repoName,
   spaceAvatar,
   tabHint,
   tabLabel,
   type Tree,
-  whereKey,
 } from './sessions-model.js';
+import { placeOf, repoName, whereKey } from './git-place.js';
 
 type Theme = Record<string, string>;
 
