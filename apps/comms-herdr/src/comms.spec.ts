@@ -273,4 +273,51 @@ describe('comms through the typed client over Herdr', () => {
       },
     });
   });
+  it('starts a new task and reads the field errors of a refused one', async () => {
+    const created = {
+      workspace: 'wK',
+      branch: 'feat/add-search',
+      path: '/w/feat-add-search',
+      agent: { ref: 'feat-add-search', started: true, prompted: true },
+    };
+    const ok = herdr({ '/api/v1/tasks': { status: 201, body: created } });
+    const request = { planet: 'pocket-comms', task: 'Add search', branch: 'feat/add-search' };
+    expect(await makeComms(BASE, ok.fetch).createTask(request)).toEqual({
+      ok: true,
+      value: created,
+    });
+    expect(JSON.parse(bodyText(ok.calls[0]?.options) ?? '')).toEqual(request);
+
+    const refused = herdr({
+      '/api/v1/tasks': {
+        status: 422,
+        body: {
+          ...problem(422, 'validation', 'The request is invalid'),
+          errors: [{ field: 'branch', message: 'The branch feat/add-search exists.' }],
+        },
+      },
+    });
+    const outcome = await makeComms(BASE, refused.fetch).createTask(request);
+    expect(outcome.ok).toBe(false);
+    expect(outcome.ok ? undefined : outcome.fields).toEqual({
+      branch: 'The branch feat/add-search exists.',
+    });
+  });
+
+  it('reads the model choices', async () => {
+    const choice = { choices: [{ id: 'opus', label: 'Opus' }], default: 'opus' };
+    const { fetch } = herdr({
+      '/api/v1/models': {
+        status: 200,
+        body: {
+          claude: choice,
+          pi: choice,
+          missions: choice,
+          brainstorm: { ...choice, setUp: true },
+        },
+      },
+    });
+    const outcome = await makeComms(BASE, fetch).models();
+    expect(outcome.ok ? outcome.value.claude : undefined).toEqual(choice);
+  });
 });

@@ -5,12 +5,14 @@ import {
   CommsApi,
   type IssueList,
   type LogbookPage,
+  type ModelSettings,
   type Overview,
   type Preflight,
   type Mission as MissionSchema,
   type Missions,
   type Planets,
   type ProposalDecisionRequest,
+  type TaskCreated,
 } from '@pocket-comms/comms-contract';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -19,7 +21,8 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
 import { HttpApiClient } from 'effect/http-api';
 import { type HerdrFetch, toFetch } from './herdr-fetch.js';
 import type { LogQuery } from './logbook-model.js';
-import { noticeOf, type Outcome } from './notice.js';
+import { fieldsOf, noticeOf, type Outcome } from './notice.js';
+import type { NewTaskRequest } from './new-task-model.js';
 
 export type Mission = typeof MissionSchema.Type;
 export type Lane = Mission['lane'];
@@ -57,9 +60,14 @@ export const makeComms = (baseUrl: string, herdrFetch: HerdrFetch, token?: strin
       client.pipe(
         Effect.flatMap(request),
         Effect.map((value): Outcome<A> => ({ ok: true, value })),
-        Effect.catch((error) =>
-          Effect.succeed<Outcome<A>>({ ok: false, notice: noticeOf(baseUrl, error) }),
-        ),
+        Effect.catch((error) => {
+          const fields = fieldsOf(error);
+          return Effect.succeed<Outcome<A>>({
+            ok: false,
+            notice: noticeOf(baseUrl, error),
+            ...(fields === undefined ? {} : { fields }),
+          });
+        }),
       ),
     );
 
@@ -114,6 +122,10 @@ export const makeComms = (baseUrl: string, herdrFetch: HerdrFetch, token?: strin
       call((api) => api.missions.resumePlanet({ params: { planet } })),
     logbook: (query: LogQuery): Promise<Outcome<typeof LogbookPage.Type>> =>
       call((api) => api.logbook.page({ query })),
+    /** Starts a new task on a planet (spec 065). */
+    createTask: (request: NewTaskRequest): Promise<Outcome<typeof TaskCreated.Type>> =>
+      call((api) => api.tasks.create({ payload: request })),
+    models: (): Promise<Outcome<typeof ModelSettings.Type>> => call((api) => api.models.settings()),
     dispose: () => runtime.dispose(),
   };
 };
