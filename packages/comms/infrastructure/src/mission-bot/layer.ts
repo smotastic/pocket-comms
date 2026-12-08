@@ -49,7 +49,8 @@ export interface MissionBotOptions {
 
 const PAGE_SIZE = 50;
 const MAX_LABEL_PAGES = 10;
-const NO_TOKEN = 'Missions have no bot token (COMMS_MISSION_GITEA_TOKEN).';
+const NO_TOKEN =
+  'Missions have no bot token: set the mission bot token of the forge host in Settings.';
 
 const Label = Schema.Struct({ id: Schema.Number, name: Schema.String });
 const decodeLabels = Schema.decodeUnknownEffect(Schema.Array(Label));

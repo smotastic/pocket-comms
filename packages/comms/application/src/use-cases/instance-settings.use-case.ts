@@ -1,9 +1,11 @@
 import {
   defaultOf,
+  forgeHostOf,
   INSTANCE_SETTINGS,
   InvalidInputError,
   isInstanceSettingKey,
   isSecretSettingKey,
+  validateForgeHost,
   validateSetting,
   type PlainSettingKey,
   type SecretSettingKey,
@@ -15,6 +17,8 @@ import type {
   InstanceSettingDto,
   InstanceSettingsChangeDto,
   InstanceSettingsDto,
+  MissionBotTokenDto,
+  MissionBotTokensDto,
 } from '../dto/instance-settings.dto.js';
 import { RestartUnavailableError } from '../errors.js';
 import {
@@ -124,5 +128,55 @@ export const makeInstanceSettings = Effect.gen(function* () {
         ),
   ).pipe(Effect.withSpan('InstanceSettings.restart'));
 
-  return { read, change, restart };
+  /**
+   * The forge hosts of the mission bot's tokens: each host with a token, set or not readable, and
+   * the host of the Gitea URL, where missions work until each planet's forge is found (spec 067).
+   */
+  const botTokensOf = (stored: StoredInstanceSettings): MissionBotTokensDto => {
+    const statusOf = new Map<string, MissionBotTokenDto['status']>();
+    const giteaHost = forgeHostOf(stored.values.giteaUrl);
+    if (giteaHost !== undefined) statusOf.set(giteaHost, 'not-set');
+    for (const host of stored.unreadableBotTokens) statusOf.set(host, 'unreadable');
+    for (const host of Object.keys(stored.botTokens)) statusOf.set(host, 'set');
+    return {
+      hosts: [...statusOf.entries()]
+        .map(([host, status]) => ({ host, status }))
+        .sort((a, b) => a.host.localeCompare(b.host)),
+    };
+  };
+
+  const botTokens = instanceSettingsOutbound.current.pipe(
+    Effect.map(botTokensOf),
+    Effect.withSpan('InstanceSettings.botTokens'),
+  );
+
+  const MAX_TOKEN = 500;
+
+  const replaceBotToken = (rawHost: string, rawToken: string) =>
+    Effect.gen(function* () {
+      const host = validateForgeHost(rawHost);
+      const token = rawToken.trim();
+      const issues = [
+        ...(Result.isFailure(host) ? host.failure.issues : []),
+        ...(token === '' || token.length > MAX_TOKEN
+          ? [issue('token', `Give the token, at most ${MAX_TOKEN} characters.`)]
+          : []),
+      ];
+      if (issues.length > 0 || Result.isFailure(host)) {
+        return yield* new InvalidInputError({ issues });
+      }
+      const stored = yield* instanceSettingsOutbound.save({
+        botTokens: { [host.success]: Redacted.make(token) },
+      });
+      return botTokensOf(stored);
+    }).pipe(Effect.withSpan('InstanceSettings.replaceBotToken'));
+
+  const removeBotToken = (rawHost: string) =>
+    Effect.gen(function* () {
+      const host = yield* Effect.fromResult(validateForgeHost(rawHost));
+      const stored = yield* instanceSettingsOutbound.save({ botTokens: { [host]: null } });
+      return botTokensOf(stored);
+    }).pipe(Effect.withSpan('InstanceSettings.removeBotToken'));
+
+  return { read, change, restart, botTokens, replaceBotToken, removeBotToken };
 });

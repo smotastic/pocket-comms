@@ -283,7 +283,8 @@ describe('the mission bot check', () => {
     expect(check(read({ bot: { _tag: 'NoToken' } }), 'mission-bot')).toEqual({
       check: 'mission-bot',
       passed: false,
-      reason: 'Missions have no bot token (COMMS_MISSION_GITEA_TOKEN).',
+      reason:
+        'Missions have no bot token: set the mission bot token of the forge host in Settings.',
     });
     expect(
       check(read({ bot: { _tag: 'Read', canPush: false, canWriteIssues: true } }), 'mission-bot')

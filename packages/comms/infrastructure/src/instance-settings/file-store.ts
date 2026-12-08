@@ -5,9 +5,14 @@ import {
   type StoredInstanceSettings,
 } from '@pocket-comms/comms-application';
 import {
+  forgeHostOf,
   INSTANCE_SETTINGS,
   isInstanceSettingKey,
   isSecretSettingKey,
+  MISSION_BOT_TOKEN_PREFIX,
+  OLD_MISSION_BOT_TOKEN,
+  OLD_MISSION_BOT_TOKEN_ENV,
+  validateForgeHost,
   validateSetting,
   type PlainSettingKey,
   type SecretSettingKey,
@@ -29,7 +34,8 @@ import { loadOrCreateKey, openSecret, sealSecret } from './secret-box.js';
 // The instance's settings in the settings folder (ADR 0028): `settings.json` with the plain
 // values, `secrets.json` with each secret sealed under `settings.key`. A write goes to a temporary
 // file that is renamed over the old one. A file that does not read is reported and left alone
-// until the owner saves, so a setting is never lost to a default.
+// until the owner saves, so a setting is never lost to a default. The mission bot's tokens are
+// secrets too, one per forge host, sealed under `missionBotToken@<host>` (spec 067).
 
 const SETTINGS_FILE = 'settings.json';
 const SECRETS_FILE = 'secrets.json';
@@ -111,16 +117,67 @@ const validValues = (values: Readonly<Record<string, string>>) => {
   return valid;
 };
 
+/** The forge host a sealed name keeps a mission bot token for; none for another name. */
+const botHostOf = (name: string): string | undefined => {
+  if (!name.startsWith(MISSION_BOT_TOKEN_PREFIX)) return undefined;
+  const host = validateForgeHost(name.slice(MISSION_BOT_TOKEN_PREFIX.length));
+  return Result.isSuccess(host) && host.success === name.slice(MISSION_BOT_TOKEN_PREFIX.length)
+    ? host.success
+    : undefined;
+};
+
+const botTokenName = (host: string) => `${MISSION_BOT_TOKEN_PREFIX}${host}`;
+
 const snapshotOf = (kept: Kept, key: Buffer): StoredInstanceSettings => {
   const secrets: Partial<Record<SecretSettingKey, Redacted.Redacted<string>>> = {};
   const unreadable: Array<SecretSettingKey> = [];
+  const botTokens: Record<string, Redacted.Redacted<string>> = {};
+  const unreadableBotTokens: Array<string> = [];
   for (const [name, sealed] of Object.entries(kept.sealed)) {
+    const host = botHostOf(name);
+    if (host !== undefined) {
+      const value = openSecret(key, name, sealed);
+      if (value === undefined) unreadableBotTokens.push(host);
+      else botTokens[host] = Redacted.make(value);
+      continue;
+    }
     if (!isInstanceSettingKey(name) || !isSecretSettingKey(name)) continue;
     const value = openSecret(key, name, sealed);
     if (value === undefined) unreadable.push(name);
     else secrets[name] = Redacted.make(value);
   }
-  return { values: validValues(kept.values), secrets, unreadable, problem: kept.problem };
+  return {
+    values: validValues(kept.values),
+    secrets,
+    unreadable,
+    botTokens,
+    unreadableBotTokens,
+    problem: kept.problem,
+  };
+};
+
+/**
+ * The secrets with the one mission bot token of a release before spec 067 moved to the host of
+ * the Gitea URL; a token the host has already wins. Without a URL that names a host, the old
+ * token stays where it is: it was not used then either. `host` is the host it moved to.
+ */
+const movedBotToken = (
+  sealed: Readonly<Record<string, string>>,
+  values: Readonly<Record<string, string>>,
+  key: Buffer,
+): { readonly sealed: Readonly<Record<string, string>>; readonly host?: string } => {
+  const old = sealed[OLD_MISSION_BOT_TOKEN];
+  const host = forgeHostOf(values['giteaUrl']);
+  if (old === undefined || host === undefined) return { sealed };
+  const { [OLD_MISSION_BOT_TOKEN]: _moved, ...rest } = sealed;
+  const name = botTokenName(host);
+  if (name in rest) return { sealed: rest, host };
+  const value = openSecret(key, OLD_MISSION_BOT_TOKEN, old);
+  // A token that does not open cannot move; it is dropped with the old name, as entering it
+  // again is the only way back.
+  return value === undefined
+    ? { sealed: rest, host }
+    : { sealed: { ...rest, [name]: sealSecret(key, name, value) }, host };
 };
 
 /** What the one-time import takes: each setting set in the environment, else in the file. */
@@ -145,16 +202,29 @@ const importedOf = (source: ImportSource) => {
     (setting.secret ? secrets : values)[setting.key] = result.success;
     imported.push(setting.envName);
   }
-  return { values, secrets, imported, skipped };
+  // The one mission bot token before spec 067 becomes the token of the Gitea URL's host.
+  const botToken = [
+    source.environment[OLD_MISSION_BOT_TOKEN_ENV],
+    source.configFile?.[OLD_MISSION_BOT_TOKEN_ENV],
+  ].find((value) => value !== undefined && value.trim() !== '');
+  const botHost = forgeHostOf(values['giteaUrl']);
+  const botTokens: Record<string, string> = {};
+  if (botToken !== undefined && botHost !== undefined) {
+    botTokens[botHost] = botToken.trim();
+    imported.push(OLD_MISSION_BOT_TOKEN_ENV);
+  } else if (botToken !== undefined) {
+    skipped.push(OLD_MISSION_BOT_TOKEN_ENV);
+  }
+  return { values, secrets, botTokens, imported, skipped };
 };
 
 /** The names of the import that are still set, for the log that says they can be removed. */
 const stillSetOf = (source: ImportSource | undefined) =>
   source === undefined
     ? []
-    : INSTANCE_SETTINGS.map((setting) => setting.envName).filter(
-        (name) => (source.environment[name] ?? '').trim() !== '',
-      );
+    : [...INSTANCE_SETTINGS.map((setting) => setting.envName), OLD_MISSION_BOT_TOKEN_ENV]
+        .filter((name) => (source.environment[name] ?? '').trim() !== '')
+        .sort();
 
 /**
  * Opens the settings folder: makes it and the settings key when missing, and runs the one-time
@@ -195,7 +265,13 @@ export const openInstanceSettings = Effect.fn('InstanceSettings.open')(function*
     imported = found?.imported ?? [];
     skipped = found?.skipped ?? [];
     // A stored secret wins over the import; a damaged secrets file is left alone.
-    const added = Object.entries(found?.secrets ?? {}).filter(([name]) => !(name in sealedBefore));
+    const added = [
+      ...Object.entries(found?.secrets ?? {}),
+      ...Object.entries(found?.botTokens ?? {}).map(([host, value]): [string, string] => [
+        botTokenName(host),
+        value,
+      ]),
+    ].filter(([name]) => !(name in sealedBefore));
     const sealed = { ...sealedBefore };
     for (const [name, value] of added) sealed[name] = sealSecret(key, name, value);
     if (added.length > 0 && secretsProblem === undefined) {
@@ -219,6 +295,14 @@ export const openInstanceSettings = Effect.fn('InstanceSettings.open')(function*
       problem: problems.length === 0 ? undefined : problems.join(' '),
     };
   }
+  // The one mission bot token before spec 067 moves to its host once; a damaged file stays.
+  const oldBotToken = OLD_MISSION_BOT_TOKEN in kept.sealed;
+  const moved =
+    secretsProblem === undefined ? movedBotToken(kept.sealed, kept.values, key) : undefined;
+  if (moved?.host !== undefined) {
+    yield* writeAtomic(secretsPath, SECRETS_FILE, { version: 1, secrets: moved.sealed });
+    kept = { ...kept, sealed: moved.sealed };
+  }
   let problems = {
     settings: kept.problem?.includes(SETTINGS_FILE) === true,
     secrets: secretsProblem !== undefined,
@@ -234,9 +318,12 @@ export const openInstanceSettings = Effect.fn('InstanceSettings.open')(function*
           const valueChanges = Object.entries(change.values ?? {}).filter(([name]) =>
             isInstanceSettingKey(name),
           );
-          const secretChanges = Object.entries(change.secrets ?? {}).filter(([name]) =>
-            isInstanceSettingKey(name),
-          );
+          const secretChanges = [
+            ...Object.entries(change.secrets ?? {}).filter(([name]) => isInstanceSettingKey(name)),
+            ...Object.entries(change.botTokens ?? {})
+              .filter(([host]) => botHostOf(botTokenName(host)) !== undefined)
+              .map(([host, value]): [string, typeof value] => [botTokenName(host), value]),
+          ];
           const values: Record<string, string> = { ...kept.values };
           for (const [name, value] of valueChanges) {
             if (value === null || value === undefined) delete values[name];
@@ -282,6 +369,10 @@ export const openInstanceSettings = Effect.fn('InstanceSettings.open')(function*
     skipped,
     stillSet: fresh ? [] : stillSetOf(importFrom),
     newKey: created && Object.keys(sealedBefore).length > 0,
+    /** The forge host the old mission bot token moved to at this start (spec 067). */
+    movedBotToken: moved?.host,
+    /** The old mission bot token stays: no Gitea URL names its host. */
+    oldBotTokenLeft: oldBotToken && moved?.host === undefined,
   };
 });
 
@@ -293,6 +384,16 @@ export const logOpened = (opened: Opened) =>
     if (opened.newKey) {
       yield* Effect.logWarning(
         'The settings key was missing and is made new: the saved secrets cannot be read; enter them again in the app.',
+      );
+    }
+    if (opened.movedBotToken !== undefined) {
+      yield* Effect.logInfo(
+        `The mission bot token is now the token of ${opened.movedBotToken} (spec 067).`,
+      );
+    }
+    if (opened.oldBotTokenLeft) {
+      yield* Effect.logWarning(
+        'The old mission bot token names no forge host: set a mission bot token per host in the app.',
       );
     }
     if (opened.imported.length > 0) {

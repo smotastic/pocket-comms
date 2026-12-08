@@ -90,12 +90,6 @@ const DEFINITIONS = {
   agentArguments: { group: 'machine', kind: { _tag: 'space-list' }, envName: 'COMMS_AGENT_ARGS' },
   giteaUrl: { group: 'forge', kind: httpUrl, envName: 'COMMS_GITEA_URL' },
   giteaToken: { group: 'forge', kind: text, envName: 'COMMS_GITEA_TOKEN', secret: true },
-  missionBotToken: {
-    group: 'forge',
-    kind: text,
-    envName: 'COMMS_MISSION_GITEA_TOKEN',
-    secret: true,
-  },
   giteaHosts: {
     group: 'forge',
     kind: { _tag: 'comma-list' },
@@ -279,7 +273,8 @@ export interface InstanceSettings {
   readonly agentArguments: ReadonlyArray<string>;
   readonly giteaUrl: string | undefined;
   readonly giteaToken: string | undefined;
-  readonly missionBotToken: string | undefined;
+  /** The mission bot's token per forge host (spec 067), by host name. */
+  readonly missionBotTokens: Readonly<Record<string, string>>;
   readonly giteaHosts: ReadonlyArray<string>;
   readonly seedExclusions: ReadonlyArray<string>;
   readonly flightArchive: string | undefined;
@@ -307,6 +302,7 @@ export const instanceSettingsOf = (
   values: Readonly<Partial<Record<string, string>>>,
   secrets: Readonly<Partial<Record<string, string>>>,
   home: string,
+  missionBotTokens: Readonly<Record<string, string>> = {},
 ): InstanceSettings => {
   const read = (key: InstanceSettingKey): string | undefined => {
     const stored = settingOf(key).secret ? secrets[key] : values[key];
@@ -332,7 +328,7 @@ export const instanceSettingsOf = (
     agentArguments: list('agentArguments', ' '),
     giteaUrl: read('giteaUrl'),
     giteaToken: read('giteaToken'),
-    missionBotToken: read('missionBotToken'),
+    missionBotTokens,
     giteaHosts: list('giteaHosts', ','),
     seedExclusions: list('seedExclusions', ','),
     flightArchive: read('flightArchive'),
@@ -345,4 +341,51 @@ export const instanceSettingsOf = (
     speechUrl: read('speechUrl'),
     speechModel: read('speechModel'),
   };
+};
+
+/**
+ * The secret name a mission bot token is sealed under: one per forge host (spec 067), such as
+ * `missionBotToken@github.com`.
+ */
+export const MISSION_BOT_TOKEN_PREFIX = 'missionBotToken@';
+
+/** The name of the one mission bot token before spec 067, moved once to its forge host. */
+export const OLD_MISSION_BOT_TOKEN = 'missionBotToken';
+
+/** The environment name of the one mission bot token before spec 067. */
+export const OLD_MISSION_BOT_TOKEN_ENV = 'COMMS_MISSION_GITEA_TOKEN';
+
+const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+const HOST_NAME = new RegExp(`^${LABEL}(?:\\.${LABEL})*$`, 'u');
+
+/** Checks a forge host name, such as `github.com`, and answers it lowercased. */
+export const validateForgeHost = (raw: string): Result.Result<string, InvalidInputError> => {
+  const host = raw.trim().toLowerCase();
+  return host.length <= 253 && HOST_NAME.test(host)
+    ? Result.succeed(host)
+    : Result.fail(
+        new InvalidInputError({
+          issues: [issue('host', 'Give a host name, such as github.com or git.example.com.')],
+        }),
+      );
+};
+
+/** The host name of a forge URL, without its port; none without one or for one that does not read. */
+export const forgeHostOf = (url: string | undefined): string | undefined => {
+  if (url === undefined) return undefined;
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === '' ? undefined : host;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * The mission bot's token for the app's Gitea: the token of its URL's host. Until each planet's
+ * forge is found from its origin, the mission bot works on that Gitea only (spec 067).
+ */
+export const missionBotTokenOf = (settings: InstanceSettings): string | undefined => {
+  const host = forgeHostOf(settings.giteaUrl);
+  return host === undefined ? undefined : settings.missionBotTokens[host];
 };

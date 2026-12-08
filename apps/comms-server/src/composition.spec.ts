@@ -4,6 +4,7 @@ import * as Layer from 'effect/Layer';
 import { HttpRouter, HttpServer } from 'effect/http';
 import * as Option from 'effect/Option';
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,6 +42,8 @@ const serve = (
   multiplexer: 'herdr' | 'hc' = 'herdr',
   seedExclude: ReadonlyArray<string> = [],
   giteaUrl: Option.Option<string> = Option.some('http://127.0.0.1:9'),
+  /** The one mission bot token a release before spec 067 kept. */
+  oldBotToken?: string,
 ) => {
   const home = mkdtempSync(join(tmpdir(), 'home-'));
   const values = {
@@ -57,6 +60,15 @@ const serve = (
   const settingsDir = join(mkdtempSync(join(tmpdir(), 'settings-')), 'pocket-comms');
   mkdirSync(settingsDir, { recursive: true });
   writeFileSync(join(settingsDir, 'settings.json'), JSON.stringify({ version: 1, values }));
+  if (oldBotToken !== undefined) {
+    const key = randomBytes(32);
+    writeFileSync(join(settingsDir, 'settings.key'), key, { mode: 0o600 });
+    const sealed = InstanceSettings.sealSecret(key, 'missionBotToken', oldBotToken);
+    writeFileSync(
+      join(settingsDir, 'secrets.json'),
+      JSON.stringify({ version: 1, secrets: { missionBotToken: sealed } }),
+    );
+  }
   const store = InstanceSettings.layerFile({ folder: settingsDir });
   const web = HttpRouter.toWebHandler(
     Layer.unwrap(
@@ -209,6 +221,23 @@ describe('the composed server', () => {
 
     expect(created.status).toBe(201);
     expect(existsSync(join(stateDir, 'memory-core', 'notes', 'local-note.md'))).toBe(true);
+  });
+
+  it("moves the old mission bot token to the Gitea URL's host at the start (spec 067)", async () => {
+    const call = serve(
+      undefined,
+      undefined,
+      undefined,
+      'herdr',
+      [],
+      Option.some('http://127.0.0.1:9'),
+      'old-bot-secret',
+    );
+    const response = await call('/api/v1/settings/mission-bot-tokens');
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    expect(JSON.parse(text)).toEqual({ hosts: [{ host: '127.0.0.1', status: 'set' }] });
+    expect(text).not.toContain('old-bot-secret');
   });
 
   it('refuses a restart when no service manager runs it', async () => {

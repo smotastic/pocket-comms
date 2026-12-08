@@ -4163,6 +4163,48 @@ export const InstanceSettingsChangeRequest = Schema.Struct({
   description: 'The settings to change; the others stay as they are.',
 });
 
+// --- The mission bot's tokens per forge host (spec 067) ---
+
+const ForgeHostParam = Schema.String.check(Schema.isMaxLength(253)).annotate({
+  description: 'A forge host name, such as `github.com` or `git.example.com`.',
+  examples: ['github.com'],
+});
+
+export const MissionBotTokenView = Schema.Struct({
+  host: Schema.String.annotate({
+    description: 'The forge host the token is for.',
+    examples: ['github.com'],
+  }),
+  status: SettingStatus.annotate({
+    description: '`set`, `not-set`, or `unreadable` when it does not decrypt.',
+    examples: ['set'],
+  }),
+}).annotate({
+  identifier: 'MissionBotTokenView',
+  description: "The mission bot's token of one forge host; never the token.",
+});
+
+export const MissionBotTokensView = Schema.Struct({
+  hosts: Schema.Array(MissionBotTokenView).annotate({
+    description:
+      "Every forge host with a mission bot token, and the app's Gitea host, sorted by name.",
+    examples: [[{ host: 'localhost', status: 'set' }]],
+  }),
+}).annotate({
+  identifier: 'MissionBotTokensView',
+  description: "The mission bot's tokens per forge host (spec 067); never a token.",
+});
+
+export const MissionBotTokenRequest = Schema.Struct({
+  token: Schema.String.check(Schema.isMaxLength(500)).annotate({
+    description: "The mission bot's token for the host.",
+    examples: ['…'],
+  }),
+}).annotate({
+  identifier: 'MissionBotTokenRequest',
+  description: "The mission bot's new token for a forge host.",
+});
+
 export const LoginLink = Schema.Struct({
   url: Schema.String.annotate({
     description: 'A one-time link, valid for 10 minutes, for a browser on the machine itself.',
@@ -4212,6 +4254,39 @@ const settings = HttpApiGroup.make('settings')
         summary: "Change the instance's settings",
         description:
           'Checks each value and keeps the change; most settings apply at once, the others after a restart. `422` names each setting that fails its check; nothing is kept then. `503` when the settings folder cannot be written.',
+      }),
+    ),
+    HttpApiEndpoint.get('botTokens', '/settings/mission-bot-tokens', {
+      success: MissionBotTokensView,
+      error: Problems.ServiceUnavailable,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "List the mission bot's tokens",
+        description:
+          "Each forge host with a mission bot token, and the app's Gitea host, with whether its token is set; never a token (spec 067).",
+      }),
+    ),
+    HttpApiEndpoint.put('replaceBotToken', '/settings/mission-bot-tokens/:host', {
+      params: { host: ForgeHostParam },
+      payload: MissionBotTokenRequest,
+      success: MissionBotTokensView,
+      error: [Problems.Validation, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Replace the mission bot's token of a host",
+        description:
+          'Keeps the token sealed in the settings folder and answers the list. `422` names the host or the token that fails its check. `503` when the settings folder cannot be written.',
+      }),
+    ),
+    HttpApiEndpoint.delete('removeBotToken', '/settings/mission-bot-tokens/:host', {
+      params: { host: ForgeHostParam },
+      success: MissionBotTokensView,
+      error: [Problems.Validation, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Remove the mission bot's token of a host",
+        description:
+          'Removes the token and answers the list; a host without a token stays as it is. `422` when the host is not a host name. `503` when the settings folder cannot be written.',
       }),
     ),
     HttpApiEndpoint.post('restart', '/settings/restart', {

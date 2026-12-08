@@ -20,6 +20,17 @@ export interface InstanceSettingsDto {
   readonly problem?: string | undefined;
 }
 
+/** The mission bot's token of one forge host (spec 067): only whether it is set. */
+export interface MissionBotTokenDto {
+  readonly host: string;
+  readonly status: 'set' | 'not-set' | 'unreadable';
+}
+
+/** The forge hosts a mission bot token can be set for, each with its status. */
+export interface MissionBotTokensDto {
+  readonly hosts: ReadonlyArray<MissionBotTokenDto>;
+}
+
 /** A change the owner sends: a value sets a setting, `null` removes it. */
 export interface InstanceSettingsChangeDto {
   readonly values?: Readonly<Record<string, string | null>> | undefined;

@@ -376,7 +376,11 @@ const ciGreen = (
 const missionBot = (bot: BotFacts): Omit<PreflightCheck, 'check'> => {
   switch (bot._tag) {
     case 'NoToken':
-      return { passed: false, reason: 'Missions have no bot token (COMMS_MISSION_GITEA_TOKEN).' };
+      return {
+        passed: false,
+        reason:
+          'Missions have no bot token: set the mission bot token of the forge host in Settings.',
+      };
     case 'Unreadable':
       return { passed: false, reason: bot.reason };
     case 'Read':

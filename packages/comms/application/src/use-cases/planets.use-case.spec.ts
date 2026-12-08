@@ -327,7 +327,8 @@ describe('PlanetsInbound.preflight', () => {
       expect(preflight.checks.find((check) => check.check === 'mission-bot')).toEqual({
         check: 'mission-bot',
         passed: false,
-        reason: 'Missions have no bot token (COMMS_MISSION_GITEA_TOKEN).',
+        reason:
+          'Missions have no bot token: set the mission bot token of the forge host in Settings.',
       });
       expect(preflight.autonomy).toEqual({ chosen: 'missions', effective: 'manual' });
     }).pipe(Effect.provide(layer())),

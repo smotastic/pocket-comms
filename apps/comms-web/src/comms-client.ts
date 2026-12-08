@@ -43,6 +43,7 @@ import {
   type MemoryCoreSettingRequest,
   type InstanceSettingsView as InstanceSettingsSchema,
   type InstanceSettingsChangeRequest,
+  type MissionBotTokensView as MissionBotTokensSchema,
   type MemoryCoreSettings,
   type ModelSettings,
   type ModelDefaultsRequest,
@@ -121,6 +122,7 @@ export type MemoryCoreSettingRequestView = typeof MemoryCoreSettingRequest.Type;
 export type InstanceSettingsView = typeof InstanceSettingsSchema.Type;
 export type InstanceSettingView = InstanceSettingsView['settings'][number];
 export type InstanceSettingsChangeView = typeof InstanceSettingsChangeRequest.Type;
+export type MissionBotTokensView = typeof MissionBotTokensSchema.Type;
 export type ModelChoiceView = ModelSettingsView['claude'];
 export type ModelDefaultsView = typeof ModelDefaultsRequest.Type;
 export type AgentUsageView = typeof AgentUsage.Type;
@@ -288,6 +290,10 @@ export interface CommsClient {
   ) => Promise<InstanceSettingsView>;
   /** Ends the server so its service manager starts it again. */
   readonly restartServer: () => Promise<void>;
+  /** The mission bot's tokens per forge host, each only by its status (spec 067). */
+  readonly missionBotTokens: () => Promise<MissionBotTokensView>;
+  readonly replaceMissionBotToken: (host: string, token: string) => Promise<MissionBotTokensView>;
+  readonly removeMissionBotToken: (host: string) => Promise<MissionBotTokensView>;
   /** Sends `/model <model>` to an idle or done agent; an `agent-busy` problem says why not. */
   readonly changeModel: (ref: string, model: string) => Promise<void>;
   /** The agent's model and usage over its conversation. */
@@ -615,6 +621,11 @@ export const makeCommsClient = (baseUrl: string): CommsClient => {
     instanceSettings: () => run((api) => api.settings.read()),
     changeInstanceSettings: (change) => run((api) => api.settings.change({ payload: change })),
     restartServer: () => run((api) => api.settings.restart()).then(() => undefined),
+    missionBotTokens: () => run((api) => api.settings.botTokens()),
+    replaceMissionBotToken: (host, token) =>
+      run((api) => api.settings.replaceBotToken({ params: { host }, payload: { token } })),
+    removeMissionBotToken: (host) =>
+      run((api) => api.settings.removeBotToken({ params: { host } })),
     changeModel: (ref, model) =>
       run((api) => api.models.change({ ...agent(ref), payload: { model } })).then(() => undefined),
     agentUsage: (ref) => run((api) => api.usage.agent(agent(ref))),

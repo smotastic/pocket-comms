@@ -94,7 +94,9 @@ describe('the mission bot', () => {
       expect(missions.configured).toBe(false);
       expect(yield* missions.facts(repository)).toEqual({ _tag: 'NoToken' });
       const refused = yield* missions.comment(repository, 7, 'Hi').pipe(Effect.flip);
-      expect(refused.reason).toBe('Missions have no bot token (COMMS_MISSION_GITEA_TOKEN).');
+      expect(refused.reason).toBe(
+        'Missions have no bot token: set the mission bot token of the forge host in Settings.',
+      );
       expect(gitea.seen).toEqual([]);
     }).pipe(Effect.scoped),
   );

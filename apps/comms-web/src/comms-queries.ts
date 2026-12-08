@@ -261,6 +261,11 @@ export const modelSettingsQuery = (client: CommsClient) =>
 export const memoryCoreSettingsQuery = (client: CommsClient) =>
   queryOptions({ queryKey: memoryCoreSettingsKey, queryFn: () => client.memoryCoreSettings() });
 
+export const missionBotTokensKey = ['mission-bot-tokens'] as const;
+
+export const missionBotTokensQuery = (client: CommsClient) =>
+  queryOptions({ queryKey: missionBotTokensKey, queryFn: () => client.missionBotTokens() });
+
 export const instanceSettingsQuery = (client: CommsClient) =>
   queryOptions({ queryKey: instanceSettingsKey, queryFn: () => client.instanceSettings() });
 

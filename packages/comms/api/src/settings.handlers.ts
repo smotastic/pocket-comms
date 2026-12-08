@@ -22,6 +22,23 @@ export const settingsHandlers = HttpApiBuilder.group(
           }),
         ),
       )
+      .handle('botTokens', () => instanceSettings.botTokens)
+      .handle('replaceBotToken', ({ params, payload }) =>
+        instanceSettings.replaceBotToken(params.host, payload.token).pipe(
+          Effect.catchTags({
+            InvalidInputError: problems.invalidInput,
+            InstanceSettingsStoreError: problems.instanceSettingsUnavailable,
+          }),
+        ),
+      )
+      .handle('removeBotToken', ({ params }) =>
+        instanceSettings.removeBotToken(params.host).pipe(
+          Effect.catchTags({
+            InvalidInputError: problems.invalidInput,
+            InstanceSettingsStoreError: problems.instanceSettingsUnavailable,
+          }),
+        ),
+      )
       .handle('restart', () =>
         instanceSettings.restart.pipe(
           Effect.catchTags({ RestartUnavailableError: problems.restartUnavailable }),

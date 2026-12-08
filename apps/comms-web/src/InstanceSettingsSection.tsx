@@ -15,11 +15,17 @@ import { useState, type FormEvent } from 'react';
 import {
   RequestError,
   type CommsClient,
+  type MissionBotTokensView,
   type InstanceSettingsChangeView,
   type InstanceSettingsView,
   type InstanceSettingView,
 } from './comms-client.js';
-import { instanceSettingsKey, instanceSettingsQuery } from './comms-queries.js';
+import {
+  instanceSettingsKey,
+  instanceSettingsQuery,
+  missionBotTokensKey,
+  missionBotTokensQuery,
+} from './comms-queries.js';
 
 // The instance's settings on the Settings screen (ADR 0028): one section per group. A plain
 // setting is edited in its group's form; a secret is never shown, only whether it is set, and can
@@ -64,7 +70,6 @@ const LABELS: Readonly<Record<string, string>> = {
   agentArguments: 'Agent arguments',
   giteaUrl: 'Gitea URL',
   giteaToken: 'Gitea token',
-  missionBotToken: 'Mission bot token',
   giteaHosts: 'Gitea host names',
   seedExclusions: 'Left out of the seed',
   flightArchive: 'Flight archive URL',
@@ -183,6 +188,105 @@ const SecretRow = ({
         />
       ) : null}
       {change.error === null ? null : <Alert>{reasonOf(change.error)}</Alert>}
+    </Stack>
+  );
+};
+
+/** The mission bot's token of one forge host (spec 067): its status, and Replace or Remove. */
+const BotTokenRow = ({
+  client,
+  host,
+  status,
+}: {
+  readonly client: CommsClient;
+  readonly host: string;
+  readonly status: MissionBotTokensView['hosts'][number]['status'];
+}) => {
+  const queryClient = useQueryClient();
+  const change = useMutation({
+    mutationFn: (next: string | null) =>
+      next === null
+        ? client.removeMissionBotToken(host)
+        : client.replaceMissionBotToken(host, next),
+    onSuccess: (answer) => queryClient.setQueryData(missionBotTokensKey, answer),
+  });
+  const [replacing, setReplacing] = useState(false);
+  const [value, setValue] = useState('');
+  const label = `mission bot token for ${host}`;
+  const save = (next: string | null) =>
+    change.mutate(next, {
+      onSuccess: () => {
+        setReplacing(false);
+        setValue('');
+      },
+    });
+  return (
+    <Stack gap="xs">
+      <Text>{`Mission bot token for ${host}: ${STATUS_TEXT[status]}`}</Text>
+      {replacing ? (
+        <Form
+          aria-label={`Replace the ${label}`}
+          onSubmit={(event: FormEvent) => {
+            event.preventDefault();
+            save(value);
+          }}
+          actions={
+            <>
+              <Button type="submit" size="sm" pending={change.isPending} pendingLabel="Saving">
+                Save
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setReplacing(false)}>
+                Cancel
+              </Button>
+            </>
+          }
+        >
+          <Input
+            label={`New ${label}`}
+            type="password"
+            autoComplete="off"
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+          />
+        </Form>
+      ) : (
+        <Inline gap="xs">
+          <Button size="sm" variant="secondary" onClick={() => setReplacing(true)}>
+            {`Replace the ${label}`}
+          </Button>
+          {status === 'not-set' ? null : (
+            <Button
+              size="sm"
+              variant="ghost"
+              pending={change.isPending}
+              pendingLabel="Removing"
+              onClick={() => save(null)}
+            >
+              {`Remove the ${label}`}
+            </Button>
+          )}
+        </Inline>
+      )}
+      {change.isSuccess ? (
+        <SaveStatus state="saved" label={change.variables === null ? 'Removed' : 'Saved'} />
+      ) : null}
+      {change.error === null ? null : <Alert>{reasonOf(change.error)}</Alert>}
+    </Stack>
+  );
+};
+
+/** The mission bot's tokens, one per forge host its missions work on (spec 067). */
+const BotTokens = ({ client }: { readonly client: CommsClient }) => {
+  const tokens = useQuery(missionBotTokensQuery(client));
+  return (
+    <Stack gap="sm">
+      <Text tone="muted" size="sm">
+        The mission bot works as its own user on each forge host, with one token per host.
+      </Text>
+      {tokens.error === null ? null : <Alert>{tokens.error.message}</Alert>}
+      {(tokens.data?.hosts ?? []).map((entry) => (
+        <BotTokenRow key={entry.host} client={client} host={entry.host} status={entry.status} />
+      ))}
     </Stack>
   );
 };
@@ -362,6 +466,7 @@ const Loaded = ({
           {secrets.map((setting) => (
             <SecretRow key={setting.key} client={client} setting={setting} />
           ))}
+          {group.id === 'forge' ? <BotTokens client={client} /> : null}
         </Stack>
       );
     })}

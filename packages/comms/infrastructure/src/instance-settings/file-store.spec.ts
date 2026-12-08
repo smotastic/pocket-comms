@@ -20,6 +20,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { layerFile, openInstanceSettings, type ImportSource } from './file-store.js';
+import { loadOrCreateKey, sealSecret } from './secret-box.js';
 
 const folder = () => join(mkdtempSync(join(tmpdir(), 'comms-settings-')), 'pocket-comms');
 
@@ -39,7 +40,14 @@ describe('the instance settings file store', () => {
     Effect.gen(function* () {
       const path = folder();
       const current = yield* (yield* store(path)).current;
-      expect(current).toEqual({ values: {}, secrets: {}, unreadable: [], problem: undefined });
+      expect(current).toEqual({
+        values: {},
+        secrets: {},
+        unreadable: [],
+        botTokens: {},
+        unreadableBotTokens: [],
+        problem: undefined,
+      });
       expect(statSync(path).mode & 0o777).toBe(0o700);
       expect(existsSync(join(path, 'settings.json'))).toBe(true);
     }),
@@ -196,11 +204,18 @@ describe('the one-time import', () => {
 
       const opened = yield* openInstanceSettings({
         folder: path,
-        importFrom: { environment: { COMMS_GITEA_TOKEN: 'env', COMMS_MISSION_GITEA_TOKEN: 'bot' } },
+        importFrom: {
+          environment: {
+            COMMS_GITEA_TOKEN: 'env',
+            COMMS_GITEA_URL: 'http://localhost:3000',
+            COMMS_MISSION_GITEA_TOKEN: 'bot',
+          },
+        },
       });
       const current = yield* opened.settings.current;
       expect(secretOf(current.secrets.giteaToken)).toBe('kept');
-      expect(secretOf(current.secrets.missionBotToken)).toBe('bot');
+      expect(secretOf(current.botTokens['localhost'])).toBe('bot');
+      expect(opened.imported).toContain('COMMS_MISSION_GITEA_TOKEN');
     }),
   );
 
@@ -236,6 +251,109 @@ describe('the one-time import', () => {
       expect(text).toContain('COMMS_PORT');
       expect(text).not.toContain('gitea-log-secret');
       expect(text).not.toContain('bad-port');
+    }),
+  );
+});
+
+/** A settings folder as a release before spec 067 left it: one mission bot token. */
+const oldFolder = async (values: Readonly<Record<string, string>>, sealedExtra = {}) => {
+  const path = folder();
+  mkdirSync(path, { recursive: true, mode: 0o700 });
+  const { key } = await loadOrCreateKey(join(path, 'settings.key'));
+  writeFileSync(join(path, 'settings.json'), JSON.stringify({ version: 1, values }));
+  const secrets = {
+    missionBotToken: sealSecret(key, 'missionBotToken', 'old-bot-token'),
+    ...Object.fromEntries(
+      Object.entries(sealedExtra).map(([name, value]) => [
+        name,
+        sealSecret(key, name, String(value)),
+      ]),
+    ),
+  };
+  writeFileSync(join(path, 'secrets.json'), JSON.stringify({ version: 1, secrets }));
+  return path;
+};
+
+describe('the mission bot tokens per forge host (spec 067)', () => {
+  it.effect('keeps a token per host, sealed, and removes one saved as null', () =>
+    Effect.gen(function* () {
+      const path = folder();
+      const settings = yield* store(path);
+      yield* settings.save({
+        botTokens: { 'github.com': Redacted.make('gh-bot-token'), localhost: Redacted.make('b') },
+      });
+      const saved = yield* settings.save({ botTokens: { localhost: null } });
+      expect(Object.keys(saved.botTokens)).toEqual(['github.com']);
+
+      const again = yield* (yield* store(path)).current;
+      expect(secretOf(again.botTokens['github.com'])).toBe('gh-bot-token');
+      for (const text of filesOf(path)) expect(text).not.toContain('gh-bot-token');
+    }),
+  );
+
+  it.effect('marks a token unreadable when the settings key is lost', () =>
+    Effect.gen(function* () {
+      const path = folder();
+      yield* (yield* store(path)).save({ botTokens: { 'github.com': Redacted.make('a') } });
+      rmSync(join(path, 'settings.key'));
+      expect(yield* (yield* store(path)).current).toMatchObject({
+        botTokens: {},
+        unreadableBotTokens: ['github.com'],
+      });
+    }),
+  );
+
+  it.effect("moves the old mission bot token to the Gitea URL's host, once", () =>
+    Effect.gen(function* () {
+      const path = yield* Effect.promise(() => oldFolder({ giteaUrl: 'http://localhost:3000' }));
+      const opened = yield* openInstanceSettings({ folder: path });
+      expect(opened.movedBotToken).toBe('localhost');
+      const current = yield* opened.settings.current;
+      expect(secretOf(current.botTokens['localhost'])).toBe('old-bot-token');
+      const file = JSON.parse(readFileSync(join(path, 'secrets.json'), 'utf-8'));
+      expect(Object.keys(file.secrets)).toEqual(['missionBotToken@localhost']);
+
+      const again = yield* openInstanceSettings({ folder: path });
+      expect(again.movedBotToken).toBeUndefined();
+      expect(secretOf((yield* again.settings.current).botTokens['localhost'])).toBe(
+        'old-bot-token',
+      );
+    }),
+  );
+
+  it.effect("keeps a host's own token over the old one, and drops the old one", () =>
+    Effect.gen(function* () {
+      const path = yield* Effect.promise(() =>
+        oldFolder({ giteaUrl: 'http://localhost:3000' }, { 'missionBotToken@localhost': 'newer' }),
+      );
+      const current = yield* (yield* openInstanceSettings({ folder: path })).settings.current;
+      expect(secretOf(current.botTokens['localhost'])).toBe('newer');
+      const file = JSON.parse(readFileSync(join(path, 'secrets.json'), 'utf-8'));
+      expect(Object.keys(file.secrets)).toEqual(['missionBotToken@localhost']);
+    }),
+  );
+
+  it.effect('leaves the old token alone without a Gitea URL to name its host', () =>
+    Effect.gen(function* () {
+      const path = yield* Effect.promise(() => oldFolder({}));
+      const opened = yield* openInstanceSettings({ folder: path });
+      expect(opened.movedBotToken).toBeUndefined();
+      expect(opened.oldBotTokenLeft).toBe(true);
+      expect((yield* opened.settings.current).botTokens).toEqual({});
+      const file = JSON.parse(readFileSync(join(path, 'secrets.json'), 'utf-8'));
+      expect(Object.keys(file.secrets)).toEqual(['missionBotToken']);
+    }),
+  );
+
+  it.effect('lists the old environment name as one that can be removed', () =>
+    Effect.gen(function* () {
+      const path = folder();
+      yield* openInstanceSettings({ folder: path });
+      const again = yield* openInstanceSettings({
+        folder: path,
+        importFrom: { environment: { COMMS_MISSION_GITEA_TOKEN: 'bot' } },
+      });
+      expect(again.stillSet).toEqual(['COMMS_MISSION_GITEA_TOKEN']);
     }),
   );
 });

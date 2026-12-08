@@ -23,6 +23,8 @@ const setup = (
     values: {},
     secrets: {},
     unreadable: [],
+    botTokens: {},
+    unreadableBotTokens: [],
     problem: undefined,
     ...initial,
   };
@@ -45,7 +47,12 @@ const setup = (
           if (value === null || value === undefined) delete secrets[key];
           else secrets[key] = value;
         }
-        stored = { ...stored, values, secrets, problem: undefined };
+        const botTokens: Record<string, Redacted.Redacted<string>> = { ...stored.botTokens };
+        for (const [host, value] of Object.entries(change.botTokens ?? {})) {
+          if (value === null) delete botTokens[host];
+          else botTokens[host] = value;
+        }
+        stored = { ...stored, values, secrets, botTokens, problem: undefined };
         return stored;
       }),
   });
@@ -80,7 +87,7 @@ describe('InstanceSettingsInbound', () => {
       expect(byKey.get('multiplexer')?.choices).toEqual(['herdr', 'hc']);
       expect(byKey.get('giteaToken')).toMatchObject({ secret: true, status: 'set' });
       expect(byKey.get('brainstormApiKey')?.status).toBe('unreadable');
-      expect(byKey.get('missionBotToken')?.status).toBe('not-set');
+      expect(byKey.has('missionBotToken')).toBe(false);
       expect(JSON.stringify(view)).not.toContain('gitea-secret');
       expect(view).toMatchObject({ restartNeeded: false, canRestart: true });
     }).pipe(Effect.provide(layer));
@@ -143,6 +150,51 @@ describe('InstanceSettingsInbound', () => {
       const error = yield* (yield* InstanceSettingsInbound).restart.pipe(Effect.flip);
       expect(error._tag).toBe('RestartUnavailableError');
       expect(restarts).toEqual([]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("lists the forge hosts with a mission bot token and the Gitea URL's host", () => {
+    const { layer } = setup({
+      values: { giteaUrl: 'http://localhost:3000' },
+      botTokens: { 'github.com': Redacted.make('gh-bot-secret') },
+      unreadableBotTokens: ['gitlab.example.com'],
+    });
+    return Effect.gen(function* () {
+      const view = yield* (yield* InstanceSettingsInbound).botTokens;
+      expect(view.hosts).toEqual([
+        { host: 'github.com', status: 'set' },
+        { host: 'gitlab.example.com', status: 'unreadable' },
+        { host: 'localhost', status: 'not-set' },
+      ]);
+      expect(JSON.stringify(view)).not.toContain('gh-bot-secret');
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect('replaces and removes the mission bot token of a host', () => {
+    const { layer, saved } = setup();
+    return Effect.gen(function* () {
+      const settings = yield* InstanceSettingsInbound;
+      const replaced = yield* settings.replaceBotToken(' GitHub.com ', ' token ');
+      expect(replaced.hosts).toEqual([{ host: 'github.com', status: 'set' }]);
+      const token = saved[0]?.botTokens?.['github.com'];
+      expect(token === null || token === undefined ? undefined : Redacted.value(token)).toBe(
+        'token',
+      );
+      const removed = yield* settings.removeBotToken('github.com');
+      expect(removed.hosts).toEqual([]);
+      expect(saved[1]).toEqual({ botTokens: { 'github.com': null } });
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect('names the host and the token that fail their check, and keeps nothing', () => {
+    const { layer, saved } = setup();
+    return Effect.gen(function* () {
+      const error = yield* (yield* InstanceSettingsInbound)
+        .replaceBotToken('http://github.com', '  ')
+        .pipe(Effect.flip);
+      const issues = error._tag === 'InvalidInputError' ? error.issues : [];
+      expect(issues.map((issue) => issue.field)).toEqual(['host', 'token']);
+      expect(saved).toEqual([]);
     }).pipe(Effect.provide(layer));
   });
 });
