@@ -60,7 +60,7 @@
               },
               "min": 90,
               "content": {
-                "mod": "spaces"
+                "mod": "pocket-sessions"
               }
             },
             {
@@ -75,6 +75,16 @@
               }
             }
           ]
+        },
+        {
+          "id": "resume",
+          "type": "block",
+          "size": {
+            "px": 0
+          },
+          "content": {
+            "mod": "pocket-resume"
+          }
         },
         {
           "id": "sidebar-footer",

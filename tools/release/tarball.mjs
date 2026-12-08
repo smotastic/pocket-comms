@@ -97,8 +97,12 @@ cpSync(join(root, 'apps', 'comms-web', 'dist'), join(stage, 'web'), { recursive:
 cpSync(join(root, 'apps', 'comms-herdr', 'dist', 'herdr-app'), join(stage, 'herdr-app'), {
   recursive: true,
 });
-// `herdr-app check` writes an editor file into the mod it checks; Herdr writes its own.
-rmSync(join(stage, 'herdr-app', 'mods', 'pocket-comms', 'jsconfig.json'), { force: true });
+// `herdr-app check` writes editor files into the mod it checks; Herdr writes its own.
+for (const mod of readdirSync(join(stage, 'herdr-app', 'mods'))) {
+  for (const file of ['jsconfig.json', 'gpui-kit.d.ts']) {
+    rmSync(join(stage, 'herdr-app', 'mods', mod, file), { force: true });
+  }
+}
 chmodSync(join(stage, 'bin', 'pocket-comms'), 0o755);
 writeFileSync(join(stage, 'VERSION'), `${version}\n`);
 // The Claude Code plugin the install connects (ADR 0025) carries the release's version.
@@ -124,6 +128,8 @@ for (const required of [
   'mission/claude-settings.json',
   'claude-plugin/.claude-plugin/marketplace.json',
   'herdr-app/mods/pocket-comms',
+  'herdr-app/mods/pocket-sessions',
+  'herdr-app/mods/pocket-resume',
   'herdr-app/layouts/pocket-comms.json',
   'claude-plugin/plugins/pocket-comms/hooks/hooks.json',
   'node_modules/effect',

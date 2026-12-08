@@ -30,6 +30,26 @@ web app's "Agents · N running" and "N need you". Each working agent lights one 
 each agent that needs you a yellow one, up to five; with no agents the station rests. The hero
 reads Herdr's own agent list, so it needs no server.
 
+## Sessions and resume
+
+The layout brings two more mods from the same build:
+
+- **pocket-sessions** is the sidebar's list, in place of Herdr's own spaces list, under the title
+  Sessions. Each Herdr space has a colored avatar. A space on a worktree shows under the space of
+  its main checkout. After the name, the list shows git only when it is unusual: the git
+  repository's name, a branch other than master or main, and the commits ahead (↑) or behind (↓).
+  A space with more than one tab lists its tabs under it; its chevron folds them. Hover a space
+  for **+**, a new tab in it. Click to switch, right-click for its menu, drag to reorder. With
+  other machines connected, each machine gets a header.
+- **pocket-resume** shows nothing. While Claude Code runs in a terminal of a space, the mod keeps
+  Claude Code's session id. After a reboot, a logout or a herdr-core restart, a lost terminal comes
+  back as a new shell; the mod then types `cd <folder> && claude --resume <id>` into it, with the
+  permission and model flags of the first command, and tells you in a notification. It looks only
+  at terminals on this computer. When you quit Claude Code yourself, it forgets the id.
+
+Only one copy of pocket-resume acts at a time. If one of your own layouts has another resume mod,
+do not show both layouts at once.
+
 The column reads Pocket Comms every 2 seconds while Pi answers and every 15 seconds otherwise,
 and not while the Herdr window is hidden. A call that takes longer than 20 seconds shows that
 Pocket Comms did not answer in time.
@@ -45,8 +65,8 @@ On the Mac, with the host that runs Pocket Comms from its release as `<host>`:
 ssh <host> "~/.local/share/pocket-comms/current/bin/pocket-comms herdr" | tar -xz -C ~/.config/herdr-app
 ```
 
-`pocket-comms herdr` (ADR 0027) writes the mod of the running release as a gzipped tar to stdout:
-`mods/pocket-comms/`, `layouts/pocket-comms.json`, `themes/pocket-neon.json` and
+`pocket-comms herdr` (ADR 0027) writes the mods of the running release as a gzipped tar to stdout:
+`mods/pocket-comms/`, `mods/pocket-sessions/`, `mods/pocket-resume/`, `layouts/pocket-comms.json`, `themes/pocket-neon.json` and
 `backgrounds/pocket-comms/`. The layout's `server` prop is, in this order, `--server <url>`, or the
 host's tailnet name when a Tailscale login is set in Settings. When Herdr runs on the same machine
 as the server, write the files directly with `pocket-comms herdr --to ~/.config/herdr-app`; without
@@ -69,7 +89,7 @@ Then choose the **pocket-comms** layout in Herdr (the command palette's layout s
 settings). To go back, choose your own layout again; `ctrl-alt-shift-escape` always returns to
 Herdr's `main` layout.
 
-To update, run the same command again. To remove it, delete those four paths in
+To update, run the same command again. To remove it, delete those paths in
 `~/.config/herdr-app`.
 
 ## Scenes
@@ -91,7 +111,8 @@ of your own, give the column's block that id.
 ## Check it
 
 - `pnpm nx run comms-herdr:build`, then
-  `herdr-app check apps/comms-herdr/dist/herdr-app/mods/pocket-comms` on a machine with Herdr. A
+  `herdr-app check apps/comms-herdr/dist/herdr-app/mods/<mod>` for `pocket-comms`,
+  `pocket-sessions` and `pocket-resume` on a machine with Herdr. A
   check draws the whole column with an example address and reads nothing.
 - In the running app, `herdr-app status` shows a mod or layout error, and
   `herdr-app shot /tmp/comms.png` saves what the window shows.
