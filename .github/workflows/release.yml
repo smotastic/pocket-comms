@@ -22,6 +22,7 @@ concurrency:
 jobs:
   tarball:
     name: Build and attach the release tarball
+    # Not the `ci` label: the job writes to Gitea, which only the home server's runner reaches.
     runs-on: ubuntu-latest
     env:
       TAG: ${{ github.ref_name }}

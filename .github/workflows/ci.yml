@@ -12,18 +12,21 @@ concurrency:
 
 env:
   NODE_VERSION: '26'
-  # Two jobs share the runner VM's 4 CPUs. Without a bound, each job runs 3 Nx tasks.
+  # A runner can run two jobs at once. Without a bound, each job runs 3 Nx tasks.
   NX_PARALLEL: '2'
 
 # The gate is one job (ADR 0012): one checkout and one install, then `pocket-ci verify` runs every
 # check of the shared CI package `@smotastic/pocket-ci` and reports every failed step at the end.
 # What runs is the package version in the lockfile, so a change to the gate is a dependency bump.
-# Require the status check `CI / verify` on `master`.
+# Require the status check `CI / verify` on `master`. It only builds and tests, so it runs on the
+# runner label `ci`: the home server's runner and the owner's laptop runner both take it
+# (pocket-cloud's `stacks/gitea-runner`). Jobs that write to Gitea, such as the release workflow,
+# stay on `ubuntu-latest`, which only the home server's runner takes.
 
 jobs:
   verify:
     name: verify
-    runs-on: ubuntu-latest
+    runs-on: ci
     permissions:
       contents: read
     steps:
