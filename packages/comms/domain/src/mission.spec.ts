@@ -321,7 +321,7 @@ describe('deploy (spec 036)', () => {
     expect(planetWaitsForOwner(file(other), older.planet)).toBe(false);
     const queuedByDeploy = mission({
       state: 'queued',
-      deploy: { releases: [], step: 0, phase: 'tag', since: 0, backup: true, target: '' },
+      deploy: { releases: [], step: 0, phase: 'tag', since: 0, target: '' },
     });
     expect(planetWaitsForOwner(file(queuedByDeploy), queuedByDeploy.planet)).toBe(true);
   });
@@ -395,7 +395,6 @@ describe('deploy (spec 036)', () => {
       step: 2,
       phase: 'deploy',
       since: 0,
-      backup: false,
       target: 'c1',
       ...overrides,
     });

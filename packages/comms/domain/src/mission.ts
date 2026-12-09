@@ -113,8 +113,6 @@ export interface MissionDeploy {
   readonly since: number;
   /** Since when Gitea has not answered about the release runs, while it does not. */
   readonly unansweredSince?: number | undefined;
-  /** Whether the owner's Deploy asked for the database backup first. */
-  readonly backup: boolean;
   /** The id of the deploy script's run of the release at `step`, once it was started. */
   readonly job?: string | undefined;
   /** The process id of that run, to tell a run that goes on from one that ended (spec 037). */

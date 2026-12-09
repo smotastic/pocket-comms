@@ -350,7 +350,6 @@ export const makeMissions = Effect.gen(function* () {
     mission: Mission,
     releases: ReadonlyArray<PlannedRelease>,
     target: string,
-    backup: boolean,
     byOwner: boolean,
     now: number,
   ): Mission => ({
@@ -363,7 +362,6 @@ export const makeMissions = Effect.gen(function* () {
       step: 0,
       phase: 'ci',
       since: now,
-      backup,
       target,
       ...(byOwner ? { byOwner } : {}),
     },
@@ -416,12 +414,21 @@ export const makeMissions = Effect.gen(function* () {
         return finished(mission, 'not-deployed', failed[0]?.reason ?? 'It does not deploy.', now);
       }
       if (planetWaitsForOwner(file, mission.planet)) {
-        return finished(
+        const waiting = finished(
           mission,
           'awaiting-deploy',
-          `It ships with an earlier change of ${mission.planet} that waits for your Deploy.`,
+          `It merged while an earlier change of ${mission.planet} was not deployed yet.`,
           now,
         );
+        // An owner's Deploy still in the queue plans from master later, so it ships this merge
+        // too: the merge takes its ending, and never waits for a Deploy that has ended.
+        const queuedDeploy = file.missions.find(
+          (each) =>
+            each.planet === mission.planet &&
+            each.state === 'queued' &&
+            each.deploy?.byOwner === true,
+        );
+        return queuedDeploy === undefined ? waiting : { ...waiting, deployWith: queuedDeploy.id };
       }
       const planned = yield* planReleases(file, mission).pipe(
         Effect.catch((error) =>
@@ -442,7 +449,7 @@ export const makeMissions = Effect.gen(function* () {
         case 'Stop':
           return finished(mission, 'awaiting-deploy', planned.plan.reason, now);
         case 'Ship':
-          return releasing(mission, planned.plan.releases, planned.target, false, false, now);
+          return releasing(mission, planned.plan.releases, planned.target, false, now);
       }
     });
 
@@ -770,7 +777,7 @@ export const makeMissions = Effect.gen(function* () {
       if (deploy.job === undefined) {
         const job = `${mission.id}-${deploy.step}`;
         const started = yield* deployer
-          .start({ id: job, app: release.app, version: release.version, backup: deploy.backup })
+          .start({ id: job, app: release.app, version: release.version })
           .pipe(Effect.result);
         if (started._tag === 'Failure') {
           return yield* broken(
@@ -920,7 +927,6 @@ export const makeMissions = Effect.gen(function* () {
             step: 0,
             phase: 'ci',
             since: now,
-            backup: false,
             target: '',
             byOwner: true,
           },
@@ -945,9 +951,8 @@ export const makeMissions = Effect.gen(function* () {
   });
 
   /**
-   * Starts a queued owner's Deploy: plans the releases and ships them, a stop included. The
-   * database is backed up first only when a migration is among them: a breaking change alone needs
-   * the owner's attention, not a backup, and a planet without a database has nothing to back up.
+   * Starts a queued owner's Deploy: plans the releases and ships them, a stop included. It asks
+   * for no backup: the deploy recipe's backup disk is not always there.
    */
   const startOwnerDeploy = (file: MissionsFile, mission: Mission, now: number) =>
     Effect.gen(function* () {
@@ -961,14 +966,7 @@ export const makeMissions = Effect.gen(function* () {
         return finished(mission, 'nothing-to-release', planned.plan.reason, now);
       }
       return {
-        ...releasing(
-          mission,
-          planned.plan.releases,
-          planned.target,
-          planned.plan._tag === 'Stop' && planned.plan.migration,
-          true,
-          now,
-        ),
+        ...releasing(mission, planned.plan.releases, planned.target, true, now),
         startedAt: now,
       } satisfies Mission;
     });

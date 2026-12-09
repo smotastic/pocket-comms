@@ -87,7 +87,7 @@ describe('the deploy script adapter', () => {
         const deploy = yield* DeployOutbound;
         const check = yield* deploy.check('ready');
         const started = yield* deploy
-          .start({ id: 'm-1', app: 'ready', version: '1.0.0', backup: false })
+          .start({ id: 'm-1', app: 'ready', version: '1.0.0' })
           .pipe(Effect.flip);
         return { configured: deploy.configured, check, started };
       }),
@@ -97,14 +97,14 @@ describe('the deploy script adapter', () => {
     expect(outcome.started.reason).toContain('COMMS_DEPLOY_SCRIPT');
   });
 
-  it('runs a deploy detached and reads its result file, with the backup when asked', async () => {
+  it('runs a deploy detached and reads its result file, never with the backup', async () => {
     const script = Option.some(await fakeScript());
     await run(
       script,
       Effect.gen(function* () {
         const deploy = yield* DeployOutbound;
         expect(Option.isNone(yield* deploy.result('m-1'))).toBe(true);
-        yield* deploy.start({ id: 'm-1', app: 'ready', version: '1.2.3', backup: true });
+        yield* deploy.start({ id: 'm-1', app: 'ready', version: '1.2.3' });
       }),
     );
     const result = await waitFor(() =>
@@ -116,9 +116,9 @@ describe('the deploy script adapter', () => {
         }),
       ),
     );
-    expect(result).toEqual({ result: 'deployed', output: 'ready 1.2.3 yes' });
+    expect(result).toEqual({ result: 'deployed', output: 'ready 1.2.3 no' });
     const log = await readFile(join(folder, 'state', 'deploys', 'm-1.log'), 'utf8');
-    expect(log).toContain('deploying ready 1.2.3 backup=yes');
+    expect(log).toContain('deploying ready 1.2.3 backup=no');
   });
 
   it('refuses an id that is not a plain name', async () => {
@@ -128,7 +128,7 @@ describe('the deploy script adapter', () => {
       Effect.gen(function* () {
         const deploy = yield* DeployOutbound;
         return yield* deploy
-          .start({ id: '../x', app: 'ready', version: '1.0.0', backup: false })
+          .start({ id: '../x', app: 'ready', version: '1.0.0' })
           .pipe(Effect.flip);
       }),
     );
@@ -144,7 +144,7 @@ describe('the deploy script adapter', () => {
         Effect.gen(function* () {
           const deploy = yield* DeployOutbound;
           return yield* deploy
-            .start({ id: 'm-2', app: 'ready', version: '1.0.0', backup: false })
+            .start({ id: 'm-2', app: 'ready', version: '1.0.0' })
             .pipe(Effect.flip);
         }),
       );
@@ -164,7 +164,6 @@ describe('the deploy script adapter', () => {
           id: 'm-3',
           app: 'ready',
           version: '1.0.0',
-          backup: false,
         });
         return {
           pid: started.pid,

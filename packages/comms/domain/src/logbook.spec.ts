@@ -138,7 +138,6 @@ describe('missionEntries', () => {
     step: 0,
     phase: 'deploy',
     since: 0,
-    backup: false,
     target: 'abc',
     ...overrides,
   });

@@ -18,8 +18,6 @@ export interface DeployJob {
   readonly id: string;
   readonly app: string;
   readonly version: string;
-  /** Whether the script backs the app's database up first (the owner's Deploy). */
-  readonly backup: boolean;
 }
 
 /** How a run of the deploy script ended, with its output. */

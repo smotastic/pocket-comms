@@ -78,7 +78,7 @@ export const layer = ({ script, stateDir, checkTimeout = 20_000 }: DeployOptions
         }),
     });
 
-  const start = (job: { id: string; app: string; version: string; backup: boolean }) =>
+  const start = (job: { id: string; app: string; version: string }) =>
     Effect.gen(function* () {
       if (Option.isNone(script)) {
         return yield* new DeployError({
@@ -102,17 +102,11 @@ export const layer = ({ script, stateDir, checkTimeout = 20_000 }: DeployOptions
       return yield* Effect.callback<{ readonly pid: number }, DeployError>((resume) => {
         let child: ReturnType<typeof spawn>;
         try {
-          child = spawn(
-            path,
-            [
-              job.app,
-              job.version,
-              ...(job.backup ? ['--backup'] : []),
-              '--result',
-              join(folder, `${job.id}.json`),
-            ],
-            { detached: true, stdio: ['ignore', log, log], env: environment() },
-          );
+          child = spawn(path, [job.app, job.version, '--result', join(folder, `${job.id}.json`)], {
+            detached: true,
+            stdio: ['ignore', log, log],
+            env: environment(),
+          });
         } catch (error) {
           closeSync(log);
           resume(
