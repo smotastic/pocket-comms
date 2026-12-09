@@ -24,8 +24,11 @@ export const Route = createFileRoute('/missions')({
         client={client}
         onBack={() => void navigate({ to: '/' })}
         openId={mission}
+        // Opening adds a history entry, so Back closes the sheet; closing replaces it.
         onOpen={(id) =>
-          void navigate({ search: id === undefined ? {} : { mission: id }, replace: true })
+          void navigate(
+            id === undefined ? { search: {}, replace: true } : { search: { mission: id } },
+          )
         }
       />
     );

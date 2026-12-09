@@ -372,7 +372,8 @@ export const PlanetPage = ({
             missions={
               missions.data === undefined ? undefined : planetMissions(missions.data, planet)
             }
-            error={missions.error?.message}
+            // A failed refresh keeps the missions it read before.
+            error={missions.data === undefined ? missions.error?.message : undefined}
             onOpen={(mission) => onMission(mission.id)}
           />
           {overview.error === null ? null : <Alert>{overview.error.message}</Alert>}
