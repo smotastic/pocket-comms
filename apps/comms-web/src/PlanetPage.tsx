@@ -28,7 +28,13 @@ import type {
   OverviewView,
   TaskCreatedView,
 } from './comms-client.js';
-import { issuesKey, issuesQuery, overviewQuery, planetsQuery } from './comms-queries.js';
+import {
+  issuesKey,
+  issuesQuery,
+  missionsQuery,
+  overviewQuery,
+  planetsQuery,
+} from './comms-queries.js';
 import { CloseIssue } from './CloseIssue.js';
 import { FORGE_NAMES } from './forge-names.js';
 import { SendOnMission } from './SendOnMission.js';
@@ -39,6 +45,8 @@ import { useNow, useOverviewLive } from './live.js';
 import { NewTask } from './NewTask.js';
 import { PreflightCard } from './PreflightCard.js';
 import { filterOverview } from './planet-agents.js';
+import { planetMissions } from './planet-missions.js';
+import { PlanetMissions } from './PlanetMissions.js';
 import { planetHue } from './rows.js';
 import { ago } from './since.js';
 import { StartAgentSheet, type WorktreeToStart } from './StartAgentSheet.js';
@@ -53,6 +61,8 @@ export interface PlanetPageProps {
   readonly onBack: () => void;
   /** Opens the conversation of an agent New task or Implement with Claude started, with a note. */
   readonly onStarted: (ref: string, note: string | undefined) => void;
+  /** Opens a mission's Details in Mission Control (spec 069). */
+  readonly onMission: (id: string) => void;
 }
 
 const updated = (at: number, now: number) => `Updated ${ago(at, now)}`;
@@ -238,11 +248,13 @@ export const PlanetPage = ({
   notice: initialNotice,
   onBack,
   onStarted,
+  onMission,
 }: PlanetPageProps) => {
   useOverviewLive(client);
   const overview = useQuery(overviewQuery(client));
   const planets = useQuery(planetsQuery(client));
   const issues = useQuery(issuesQuery(client, planet));
+  const missions = useQuery(missionsQuery(client));
   const queryClient = useQueryClient();
   const [implementing, setImplementing] = useState<IssueView | undefined>(undefined);
   const [closing, setClosing] = useState<IssueView | undefined>(undefined);
@@ -356,6 +368,14 @@ export const PlanetPage = ({
               <Text>{notice}</Text>
             </div>
           )}
+          <PlanetMissions
+            missions={
+              missions.data === undefined ? undefined : planetMissions(missions.data, planet)
+            }
+            // A failed refresh keeps the missions it read before.
+            error={missions.data === undefined ? missions.error?.message : undefined}
+            onOpen={(mission) => onMission(mission.id)}
+          />
           {overview.error === null ? null : <Alert>{overview.error.message}</Alert>}
           {overview.data === undefined ? (
             overview.isPending ? (

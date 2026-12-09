@@ -22,6 +22,7 @@ export const Route = createFileRoute('/planets/$planet')({
         notice={notice}
         onBack={() => void navigate({ to: '/' })}
         onStarted={openAgent}
+        onMission={(mission) => void navigate({ to: '/missions', search: { mission } })}
       />
     );
   },

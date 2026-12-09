@@ -25,6 +25,7 @@ import type {
   CommsClient,
   IssueListView,
   IssueView,
+  MissionsView,
   OverviewView,
   PreflightView,
   TaskCreatedView,
@@ -32,6 +33,7 @@ import type {
 import {
   issuesKey,
   issuesQuery,
+  missionsQuery,
   otherRepositoriesQuery,
   planetsKey,
   preflightQuery,
@@ -43,6 +45,7 @@ import { IssueCard } from './IssueCard.js';
 import { groupIssues, shownLabels } from './issue-groups.js';
 import { NewTask } from './NewTask.js';
 import { NotificationsRow } from './NotificationsRow.js';
+import { missionCounts, missionCountWords } from './planet-missions.js';
 import { SendOnMission } from './SendOnMission.js';
 
 export interface PlanetsSheetProps {
@@ -62,13 +65,14 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 
 /**
  * The line under a planet's name: its agents, those in Needs you, its open issues and, once
- * known, its preflight (spec 034).
+ * known, its preflight (spec 034) and its unfinished missions by kind (spec 069).
  */
 const detailOf = (
   planet: string,
   overview: OverviewView | undefined,
   issues: IssueListView | undefined,
   preflight: PreflightView | undefined,
+  missions: MissionsView | undefined,
 ) => {
   const agents = [
     ...(overview?.needsYou ?? []),
@@ -80,6 +84,7 @@ const detailOf = (
     ...(waiting === 0 ? [] : [`${waiting} ${waiting === 1 ? 'needs' : 'need'} you`]),
     ...(issues?._tag === 'Listed' ? [plural(issues.issues.length, 'issue', 'issues')] : []),
     ...(preflight === undefined ? [] : [preflight.result === 'go' ? 'Go' : 'No-go']),
+    ...(missions === undefined ? [] : missionCountWords(missionCounts(missions, planet))),
   ].join(' · ');
 };
 
@@ -286,6 +291,7 @@ const PlanetList = ({
   const preflights = useQueries({
     queries: planets.map((planet) => preflightQuery(client, planet)),
   });
+  const missions = useQuery(missionsQuery(client));
   const [expanded, setExpanded] = useState<string | undefined>(undefined);
   const [implementing, setImplementing] = useState<
     { readonly planet: string; readonly issue: IssueView } | undefined
@@ -307,7 +313,7 @@ const PlanetList = ({
           <Disclosure
             key={planet}
             title={planet}
-            detail={detailOf(planet, overview, list?.data, preflights[index]?.data)}
+            detail={detailOf(planet, overview, list?.data, preflights[index]?.data, missions.data)}
             expanded={expanded === planet}
             onExpandedChange={(open) => {
               setExpanded(open ? planet : undefined);

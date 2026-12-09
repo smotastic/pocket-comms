@@ -1,7 +1,7 @@
 import { act, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { RequestError, type OverviewView } from './comms-client.js';
+import { RequestError, type MissionView, type OverviewView } from './comms-client.js';
 import { fakeAgent, fakeClient, renderApp } from './testing.js';
 
 const blocked = fakeAgent({
@@ -26,7 +26,79 @@ const overview: OverviewView = {
 
 const agentsSection = () => screen.findByRole('region', { name: 'Agents' });
 
+const mission = (
+  id: string,
+  number: number,
+  overrides: Partial<MissionView> = {},
+): MissionView => ({
+  id,
+  planet: 'pocket-home',
+  issue: { number, title: `Issue ${number}`, url: `http://g/${number}` },
+  lane: 'hop',
+  state: 'queued',
+  sentAt: number,
+  ...overrides,
+});
+
+const planetMissions = {
+  running: mission('r', 3, { state: 'working' }),
+  queue: [mission('q5', 5), mission('other', 9, { planet: 'app' }), mission('q4', 4)],
+  log: [
+    mission('d2', 2, { state: 'awaiting-deploy', finishedAt: 20 }),
+    mission('done', 1, { state: 'deployed', finishedAt: 30 }),
+  ],
+  newCount: 0,
+};
+
 describe('the planet page', () => {
+  it("shows the planet's unfinished missions first, and opens one in Mission Control (spec 069)", async () => {
+    const { router } = renderApp({
+      client: fakeClient({ overview, missions: planetMissions }).client,
+      path: '/planets/pocket-home',
+    });
+
+    const section = await screen.findByRole('region', { name: 'Missions' });
+    expect(screen.getAllByRole('region')[0]).toBe(section);
+    const rows = await within(section).findAllByRole('button', { name: /Issue/u });
+    expect(rows.map((row) => row.textContent?.match(/Issue \d+/u)?.[0])).toEqual([
+      'Issue 3',
+      'Issue 5',
+      'Issue 4',
+      'Issue 2',
+    ]);
+    expect(within(section).getByText('needs you')).toBeDefined();
+
+    await userEvent.click(rows[1] as Element);
+    expect(router.state.location.pathname).toBe('/missions');
+    expect(router.state.location.search).toEqual({ mission: 'q5' });
+  });
+
+  it('shows no Missions section without unfinished missions (spec 069)', async () => {
+    renderApp({
+      client: fakeClient({
+        overview,
+        missions: { queue: [], log: [mission('done', 1, { state: 'deployed' })], newCount: 0 },
+      }).client,
+      path: '/planets/pocket-home',
+    });
+
+    await agentsSection();
+    expect(screen.queryByRole('region', { name: 'Missions' })).toBeNull();
+  });
+
+  it('says when the missions cannot be read, and shows the rest (spec 069)', async () => {
+    const fake = fakeClient({ overview });
+    const client = {
+      ...fake.client,
+      missions: () => Promise.reject(new RequestError('Mission Control is away.', 503)),
+    };
+    renderApp({ client, path: '/planets/pocket-home' });
+
+    expect(await screen.findByText(/Mission Control is away\./u)).toBeDefined();
+    expect(await agentsSection()).toBeDefined();
+    expect(await screen.findByRole('region', { name: 'Issues' })).toBeDefined();
+  });
+
   it("lists the planet's agents, those that need the owner first", async () => {
     renderApp({ client: fakeClient({ overview }).client, path: '/planets/pocket-home' });
 
