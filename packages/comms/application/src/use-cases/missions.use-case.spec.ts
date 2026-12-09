@@ -726,7 +726,7 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
       expect((yield* service.list).running?.state).toBe('deploying');
       yield* service.advance;
       expect(state.deploy.started).toEqual([
-        { id: `${id}-0`, app: 'pocket-app', version: '0.3.1', backup: false },
+        { id: `${id}-0`, app: 'pocket-app', version: '0.3.1' },
       ]);
       yield* service.advance;
       expect((yield* service.list).running?.id).toBe(id);
@@ -818,7 +818,7 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
           'awaiting-deploy',
         ]);
 
-        // Deploy ships both, with the backup the migration needs.
+        // Deploy ships both, the migration with no backup first.
         yield* service.deploy(second.id);
         yield* service.advance;
         const deploying = (yield* service.list).running;
@@ -830,7 +830,11 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
         });
         yield* service.advance;
         yield* service.advance;
-        expect(state.deploy.started[0]).toMatchObject({ backup: true, version: '0.3.1' });
+        expect(state.deploy.started[0]).toEqual({
+          id: `${id}-0`,
+          app: 'pocket-app',
+          version: '0.3.1',
+        });
         state.deploy.results.set(`${id}-0`, { result: 'deployed', output: '' });
         yield* service.advance;
         const log = (yield* service.list).log;
@@ -854,14 +858,13 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
         yield* service.advance;
         expect(state.bot.calls).toContain('pushTag owner/app app-v0.4.0 c1');
 
-        // No migration, so no backup: a planet without a database deploys too.
         state.tagRuns.set('owner/app release.yml app-v0.4.0', {
           status: 'completed',
           conclusion: 'success',
         });
         yield* service.advance;
         yield* service.advance;
-        expect(state.deploy.started[0]).toMatchObject({ backup: false, version: '0.4.0' });
+        expect(state.deploy.started[0]).toMatchObject({ version: '0.4.0' });
       }).pipe(Effect.scoped, Effect.provide(layer())),
   );
 
@@ -1376,7 +1379,7 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
         yield* service.advance;
         expect((yield* service.list).log.find((each) => each.id === running.id)).toMatchObject({
           state: 'awaiting-deploy',
-          reason: 'It ships with an earlier change of app that waits for your Deploy.',
+          reason: 'It merged while an earlier change of app was not deployed yet.',
         });
 
         // A companion's own failed run does not outlive the Deploy it ships with.
@@ -1397,6 +1400,68 @@ describe('releasing and deploying a merged mission (spec 036)', () => {
         expect(state.bot.calls).toContain('pushTag owner/app app-v0.3.1 c2');
         expect(state.missions.missions.find((each) => each.id === running.id)?.deployWith).toBe(id);
       }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
+  it.effect("ships a merge with the owner's Deploy queued before it, and takes its ending", () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      deploys(state, [{ subject: 'fix: a', files: ['apps/a.ts'] }]);
+      state.commitStatuses.set('owner/app c1', 'failure');
+      const { service, id } = yield* mergedWith(true);
+      yield* service.advance;
+      expect((yield* service.list).log[0]).toMatchObject({ id, state: 'awaiting-deploy' });
+
+      yield* service.send('app', 8, 'hop');
+      yield* service.advance;
+      const running = (yield* service.list).running;
+      if (running?.agent === undefined) return yield* Effect.die('#8 did not start.');
+      // The owner's Deploy waits in the queue while #8 runs.
+      yield* service.deploy(id);
+      agentOf(state, running.agent);
+      state.attachedLists = {
+        s1: [
+          {
+            forge: 'gitea',
+            host: 'gitea',
+            owner: 'owner',
+            name: 'app',
+            number: 13,
+            url: 'http://pr/13',
+            attachedAt: 2,
+          },
+        ],
+      };
+      state.pullRequests.set('owner/app#13', {
+        title: 'fix: b',
+        state: 'merged',
+        url: 'http://pr/13',
+        diff: '',
+        files: [],
+      });
+      yield* service.advance;
+      expect(state.missions.missions.find((each) => each.id === running.id)).toMatchObject({
+        state: 'awaiting-deploy',
+        deployWith: id,
+      });
+
+      // The Deploy fails: #8 takes its ending and waits for nothing.
+      state.commitStatuses.set('owner/app c1', 'success');
+      yield* service.advance;
+      yield* service.advance;
+      state.tagRuns.set('owner/app release.yml app-v0.3.1', {
+        status: 'completed',
+        conclusion: 'success',
+      });
+      yield* service.advance;
+      yield* service.advance;
+      state.deploy.results.set(`${id}-0`, { result: 'failed', output: 'no deploy' });
+      yield* service.advance;
+      const log = (yield* service.list).log;
+      expect(log.find((each) => each.id === running.id)).toMatchObject({
+        state: 'failed',
+        reason: expect.stringContaining('shipped with #7'),
+      });
+    }).pipe(Effect.scoped, Effect.provide(layer())),
   );
 
   it.effect('does not release an app the planet does not allow', () =>
