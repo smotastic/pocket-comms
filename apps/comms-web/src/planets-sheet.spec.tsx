@@ -1,7 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { RequestError, type IssueListView, type IssueView } from './comms-client.js';
+import {
+  RequestError,
+  type IssueListView,
+  type IssueView,
+  type MissionView,
+} from './comms-client.js';
 import { fakeAgent, fakeClient, renderApp } from './testing.js';
 
 const issue = (overrides: Partial<IssueView> & Pick<IssueView, 'number'>): IssueView => ({
@@ -91,6 +96,35 @@ describe('the planets sheet', () => {
     expect(entry(sheet, 'alpha').textContent).toContain('2 agents · 1 needs you');
     expect(entry(sheet, 'alpha').getAttribute('aria-expanded')).toBe('false');
     expect(entry(sheet, 'beta').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it("counts each planet's missions by kind, and nothing for none (spec 069)", async () => {
+    const mission = (id: string, overrides: Partial<MissionView> = {}): MissionView => ({
+      id,
+      planet: 'beta',
+      issue: { number: 1, title: 'A', url: 'http://g/1' },
+      lane: 'hop',
+      state: 'queued',
+      sentAt: 0,
+      ...overrides,
+    });
+    open({
+      missions: {
+        running: mission('r', { state: 'working' }),
+        queue: [mission('q1'), mission('q2')],
+        log: [mission('d', { state: 'awaiting-deploy', finishedAt: 1 })],
+        newCount: 0,
+      },
+    });
+    const sheet = await openSheet();
+
+    await waitFor(() =>
+      expect(entry(sheet, 'beta').textContent).toContain(
+        '1 on a mission · 2 queued · 1 mission needs you',
+      ),
+    );
+    expect(entry(sheet, 'alpha').textContent).not.toContain('mission');
+    expect(entry(sheet, 'alpha').textContent).not.toContain('queued');
   });
 
   it('shows no issue count for a planet without a Gitea remote', async () => {
