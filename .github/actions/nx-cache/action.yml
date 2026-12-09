@@ -6,9 +6,18 @@ description: >
 runs:
   using: composite
   steps:
+    # Nx 23 keeps its cache in ~/.nx/<workspace id>/ unless NX_CACHE_DIRECTORY names a directory;
+    # then the cache and its database are in the checkout's .nx/. Both are saved: the database
+    # indexes the cache, and Nx takes no hit from cache files without it. The database file is
+    # named after the machine ID, which every job container of the runner image shares.
+    - name: Keep the Nx cache in the checkout
+      shell: bash
+      run: echo "NX_CACHE_DIRECTORY=$GITHUB_WORKSPACE/.nx/cache" >> "$GITHUB_ENV"
     - uses: actions/cache@v4
       with:
-        path: .nx/cache
+        path: |
+          .nx/cache
+          .nx/workspace-data/*.db
         key: ${{ runner.os }}-nx-${{ github.job }}-${{ github.sha }}
         restore-keys: |
           ${{ runner.os }}-nx-${{ github.job }}-
