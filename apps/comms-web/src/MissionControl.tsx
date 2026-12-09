@@ -247,6 +247,19 @@ const whyItWaits = (mission: MissionView, missions: readonly MissionView[]): str
   }
 };
 
+/**
+ * Why a release or deploy failed, in the deploy script's own words: the last two lines of its
+ * output, which end with what it did about the failure. Undefined without such output.
+ */
+const failureCause = (mission: MissionView): string | undefined => {
+  if (mission.pausing !== true || mission.output === undefined) return undefined;
+  const lines = mission.output
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !line.startsWith('{'));
+  return lines.length === 0 ? undefined : lines.slice(-2).join(' ');
+};
+
 /** A mission that needs the owner: why it waits, its main action and Details. */
 const NeedsYouCard = ({
   client,
@@ -276,6 +289,7 @@ const NeedsYouCard = ({
       <Text size="sm" tone="muted">
         {whyItWaits(mission, missions)}
       </Text>
+      {failureCause(mission) === undefined ? null : <Text size="sm">{failureCause(mission)}</Text>}
       <Inline gap="xs">
         {mission.state === 'awaiting-deploy' && mission.deployWith === undefined ? (
           <Action
@@ -423,6 +437,13 @@ const MissionSheet = ({
             label="Resume"
             variant="secondary"
             action={() => client.resumeMission(mission.id)}
+          />
+        ) : null}
+        {mission.pausing === true ? (
+          <Action
+            label="Resume"
+            variant="secondary"
+            action={() => client.resumePlanet(mission.planet)}
           />
         ) : null}
         {running && mission.state !== 'releasing' && mission.state !== 'deploying' ? (

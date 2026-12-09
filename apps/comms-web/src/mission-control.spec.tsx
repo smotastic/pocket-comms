@@ -246,6 +246,50 @@ describe('Mission Control (spec 035)', () => {
     expect(within(old).getByText('Fix issue #140.')).toBeDefined();
   });
 
+  it('says why a deploy failed on its card, and resumes from its Details too', async () => {
+    const fake = fakeClient({
+      missions: {
+        queue: [],
+        log: [
+          mission({
+            id: 'b',
+            state: 'failed',
+            planet: 'pocket-learning',
+            pausing: true,
+            fixIssue: 124,
+            versions: ['learning-v0.35.2'],
+            reason: 'The deploy of learning-v0.35.2 failed before it deployed anything.',
+            output: [
+              '{"app":"pocket-learning","ready":true}',
+              'Deploying pocket-learning: POCKET_LEARNING_VERSION 0.35.0 -> 0.35.2.',
+              'Backing up first (scripts/backup.sh).',
+              'Backup disk /Volumes/Ultra Touch is not mounted.',
+              'The backup failed; nothing was deployed.',
+              '',
+            ].join('\n'),
+            issue: issue(116, 'Backup'),
+          }),
+        ],
+        newCount: 0,
+      },
+    });
+    renderApp({ client: fake.client, path: '/missions' });
+
+    const needs = await screen.findByRole('region', { name: 'Needs you' });
+    expect(
+      within(needs).getByText(
+        'Backup disk /Volumes/Ultra Touch is not mounted. The backup failed; nothing was deployed.',
+      ),
+    ).toBeDefined();
+
+    await userEvent.click(within(needs).getByRole('button', { name: 'Details' }));
+    const sheet = screen.getByRole('dialog', { name: 'pocket-learning #116' });
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Resume' }));
+    await waitFor(() =>
+      expect(fake.calls.missionRequests).toEqual(['resume planet pocket-learning']),
+    );
+  });
+
   it("shows only today's log, and the whole log on Show the whole log", async () => {
     const now = Date.now();
     const fake = fakeClient({
