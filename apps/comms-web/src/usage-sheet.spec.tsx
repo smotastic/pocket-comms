@@ -30,7 +30,7 @@ describe("the overview's usage chip (spec 050)", () => {
 
     const chip = await screen.findByRole('button', { name: 'Usage, 5 hours at 42%' });
     expect(chip.textContent).toBe('5h 42%');
-    expect(chip.className).not.toMatch(/warning/iu);
+    expect(chip.getAttribute('data-tone')).toBe('default');
   });
 
   it('shows a usage limit of 80 % or more in the warning tone', async () => {
@@ -39,7 +39,7 @@ describe("the overview's usage chip (spec 050)", () => {
 
     const chip = await screen.findByRole('button', { name: 'Usage, 7 days at 86%' });
     expect(chip.textContent).toBe('7d 86%');
-    expect(chip.className).toMatch(/warning/iu);
+    expect(chip.getAttribute('data-tone')).toBe('warning');
   });
 
   it("shows today's cost when no mission has reported the limits", async () => {

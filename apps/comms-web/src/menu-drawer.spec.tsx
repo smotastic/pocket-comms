@@ -64,7 +64,9 @@ describe("the overview's menu drawer (spec 053)", () => {
     const places = await openMenu('Menu, 2 new missions');
 
     // The kit's Badge, in the accent tone of the Menu button's count.
-    expect(within(places).getByText('2 new').className).toMatch(/badge.*accent/u);
+    const badge = within(places).getByText('2 new');
+    expect(badge.getAttribute('data-slot')).toBe('badge');
+    expect(badge.getAttribute('data-tone')).toBe('accent');
     expect(within(places).getByRole('link', { name: 'Mission Control 2 new' })).toBeTruthy();
   });
 

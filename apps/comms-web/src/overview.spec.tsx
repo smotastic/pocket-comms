@@ -110,7 +110,9 @@ describe('the overview', () => {
     );
     expect(document.querySelectorAll('[data-landmark="relay-station"]')).toHaveLength(1);
     expect(
-      document.querySelector('[data-landmark="relay-station"]')?.closest('[class*="compactMark"]'),
+      document
+        .querySelector('[data-landmark="relay-station"]')
+        ?.closest('[data-slot="page-stage-mark"][data-mark="compact"]'),
     ).not.toBeNull();
     expect(document.querySelector('[data-landmark="constellation"]')).toBeNull();
     expect(header?.querySelector('[data-landmark]')).toBeNull();

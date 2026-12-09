@@ -43,7 +43,7 @@ catalog:
 
   # The installable web app (pocket-factory ADR 0023): the manifest, the app shell and the
   # reachability, shared with the other pocket apps; a change is a bump here.
-  '@smotastic/pocket-pwa': 0.1.0
+  '@smotastic/pocket-pwa': 0.1.1
 
   # Web (React)
   '@types/react': ~19.3.0
@@ -76,8 +76,8 @@ catalog:
   # Tooling
   # The shared CI gates (ADR 0013); a CI change is a bump here.
   '@smotastic/pocket-ci': 0.2.6
-  # Polaris, the shared design system of the pocket apps; a design change is a bump here.
-  '@smotastic/pocket-design': 0.67.0
+  # Vesper, the shared design system of the pocket apps; a design change is a bump here.
+  '@smotastic/pocket-design': 1.0.0
   '@redocly/cli': ~2.55.0
   husky: ^9.1.7
   prettier: ~3.8.4
@@ -118,7 +118,7 @@ minimumReleaseAgeExclude:
   - '@testcontainers/postgresql@12.2.0'
   - testcontainers@12.2.0
   - '@smotastic/pocket-ci@0.2.6'
-  - '@smotastic/pocket-design@0.67.0'
+  - '@smotastic/pocket-design@1.0.0'
   - '@smotastic/pocket-push@0.1.0'
-  - '@smotastic/pocket-pwa@0.1.0'
+  - '@smotastic/pocket-pwa@0.1.1'
   - '@smotastic/pocket-agent@0.4.0 || 0.6.0'
