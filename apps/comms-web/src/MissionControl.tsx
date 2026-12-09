@@ -144,7 +144,7 @@ export const needsOwner = (mission: MissionView): boolean =>
   mission.state === 'waiting' || mission.state === 'awaiting-deploy' || mission.pausing === true;
 
 /** The tone of a row's dot and of its state. */
-const STATE_TONES: Readonly<Record<MissionView['state'], ListRowTone>> = {
+export const STATE_TONES: Readonly<Record<MissionView['state'], ListRowTone>> = {
   queued: 'muted',
   working: 'accent',
   waiting: 'warning',
@@ -167,7 +167,7 @@ const STATE_TONES: Readonly<Record<MissionView['state'], ListRowTone>> = {
 };
 
 /** The states of a mission that runs, whose dot pulses. */
-const RUNNING_STATES: ReadonlySet<MissionView['state']> = new Set([
+export const RUNNING_STATES: ReadonlySet<MissionView['state']> = new Set([
   'working',
   'pull-request',
   'releasing',
@@ -179,7 +179,7 @@ const shortName = (mission: MissionView): string =>
   `${mission.planet.replace(/^pocket-/u, '')} #${mission.issue.number}`;
 
 /** The state of a row in words: its name, and the versions of a deployed mission. */
-const rowState = (mission: MissionView): string => {
+export const rowState = (mission: MissionView): string => {
   const versions = mission.state === 'deployed' ? shippedVersions(mission) : undefined;
   const name = STATE_NAMES[mission.state].toLowerCase();
   return versions === undefined ? name : `${name} ${versions}`;
