@@ -472,15 +472,20 @@ const sameDay = (at: number, now: number): boolean =>
 export const MissionControl = ({
   client,
   onBack,
+  openId,
+  onOpen,
 }: {
   readonly client: CommsClient;
   readonly onBack: () => void;
+  /** The mission whose Details sheet is open, from the address (spec 069). */
+  readonly openId: string | undefined;
+  /** Opens a mission's Details sheet, or closes it with undefined. */
+  readonly onOpen: (id: string | undefined) => void;
 }) => {
   const missions = useQuery(missionsQuery(client));
   const autopilot = useQuery(autopilotQuery(client));
   const now = useNow();
   const marked = useRef(false);
-  const [openId, setOpenId] = useState<string | undefined>(undefined);
   const [wholeLog, setWholeLog] = useState(false);
   const data = missions.data;
   useEffect(() => {
@@ -538,7 +543,7 @@ export const MissionControl = ({
                         mission={mission}
                         missions={all}
                         now={now}
-                        onOpen={() => setOpenId(mission.id)}
+                        onOpen={() => onOpen(mission.id)}
                       />
                     ))
                   )}
@@ -557,7 +562,7 @@ export const MissionControl = ({
                     <RunningCard
                       mission={data.running}
                       now={now}
-                      onOpen={() => setOpenId(data.running?.id)}
+                      onOpen={() => onOpen(data.running?.id)}
                     />
                   )}
                   {data.queue.length === 0 ? null : (
@@ -567,7 +572,7 @@ export const MissionControl = ({
                           key={mission.id}
                           mission={mission}
                           now={now}
-                          onOpen={() => setOpenId(mission.id)}
+                          onOpen={() => onOpen(mission.id)}
                         />
                       ))}
                     </List>
@@ -588,7 +593,7 @@ export const MissionControl = ({
                           key={mission.id}
                           mission={mission}
                           now={now}
-                          onOpen={() => setOpenId(mission.id)}
+                          onOpen={() => onOpen(mission.id)}
                         />
                       ))}
                     </List>
@@ -612,7 +617,7 @@ export const MissionControl = ({
           mission={open}
           running={open.id === data?.running?.id}
           now={now}
-          onClose={() => setOpenId(undefined)}
+          onClose={() => onOpen(undefined)}
         />
       )}
     </>

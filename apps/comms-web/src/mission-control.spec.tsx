@@ -22,6 +22,34 @@ const sectionOrder = () =>
   screen.getAllByRole('region').map((region) => region.getAttribute('aria-label'));
 
 describe('Mission Control (spec 035)', () => {
+  it("opens a mission's Details from its link, and drops the link on Close (spec 069)", async () => {
+    const missions = {
+      queue: [mission({ id: 'q1', issue: issue(5, 'Queued one') })],
+      log: [],
+      newCount: 0,
+    };
+    const { router } = renderApp({
+      client: fakeClient({ missions }).client,
+      path: '/missions?mission=q1',
+    });
+
+    const sheet = await screen.findByRole('dialog', { name: 'pocket-home #5' });
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(router.state.location.search).toEqual({});
+  });
+
+  it('opens Mission Control without a sheet for a mission it does not know (spec 069)', async () => {
+    renderApp({
+      client: fakeClient({ missions: { queue: [mission({ id: 'q1' })], log: [], newCount: 0 } })
+        .client,
+      path: '/missions?mission=unknown',
+    });
+
+    await screen.findByRole('region', { name: 'Now' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('counts the new missions on the start screen and opens Mission Control', async () => {
     const { router } = renderApp({
       client: fakeClient({ missions: { queue: [], log: [], newCount: 3 } }).client,
