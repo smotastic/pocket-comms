@@ -194,6 +194,37 @@ describe('the planets sheet', () => {
     expect(titles(others)).toEqual(['#8 feat: issue list', '#3 Dark mode']);
   });
 
+  it('shows the issues with a queued mission apart, without Implement or Send', async () => {
+    const queued = (id: string, number: number, planet = 'beta'): MissionView => ({
+      id,
+      planet,
+      issue: { number, title: `Issue ${number}`, url: `http://g/${number}` },
+      lane: 'hop',
+      state: 'queued',
+      sentAt: 0,
+    });
+    open({
+      missions: {
+        queue: [queued('q1', 3), queued('q2', 8, 'alpha')],
+        log: [],
+        newCount: 0,
+      },
+    });
+    const sheet = await openSheet();
+    await userEvent.click(entry(sheet, 'beta'));
+
+    const group = await within(sheet).findByRole('region', { name: 'Queued' });
+    expect(within(group).getByRole('heading', { name: 'Queued 1' })).toBeDefined();
+    const three = within(group).getByRole('article', { name: '#3 Dark mode' });
+    expect(three.textContent).toContain('Queued for a mission');
+    expect(within(three).queryByRole('button', { name: 'Implement #3' })).toBeNull();
+    expect(within(three).queryByRole('button', { name: 'Send #3 on a mission' })).toBeNull();
+    expect(within(three).getByRole('button', { name: 'Close #3' })).toBeDefined();
+    // A mission of another planet with the same number leaves this one open.
+    const others = within(sheet).getByRole('region', { name: 'Open' });
+    expect(within(others).getByRole('article', { name: '#8 feat: issue list' })).toBeDefined();
+  });
+
   it('shows no in-progress label on a card', async () => {
     open({
       issues: new Map<string, IssueListView | RequestError>([

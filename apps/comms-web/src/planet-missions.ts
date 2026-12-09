@@ -17,6 +17,14 @@ export const planetMissions = (data: MissionsView, planet: string): readonly Mis
   ...needingOwner(data, planet),
 ];
 
+/** The numbers of a planet's issues with a mission in the mission queue. */
+export const queuedIssues = (data: MissionsView, planet: string): ReadonlySet<number> =>
+  new Set(
+    data.queue
+      .filter((mission) => mission.planet === planet)
+      .map((mission) => mission.issue.number),
+  );
+
 /** How many of a planet's unfinished missions run, are queued and need the owner. */
 export interface MissionCounts {
   readonly running: number;
