@@ -45,7 +45,7 @@ import { IssueCard } from './IssueCard.js';
 import { groupIssues, shownLabels } from './issue-groups.js';
 import { NewTask } from './NewTask.js';
 import { NotificationsRow } from './NotificationsRow.js';
-import { missionCounts, missionCountWords } from './planet-missions.js';
+import { missionCounts, missionCountWords, queuedIssues } from './planet-missions.js';
 import { SendOnMission } from './SendOnMission.js';
 
 export interface PlanetsSheetProps {
@@ -98,6 +98,7 @@ const IssueItem = ({
   planet,
   forge,
   issue,
+  queued,
   asking,
   onAsk,
   onImplement,
@@ -109,6 +110,8 @@ const IssueItem = ({
   /** The planet's forge, as its issue list names it. */
   readonly forge: ForgeKind;
   readonly issue: IssueView;
+  /** Whether the issue has a mission in the mission queue. */
+  readonly queued: boolean;
   /** Whether the card asks to close the issue. */
   readonly asking: boolean;
   /** Starts or cancels the question. */
@@ -126,13 +129,15 @@ const IssueItem = ({
       number={issue.number}
       title={issue.title}
       meta={
-        busy.length === 0
-          ? shownLabels(issue).join(' · ')
-          : `● ${busy.join(', ')} ${busy.length === 1 ? 'is' : 'are'} on it`
+        busy.length !== 0
+          ? `● ${busy.join(', ')} ${busy.length === 1 ? 'is' : 'are'} on it`
+          : queued
+            ? '◌ Queued for a mission'
+            : shownLabels(issue).join(' · ')
       }
       actions={
         <>
-          {busy.length === 0 ? (
+          {busy.length === 0 && !queued ? (
             <>
               <Button
                 size="sm"
@@ -212,6 +217,7 @@ const IssueList = ({
   client,
   planet,
   issues,
+  queued,
   onImplement,
   onSend,
   onClosed,
@@ -219,6 +225,8 @@ const IssueList = ({
   readonly client: CommsClient;
   readonly planet: string;
   readonly issues: UseQueryResult<IssueListView>;
+  /** The numbers of the issues with a mission in the mission queue. */
+  readonly queued: ReadonlySet<number>;
   readonly onImplement: (issue: IssueView) => void;
   readonly onSend: (issue: IssueView) => void;
   readonly onClosed: (number: number) => void;
@@ -242,7 +250,7 @@ const IssueList = ({
     );
   }
   if (list.issues.length === 0) return <Text tone="muted">No open issues.</Text>;
-  const { inProgress, open } = groupIssues(list.issues);
+  const groups = groupIssues(list.issues, queued);
   const group = (title: string, issues: ReadonlyArray<IssueView>) =>
     issues.length === 0 ? null : (
       <section aria-label={title}>
@@ -255,6 +263,7 @@ const IssueList = ({
               planet={planet}
               forge={list.repository.forge}
               issue={issue}
+              queued={queued.has(issue.number)}
               asking={asking === issue.number}
               onAsk={(ask) => setAsking(ask ? issue.number : undefined)}
               onImplement={() => onImplement(issue)}
@@ -268,11 +277,12 @@ const IssueList = ({
         </Stack>
       </section>
     );
-  // The issues being worked on first (spec 015), then the others.
+  // The issues being worked on first (spec 015), then those waiting for a mission, then the others.
   return (
     <Stack gap="md">
-      {group('In progress', inProgress)}
-      {group('Open', open)}
+      {group('In progress', groups.inProgress)}
+      {group('Queued', groups.queued)}
+      {group('Open', groups.open)}
     </Stack>
   );
 };
@@ -334,6 +344,9 @@ const PlanetList = ({
                     client={client}
                     planet={planet}
                     issues={list}
+                    queued={
+                      missions.data === undefined ? new Set() : queuedIssues(missions.data, planet)
+                    }
                     onImplement={(issue) => setImplementing({ planet, issue })}
                     onSend={(issue) => {
                       setNotice(undefined);

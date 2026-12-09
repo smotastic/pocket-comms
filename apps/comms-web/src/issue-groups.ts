@@ -9,10 +9,17 @@ import type { IssueTaskCreatedView, IssueView, TaskCreatedView } from './comms-c
  */
 const IN_PROGRESS_LABEL = 'status/in-progress';
 
-/** The issues in progress and the open others, each in the server's order. */
-export const groupIssues = (issues: ReadonlyArray<IssueView>) => ({
+/**
+ * The issues in progress, those not in progress with a queued mission (by number in `queued`) and
+ * the open others, each in the server's order.
+ */
+export const groupIssues = (
+  issues: ReadonlyArray<IssueView>,
+  queued: ReadonlySet<number> = new Set(),
+) => ({
   inProgress: issues.filter((issue) => issue.inProgress),
-  open: issues.filter((issue) => !issue.inProgress),
+  queued: issues.filter((issue) => !issue.inProgress && queued.has(issue.number)),
+  open: issues.filter((issue) => !issue.inProgress && !queued.has(issue.number)),
 });
 
 /** The labels a row shows: every one but the in-progress label. */
