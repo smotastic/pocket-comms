@@ -83,7 +83,6 @@ const StoredMission = Schema.Struct({
       phase: Schema.Literals(['ci', 'tag', 'build', 'deploy']),
       since: Schema.Number,
       unansweredSince: optional(Schema.Number),
-      backup: Schema.Boolean,
       job: optional(Schema.String),
       pid: optional(Schema.Number),
       byOwner: optional(Schema.Boolean),

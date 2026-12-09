@@ -61,7 +61,6 @@ const file: MissionsFile = {
         step: 0,
         phase: 'deploy',
         since: 7,
-        backup: false,
         job: 'job-1',
         pid: 4242,
         target: 'd5ff0d5',
@@ -151,7 +150,7 @@ const file: MissionsFile = {
       lane: 'hop',
       state: 'releasing',
       sentAt: 16,
-      deploy: { releases: [], step: 0, phase: 'ci', since: 17, backup: false, target: 'abc' },
+      deploy: { releases: [], step: 0, phase: 'ci', since: 17, target: 'abc' },
     },
     {
       id: 'm5',
@@ -181,6 +180,19 @@ describe('the missions file store', () => {
 
       expect(yield* (yield* store(path)).load).toEqual(file);
       expect(statSync(join(path, 'missions.json')).mode & 0o777).toBe(0o600);
+    }),
+  );
+
+  it.effect('loads a deploy stored with the backup it no longer asks for', () =>
+    Effect.gen(function* () {
+      const path = folder();
+      yield* (yield* store(path)).save(file);
+      const stored = JSON.parse(readFileSync(join(path, 'missions.json'), 'utf-8'));
+      const index = file.missions.findIndex((mission) => mission.deploy?.phase === 'ci');
+      stored.missions[index].deploy.backup = true;
+      writeFileSync(join(path, 'missions.json'), JSON.stringify(stored));
+
+      expect(yield* (yield* store(path)).load).toEqual(file);
     }),
   );
 
