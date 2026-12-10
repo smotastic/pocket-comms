@@ -38,6 +38,7 @@ describe('INSTANCE_SETTINGS', () => {
         'COMMS_BRAINSTORM_THINKING',
         'COMMS_DATABASE_URL',
         'COMMS_FLIGHT_ARCHIVE',
+        'COMMS_HOME_LISTENER_PORT',
         'COMMS_MULTIPLEXER',
         'COMMS_PORT',
         'COMMS_PROJECTS_ROOT',
@@ -57,7 +58,7 @@ describe('INSTANCE_SETTINGS', () => {
     const secrets = INSTANCE_SETTINGS.filter((setting) => setting.secret).map((s) => s.key);
     expect(secrets.slice().sort()).toEqual(['brainstormApiKey', 'databaseUrl'].slice().sort());
     const restart = INSTANCE_SETTINGS.filter((setting) => setting.needsRestart).map((s) => s.key);
-    expect(restart.slice().sort()).toEqual(['databaseUrl', 'port'].slice().sort());
+    expect(restart.slice().sort()).toEqual(['databaseUrl', 'homeListenerPort', 'port'].slice().sort());
   });
 });
 
@@ -137,7 +138,12 @@ describe('instanceSettingsOf', () => {
       seedExclusions: [],
       brainstormThinking: 'off',
       piCredentialFile: '/home/me/.pi/agent/auth.json',
+      homeListenerPort: undefined,
     });
+  });
+
+  it('turns the home listener on with its port (spec 070)', () => {
+    expect(instanceSettingsOf({ homeListenerPort: '4431' }, {}, home).homeListenerPort).toBe(4431);
   });
 
   it('reads the stored values and the secrets', () => {
@@ -170,6 +176,16 @@ describe('instanceSettingsOf', () => {
 describe('settingOf', () => {
   it('finds a setting by its key', () => {
     expect(settingOf('port')).toMatchObject({ group: 'access', envName: 'COMMS_PORT' });
+  });
+
+  it('keeps the home listener port in the access group, applied by a restart', () => {
+    expect(settingOf('homeListenerPort')).toMatchObject({
+      group: 'access',
+      kind: { _tag: 'port' },
+      needsRestart: true,
+      secret: false,
+    });
+    expect(settingOf('homeListenerPort').defaultValue).toBeUndefined();
   });
 });
 

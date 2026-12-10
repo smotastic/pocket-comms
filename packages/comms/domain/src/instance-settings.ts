@@ -57,6 +57,13 @@ const DEFINITIONS = {
     needsRestart: true,
   },
   allowedLogin: { group: 'access', kind: { _tag: 'login' }, envName: 'COMMS_ALLOWED_LOGIN' },
+  // The home listener for pocket buddies (spec 070, ADR 0032): off while unset.
+  homeListenerPort: {
+    group: 'access',
+    kind: { _tag: 'port' },
+    envName: 'COMMS_HOME_LISTENER_PORT',
+    needsRestart: true,
+  },
   multiplexer: {
     group: 'machine',
     kind: { _tag: 'choice', choices: MULTIPLEXERS },
@@ -257,6 +264,8 @@ export const validateSetting = (
 export interface InstanceSettings {
   readonly port: number;
   readonly allowedLogin: string | undefined;
+  /** The home listener's port (spec 070); none keeps it off. */
+  readonly homeListenerPort: number | undefined;
   readonly multiplexer: (typeof MULTIPLEXERS)[number];
   readonly herdrSocket: string;
   readonly hcSocket: string;
@@ -304,11 +313,14 @@ export const instanceSettingsOf = (
   const required = (key: InstanceSettingKey): string => read(key) ?? '';
   const list = (key: InstanceSettingKey, separator: string): ReadonlyArray<string> =>
     (read(key) ?? '').split(separator).filter((item) => item !== '');
+  const optionalPort = (value: string | undefined) =>
+    value === undefined ? undefined : Number(value);
   const multiplexer = MULTIPLEXERS.find((name) => name === read('multiplexer')) ?? 'herdr';
   const thinking = THINKING_LEVELS.find((level) => level === read('brainstormThinking')) ?? 'off';
   return {
     port: Number(required('port')),
     allowedLogin: read('allowedLogin'),
+    homeListenerPort: optionalPort(read('homeListenerPort')),
     multiplexer,
     herdrSocket: required('herdrSocket'),
     hcSocket: required('hcSocket'),

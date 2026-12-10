@@ -1,5 +1,6 @@
 import {
   defaultOf,
+  homeListenerPortIssue,
   INSTANCE_SETTINGS,
   InvalidInputError,
   isInstanceSettingKey,
@@ -114,6 +115,17 @@ export const makeInstanceSettings = Effect.gen(function* () {
   const change = (input: InstanceSettingsChangeDto) =>
     Effect.gen(function* () {
       const checked = yield* Effect.fromResult(checkedChange(input));
+      const current = (yield* instanceSettingsOutbound.current).values;
+      // A value given wins, `null` falls back to the default, nothing keeps the current one.
+      const after = (key: 'port' | 'homeListenerPort') => {
+        const given = checked.values?.[key];
+        return given === undefined ? current[key] : (given ?? undefined);
+      };
+      const samePort = homeListenerPortIssue(
+        after('homeListenerPort'),
+        after('port') ?? defaultOf('port', instanceSettingsOutbound.home) ?? '',
+      );
+      if (samePort !== undefined) return yield* new InvalidInputError({ issues: [samePort] });
       return viewOf(yield* instanceSettingsOutbound.save(checked));
     }).pipe(Effect.withSpan('InstanceSettings.change'));
 

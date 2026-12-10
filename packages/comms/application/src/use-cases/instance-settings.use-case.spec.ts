@@ -137,6 +137,24 @@ describe('InstanceSettingsInbound', () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect('refuses a home listener port equal to the main port (spec 070)', () => {
+    const { layer, saved } = setup({ values: { port: '4500' } });
+    return Effect.gen(function* () {
+      const inbound = yield* InstanceSettingsInbound;
+      const error = yield* inbound.change({ values: { homeListenerPort: '4500' } }).pipe(Effect.flip);
+      expect(error._tag === 'InvalidInputError' ? error.issues[0]?.field : error._tag).toBe(
+        'homeListenerPort',
+      );
+      const both = yield* inbound
+        .change({ values: { port: '4431', homeListenerPort: '4431' } })
+        .pipe(Effect.flip);
+      expect(both._tag).toBe('InvalidInputError');
+      expect(saved).toEqual([]);
+      yield* inbound.change({ values: { homeListenerPort: '4431' } });
+      expect(saved).toHaveLength(1);
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect('restarts under a service manager', () => {
     const { layer, restarts } = setup();
     return Effect.gen(function* () {
