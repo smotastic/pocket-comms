@@ -157,4 +157,36 @@ describe("Settings' instance settings", () => {
     );
     await waitFor(() => expect(fake.calls.removedBotTokens).toEqual(['localhost']));
   });
+
+  it('shows the home listener and makes a buddy token shown once, then revokes one (spec 070)', async () => {
+    const fake = open();
+    const user = userEvent.setup();
+
+    expect(
+      await screen.findByText('Home listener: port 4431 on every address of this machine'),
+    ).toBeDefined();
+    expect(screen.getByText('Certificate fingerprint: AB:CD:EF')).toBeDefined();
+    expect(screen.getByText('Buddy token m5-stopwatch: Set')).toBeDefined();
+
+    await user.type(screen.getByLabelText('Name of the new buddy token'), 'm5-desk');
+    await user.click(screen.getByRole('button', { name: 'Make a buddy token' }));
+    await waitFor(() => expect(fake.calls.madeBuddyTokens).toEqual(['m5-desk']));
+    expect(
+      ((await screen.findByLabelText('Buddy token m5-desk, shown once')) as HTMLInputElement).value,
+    ).toBe('new-buddy-secret');
+    expect(await screen.findByText('Buddy token m5-desk: Set')).toBeDefined();
+
+    await user.click(screen.getByRole('button', { name: 'Revoke the buddy token m5-stopwatch' }));
+    await waitFor(() => expect(fake.calls.revokedBuddyTokens).toEqual(['m5-stopwatch']));
+    await waitFor(() => expect(screen.queryByText('Buddy token m5-stopwatch: Set')).toBeNull());
+  });
+
+  it('says the home listener is off without its port', async () => {
+    const fake = fakeClient();
+    fake.state.homeListener = { on: false };
+    renderApp({ client: fake.client, path: '/settings' });
+    expect(
+      await screen.findByText('Home listener: off. Set its port to let pocket buddies deliver.'),
+    ).toBeDefined();
+  });
 });
