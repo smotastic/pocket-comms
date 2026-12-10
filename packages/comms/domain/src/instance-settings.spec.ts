@@ -58,7 +58,9 @@ describe('INSTANCE_SETTINGS', () => {
     const secrets = INSTANCE_SETTINGS.filter((setting) => setting.secret).map((s) => s.key);
     expect(secrets.slice().sort()).toEqual(['brainstormApiKey', 'databaseUrl'].slice().sort());
     const restart = INSTANCE_SETTINGS.filter((setting) => setting.needsRestart).map((s) => s.key);
-    expect(restart.slice().sort()).toEqual(['databaseUrl', 'homeListenerPort', 'port'].slice().sort());
+    expect(restart.slice().sort()).toEqual(
+      ['databaseUrl', 'homeListenerPort', 'port'].slice().sort(),
+    );
   });
 });
 
