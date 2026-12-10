@@ -75,6 +75,10 @@ export {
   MemoryCoreSettingsStoreError,
   InstanceSettingsStoreError,
   RestartUnavailableError,
+  HomeCertificateError,
+  BuddyTokenRefusedError,
+  VoiceMessageTooLargeError,
+  TryAgainLaterError,
   AgentBusyError,
   RepositoryNotFoundError,
   MultiplexerRejectedError,
@@ -264,5 +268,12 @@ export type {
   MadeBuddyTokenDto,
 } from './dto/instance-settings.dto.js';
 export { LocalAccessOutbound } from './ports/local-access.outbound.port.js';
+export { HomeListenerInbound } from './ports/home-listener.inbound.port.js';
+export { DeliveredVoiceMessagesOutbound } from './ports/delivered-voice-messages.outbound.port.js';
+export type { HomeListenerDto, VoiceMessageDeliveredDto } from './dto/home-listener.dto.js';
+export {
+  HomeCertificateOutbound,
+  type HomeCertificate,
+} from './ports/home-certificate.outbound.port.js';
 export { AccessInbound } from './ports/access.inbound.port.js';
 export type { AccessRequest } from './use-cases/access.use-case.js';

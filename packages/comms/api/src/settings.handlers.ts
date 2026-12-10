@@ -1,4 +1,4 @@
-import { InstanceSettingsInbound } from '@pocket-comms/comms-application';
+import { HomeListenerInbound, InstanceSettingsInbound } from '@pocket-comms/comms-application';
 import { CommsApi } from '@pocket-comms/comms-contract';
 import * as Effect from 'effect/Effect';
 import { HttpApiBuilder } from 'effect/http-api';
@@ -11,6 +11,7 @@ export const settingsHandlers = HttpApiBuilder.group(
   'settings',
   Effect.fn(function* (handlers) {
     const instanceSettings = yield* InstanceSettingsInbound;
+    const homeListener = yield* HomeListenerInbound;
 
     return handlers
       .handle('read', () => instanceSettings.read)
@@ -37,6 +38,11 @@ export const settingsHandlers = HttpApiBuilder.group(
             InvalidInputError: problems.invalidInput,
             InstanceSettingsStoreError: problems.instanceSettingsUnavailable,
           }),
+        ),
+      )
+      .handle('homeListener', () =>
+        homeListener.state.pipe(
+          Effect.catchTags({ HomeCertificateError: problems.homeCertificateUnavailable }),
         ),
       )
       .handle('buddyTokens', () => instanceSettings.buddyTokens)

@@ -5,6 +5,7 @@ import {
   buddyTokenNameOf,
   homeListenerPortIssue,
   MAX_VOICE_MESSAGE_BYTES,
+  sameToken,
   validateBuddyTokenName,
   validateVoiceMessageId,
 } from './pocket-buddy.js';
@@ -61,5 +62,14 @@ describe('homeListenerPortIssue', () => {
   it('accepts another port or none', () => {
     expect(homeListenerPortIssue('4431', '4410')).toBeUndefined();
     expect(homeListenerPortIssue(undefined, '4410')).toBeUndefined();
+  });
+});
+
+describe('sameToken', () => {
+  it('matches only the same token', () => {
+    expect(sameToken('abc', 'abc')).toBe(true);
+    expect(sameToken('abd', 'abc')).toBe(false);
+    expect(sameToken('ab', 'abc')).toBe(false);
+    expect(sameToken('', '')).toBe(false);
   });
 });

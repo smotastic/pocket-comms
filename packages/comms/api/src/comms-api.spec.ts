@@ -29,6 +29,7 @@ import {
   MemoryCoreSettingsStoreError,
   MemoryCoreSettingsInbound,
   InstanceSettingsInbound,
+  HomeListenerInbound,
   AccessInbound,
   InstanceSettingsOutbound,
   LocalAccessOutbound,
@@ -215,6 +216,7 @@ const serve = (
   memoryCoreSettings: Partial<MemoryCoreSettingsInbound['Service']> = {},
   instanceSettings: Partial<InstanceSettingsInbound['Service']> = {},
   currentWork: Partial<CurrentWorkInbound['Service']> = {},
+  homeListener: Partial<HomeListenerInbound['Service']> = {},
 ) => {
   const app = HttpRouter.toWebHandler(
     commsServerLayer({
@@ -249,6 +251,7 @@ const serve = (
           Layer.mock(MemoryCoreSettingsInbound, memoryCoreSettings),
           Layer.mock(InstanceSettingsInbound, instanceSettings),
           Layer.mock(CurrentWorkInbound, currentWork),
+          Layer.mock(HomeListenerInbound, homeListener),
           accessLayer,
         ),
       ),
@@ -3428,6 +3431,39 @@ describe('the settings endpoints', () => {
     const deleted = await call('/api/v1/settings/buddy-tokens/m5', { method: 'DELETE' });
     expect(deleted.status).toBe(200);
     expect(revoked).toEqual(['m5']);
+  });
+
+  it("answers the home listener's port and fingerprint (spec 070)", async () => {
+    const call = serve(
+      {},
+      undefined,
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      { state: Effect.succeed({ on: true, port: 4431, fingerprint: 'AB:CD' }) },
+    );
+    const response = await call('/api/v1/settings/home-listener');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ on: true, port: 4431, fingerprint: 'AB:CD' });
   });
 
   it('names a buddy token name that fails its check', async () => {

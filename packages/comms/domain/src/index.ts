@@ -522,6 +522,7 @@ export {
   buddyTokenNameOf,
   homeListenerPortIssue,
   MAX_VOICE_MESSAGE_BYTES,
+  sameToken,
   validateBuddyTokenName,
   validateVoiceMessageId,
 } from './pocket-buddy.js';

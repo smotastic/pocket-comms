@@ -47,3 +47,13 @@ export const homeListenerPortIssue = (
   homePort !== undefined && homePort === mainPort
     ? { field: 'homeListenerPort', message: 'Give a port other than the main port.' }
     : undefined;
+
+/** Whether a token equals a kept one, in a time that does not depend on where they differ. */
+export const sameToken = (given: string, kept: string): boolean => {
+  if (given.length !== kept.length || kept === '') return false;
+  let difference = 0;
+  for (let index = 0; index < kept.length; index += 1) {
+    difference |= given.charCodeAt(index) ^ kept.charCodeAt(index);
+  }
+  return difference === 0;
+};

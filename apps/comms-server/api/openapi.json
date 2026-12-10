@@ -2388,6 +2388,43 @@
         "required": ["type", "title", "status"],
         "type": "object"
       },
+      "HomeListenerView": {
+        "additionalProperties": false,
+        "description": "The home listener for pocket buddies (spec 070, ADR 0032).",
+        "properties": {
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The SHA-256 fingerprint of the home listener's certificate, which the pocket buddy pins.",
+            "examples": ["AB:CD:…"]
+          },
+          "on": {
+            "description": "Whether the home listener port is set; the server opens it after a restart.",
+            "examples": [true],
+            "type": "boolean"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The home listener port, when it is on.",
+            "examples": [4431]
+          }
+        },
+        "required": ["on"],
+        "type": "object"
+      },
       "ImplementIssueRequest": {
         "additionalProperties": false,
         "description": "Implement the issue with Claude in a new worktree on this branch.",
@@ -13086,6 +13123,58 @@
         },
         "security": [],
         "summary": "Revoke a buddy token",
+        "tags": ["Settings"]
+      }
+    },
+    "/api/v1/settings/home-listener": {
+      "get": {
+        "description": "Whether the home listener is on, with its port and the fingerprint of its certificate, made the first time it is asked for. `503` when the certificate cannot be made.",
+        "operationId": "settings.homeListener",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeListenerView"
+                }
+              }
+            },
+            "description": "The home listener for pocket buddies (spec 070, ADR 0032)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Read the home listener",
         "tags": ["Settings"]
       }
     },

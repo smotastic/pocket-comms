@@ -25,6 +25,7 @@ import {
   LogbookInbound,
   TasksInbound,
   InstanceSettingsInbound,
+  HomeListenerInbound,
   AccessInbound,
   logbookStoresLayer,
 } from '@pocket-comms/comms-application';
@@ -56,6 +57,8 @@ import {
   Conversation,
   ServerLifecycle,
   LocalAccess,
+  HomeCertificate,
+  DeliveredVoiceMessages,
 } from '@pocket-comms/comms-infrastructure';
 import { speechSettings } from './config.js';
 import { LiveSettings, reloading } from './live-settings.js';
@@ -327,6 +330,8 @@ export const services = ({
     StatusHistory.layerMemory,
     ServerLifecycle.layer({ port: settings.port, canRestart }),
     LocalAccess.layerFile({ folder: settingsDir }),
+    HomeCertificate.layerFile({ folder: settingsDir }),
+    DeliveredVoiceMessages.layerFile({ folder: stateDir }),
   ).pipe(Layer.provideMerge(LiveSettings.layer(home)));
 };
 
@@ -401,6 +406,7 @@ export const server = ({ webDist, version, ...adapters }: ServerOptions) =>
       UsageInbound.layer,
       InstanceSettingsInbound.layer,
       AccessInbound.layer,
+      HomeListenerInbound.layer,
     ]),
     // The planets, missions and Autopilot stores, as every use case sees them, write the logbook.
     Layer.provideMerge(logbookStoresLayer),

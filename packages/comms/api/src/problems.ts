@@ -526,4 +526,12 @@ export const problems = {
         detail: error.reason,
       }),
     ),
+  homeCertificateUnavailable: (error: { readonly reason: string }) =>
+    Effect.fail(
+      serviceUnavailableProblem({
+        slug: 'home-certificate-unavailable',
+        title: "The home listener's certificate cannot be made",
+        detail: error.reason,
+      }),
+    ),
 };

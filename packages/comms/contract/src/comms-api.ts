@@ -4362,6 +4362,25 @@ export const MadeBuddyToken = Schema.Struct({
   }),
 }).annotate({ identifier: 'MadeBuddyToken', description: 'A new buddy token, shown once.' });
 
+export const HomeListenerView = Schema.Struct({
+  on: Schema.Boolean.annotate({
+    description: 'Whether the home listener port is set; the server opens it after a restart.',
+    examples: [true],
+  }),
+  port: Schema.optional(Schema.Int).annotate({
+    description: 'The home listener port, when it is on.',
+    examples: [4431],
+  }),
+  fingerprint: Schema.optional(Schema.String).annotate({
+    description:
+      "The SHA-256 fingerprint of the home listener's certificate, which the pocket buddy pins.",
+    examples: ['AB:CD:…'],
+  }),
+}).annotate({
+  identifier: 'HomeListenerView',
+  description: 'The home listener for pocket buddies (spec 070, ADR 0032).',
+});
+
 export const LoginLink = Schema.Struct({
   url: Schema.String.annotate({
     description: 'A one-time link, valid for 10 minutes, for a browser on the machine itself.',
@@ -4444,6 +4463,16 @@ const settings = HttpApiGroup.make('settings')
         summary: "Remove the mission bot's token of a host",
         description:
           'Removes the token and answers the list; a host without a token stays as it is. `422` when the host is not a host name. `503` when the settings folder cannot be written.',
+      }),
+    ),
+    HttpApiEndpoint.get('homeListener', '/settings/home-listener', {
+      success: HomeListenerView,
+      error: Problems.ServiceUnavailable,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Read the home listener',
+        description:
+          'Whether the home listener is on, with its port and the fingerprint of its certificate, made the first time it is asked for. `503` when the certificate cannot be made.',
       }),
     ),
     HttpApiEndpoint.get('buddyTokens', '/settings/buddy-tokens', {
