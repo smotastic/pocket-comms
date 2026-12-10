@@ -35,7 +35,11 @@ export const makePlanetRegistry = Effect.gen(function* () {
     };
   });
 
-  const planets = Effect.map(split, (all) => all.planets);
+  /** The registered planets whose folder is below the root; it reads only their folders. */
+  const planets = Effect.gen(function* () {
+    const all = yield* registry;
+    return yield* repositoriesOutbound.named(all.planets.map((planet) => planet.name));
+  });
 
   /** The planet named `name`; only a registered repository below the root is one. */
   const find = Effect.fnUntraced(function* (name: string) {

@@ -631,14 +631,21 @@ export const Planets = Schema.Struct({
     description: 'The planets open in Herdr first, in workspace order, then the others by name.',
     examples: [[{ name: 'pocket-comms', open: true }]],
   }),
-  others: Schema.Array(Schema.String).annotate({
+}).annotate({
+  identifier: 'Planets',
+  description: 'The planets, the registered repositories work can start in.',
+});
+
+export const OtherRepositories = Schema.Struct({
+  repositories: Schema.Array(Schema.String).annotate({
     description:
       'The git repositories below the repositories root that are not planets, by folder name.',
     examples: [['setup']],
   }),
 }).annotate({
-  identifier: 'Planets',
-  description: 'The planets, and the repositories that could be registered as one.',
+  identifier: 'OtherRepositories',
+  description:
+    'The repositories that could be registered as a planet; reading them reads every folder below the root.',
 });
 
 const AUTONOMY_LEVELS = ['manual', 'missions', 'autopilot'] as const;
@@ -784,7 +791,7 @@ export const AllowAppsRequest = Schema.Struct({
 
 export const RegisterPlanetRequest = Schema.Struct({
   name: Schema.String.check(Schema.isPattern(/^[^/]{1,200}$/u)).annotate({
-    description: 'The folder name of a repository of `others` in `GET /planets`.',
+    description: 'The folder name of a repository of `GET /other-repositories`.',
     examples: ['setup'],
   }),
 }).annotate({ identifier: 'RegisterPlanetRequest', description: 'The repository to register.' });
@@ -1978,7 +1985,17 @@ const planets = HttpApiGroup.make('planets')
       OpenApi.annotations({
         summary: 'List the planets',
         description:
-          'The planets, the registered git repositories below the repositories root that work can start in, and the other repositories there.',
+          'The planets, the registered git repositories below the repositories root that work can start in. It reads only their folders.',
+      }),
+    ),
+    HttpApiEndpoint.get('others', '/other-repositories', {
+      success: OtherRepositories,
+      error: Problems.ServiceUnavailable,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'List the other repositories',
+        description:
+          'The git repositories below the repositories root that are not planets, which Register makes a planet. It reads every folder below the root, so the app asks for it only when the owner opens the list.',
       }),
     ),
     HttpApiEndpoint.post('register', '/planets', {

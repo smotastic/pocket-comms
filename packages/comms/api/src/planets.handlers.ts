@@ -17,6 +17,7 @@ export const planetsHandlers = HttpApiBuilder.group(
           Effect.catchTags({ MultiplexerUnavailableError: problems.herdrUnavailable }),
         ),
       )
+      .handle('others', () => planetsInbound.others)
       .handle('register', ({ payload }) =>
         planetsInbound.register(payload.name).pipe(
           Effect.catchTags({

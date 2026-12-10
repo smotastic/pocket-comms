@@ -31,6 +31,7 @@ export type { SpeechDto } from './dto/speech.dto.js';
 export type { FlightArchiveDto } from './dto/flight-archive.dto.js';
 export type {
   CreateTaskInput,
+  OtherRepositoriesDto,
   PlanetDto,
   PlanetsDto,
   PreflightDto,

@@ -2,7 +2,7 @@ import type { AutonomyLevel, InvalidInputError } from '@pocket-comms/comms-domai
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import type { PlanetsDto, PreflightDto } from '../dto/task.dto.js';
+import type { OtherRepositoriesDto, PlanetsDto, PreflightDto } from '../dto/task.dto.js';
 import type {
   ForgeNotSupportedError,
   MultiplexerUnavailableError,
@@ -21,6 +21,8 @@ export class PlanetsInbound extends Context.Service<
   PlanetsInbound,
   {
     readonly list: Effect.Effect<PlanetsDto, MultiplexerUnavailableError>;
+    /** The repositories below the root that are not planets; it reads every folder there. */
+    readonly others: Effect.Effect<OtherRepositoriesDto>;
     readonly register: (
       name: string,
     ) => Effect.Effect<void, PlanetExistsError | RepositoryNotFoundError | PlanetsStoreError>;

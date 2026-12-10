@@ -131,15 +131,23 @@ describe('the tasks requests', () => {
     vi.stubGlobal('fetch', fetch);
   });
 
-  it('lists the planets and the other repositories', async () => {
+  it('lists the planets', async () => {
     fetch.mockImplementation(async () =>
-      answer(200, { planets: [{ name: 'pocket-comms', open: true }], others: ['setup'] }),
+      answer(200, { planets: [{ name: 'pocket-comms', open: true }] }),
     );
 
     expect(await makeCommsClient('http://app').planets()).toEqual({
       planets: [{ name: 'pocket-comms', open: true }],
-      others: ['setup'],
     });
+  });
+
+  it('lists the other repositories with a request of their own', async () => {
+    fetch.mockImplementation(async () => answer(200, { repositories: ['setup'] }));
+
+    expect(await makeCommsClient('http://app').otherRepositories()).toEqual({
+      repositories: ['setup'],
+    });
+    expect(String(fetch.mock.calls[0]?.[0])).toBe('http://app/api/v1/other-repositories');
   });
 
   it('reads a preflight with a check this app does not know yet', async () => {
