@@ -16,6 +16,7 @@ import { missionsHandlers } from './missions.handlers.js';
 import { planetsHandlers } from './planets.handlers.js';
 import { tasksHandlers } from './tasks.handlers.js';
 import { healthLayer } from './health.handlers.js';
+import { buddyAccessLayer, homeHandlers } from './home.handlers.js';
 import { imageSweepLayer, imagesHandlers } from './images.handlers.js';
 import { accessGuard, loginRoute, ownerAccessLayer } from './access.js';
 import { accessHandlers } from './access.handlers.js';
@@ -68,8 +69,10 @@ export const commsApiLayer = () =>
       usageHandlers,
       settingsHandlers,
       accessHandlers,
+      homeHandlers,
     ]),
     Layer.provide(ownerAccessLayer),
+    Layer.provide(buddyAccessLayer),
     Layer.provide(validationMiddlewareLayer),
   );
 

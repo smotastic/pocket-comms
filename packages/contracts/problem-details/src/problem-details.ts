@@ -43,6 +43,11 @@ export class ForbiddenProblem extends Schema.Error<ForbiddenProblem>('ForbiddenP
   { httpApiStatus: 403, description: 'The caller may not use this service.' },
 ) {}
 
+export class UnauthorizedProblem extends Schema.Error<UnauthorizedProblem>('UnauthorizedProblem')(
+  { type, title, status: status(401), detail, instance },
+  { httpApiStatus: 401, description: 'The request has no valid credential.' },
+) {}
+
 export class NotFoundProblem extends Schema.Error<NotFoundProblem>('NotFoundProblem')(
   { type, title, status: status(404), detail, instance },
   { httpApiStatus: 404, description: 'The resource does not exist.' },
@@ -68,6 +73,13 @@ export class PreconditionRequiredProblem extends Schema.Error<PreconditionRequir
 )(
   { type, title, status: status(428), detail, instance },
   { httpApiStatus: 428, description: 'The request needs an If-Match header.' },
+) {}
+
+export class PayloadTooLargeProblem extends Schema.Error<PayloadTooLargeProblem>(
+  'PayloadTooLargeProblem',
+)(
+  { type, title, status: status(413), detail, instance },
+  { httpApiStatus: 413, description: 'The request body is too large; do not send it again.' },
 ) {}
 
 export class ServiceUnavailableProblem extends Schema.Error<ServiceUnavailableProblem>(
@@ -110,12 +122,14 @@ const asProblemJson = HttpApiSchema.asJson({ contentType: 'application/problem+j
 
 /** The problem classes as endpoint error schemas, served as `application/problem+json`. */
 export const Problems = {
+  Unauthorized: UnauthorizedProblem.pipe(asProblemJson),
   Forbidden: ForbiddenProblem.pipe(asProblemJson),
   NotFound: NotFoundProblem.pipe(asProblemJson),
   Conflict: ConflictProblem.pipe(asProblemJson),
   PreconditionFailed: PreconditionFailedProblem.pipe(asProblemJson),
   PreconditionRequired: PreconditionRequiredProblem.pipe(asProblemJson),
   Validation: ValidationProblem.pipe(asProblemJson),
+  PayloadTooLarge: PayloadTooLargeProblem.pipe(asProblemJson),
   ServiceUnavailable: ServiceUnavailableProblem.pipe(asProblemJson),
 };
 

@@ -3466,6 +3466,51 @@ describe('the settings endpoints', () => {
     expect(await response.json()).toEqual({ on: true, port: 4431, fingerprint: 'AB:CD' });
   });
 
+  it('refuses a voice message on the main server with a buddy token alone (spec 070)', async () => {
+    const delivered: Array<string> = [];
+    const call = serve(
+      {},
+      undefined,
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {
+        deliver: (_token, id) =>
+          Effect.sync(() => {
+            delivered.push(id);
+            return { delivered: true as const };
+          }),
+      },
+    );
+    const response = await call('/home/v1/voice-messages/0b6e2f4a-9c1d-4e8b-a7f3-2d5c6b1a9e00', {
+      method: 'PUT',
+      login: null,
+      headers: { 'content-type': 'audio/wav', authorization: 'Bearer buddy-token' },
+      body: new Uint8Array([1, 2, 3]),
+    });
+    expect(response.status).toBe(403);
+    expect(delivered).toEqual([]);
+  });
+
   it('names a buddy token name that fails its check', async () => {
     const call = withSettings({
       makeBuddyToken: () =>

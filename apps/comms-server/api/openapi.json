@@ -5025,6 +5025,39 @@
         ],
         "type": "string"
       },
+      "PayloadTooLargeProblemEncoded": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "description": "An explanation of this occurrence of the problem.",
+            "examples": ["No bookmark has the id 0192f3a1-7b2c-7d3e-8f40-123456789abc."],
+            "type": "string"
+          },
+          "instance": {
+            "description": "A URI reference that identifies this occurrence of the problem.",
+            "examples": ["/api/v1/bookmarks/0192f3a1-7b2c-7d3e-8f40-123456789abc"],
+            "type": "string"
+          },
+          "status": {
+            "description": "The HTTP status code of this response.",
+            "enum": [413],
+            "examples": [413],
+            "type": "number"
+          },
+          "title": {
+            "description": "A short summary of the problem type. It is the same for every occurrence.",
+            "examples": ["Bookmark not found"],
+            "type": "string"
+          },
+          "type": {
+            "description": "A URN that identifies the problem type. Clients branch on this value.",
+            "examples": ["urn:pocket-comms:problem:bookmark-not-found"],
+            "type": "string"
+          }
+        },
+        "required": ["type", "title", "status"],
+        "type": "object"
+      },
       "Planet": {
         "additionalProperties": false,
         "description": "A git repository the owner registered: work can start in it (spec 034).",
@@ -6437,6 +6470,39 @@
         "required": ["text"],
         "type": "object"
       },
+      "UnauthorizedProblemEncoded": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "description": "An explanation of this occurrence of the problem.",
+            "examples": ["No bookmark has the id 0192f3a1-7b2c-7d3e-8f40-123456789abc."],
+            "type": "string"
+          },
+          "instance": {
+            "description": "A URI reference that identifies this occurrence of the problem.",
+            "examples": ["/api/v1/bookmarks/0192f3a1-7b2c-7d3e-8f40-123456789abc"],
+            "type": "string"
+          },
+          "status": {
+            "description": "The HTTP status code of this response.",
+            "enum": [401],
+            "examples": [401],
+            "type": "number"
+          },
+          "title": {
+            "description": "A short summary of the problem type. It is the same for every occurrence.",
+            "examples": ["Bookmark not found"],
+            "type": "string"
+          },
+          "type": {
+            "description": "A URN that identifies the problem type. Clients branch on this value.",
+            "examples": ["urn:pocket-comms:problem:bookmark-not-found"],
+            "type": "string"
+          }
+        },
+        "required": ["type", "title", "status"],
+        "type": "object"
+      },
       "UploadedImage": {
         "additionalProperties": false,
         "description": "The uploaded image, by the id a prompt attaches it with.",
@@ -6516,9 +6582,28 @@
         },
         "required": ["type", "title", "status", "errors"],
         "type": "object"
+      },
+      "VoiceMessageDelivered": {
+        "additionalProperties": false,
+        "description": "A delivered voice message.",
+        "properties": {
+          "delivered": {
+            "description": "The voice message is in the brainstorm, now or from an earlier delivery.",
+            "enum": [true],
+            "examples": [true],
+            "type": "boolean"
+          }
+        },
+        "required": ["delivered"],
+        "type": "object"
       }
     },
-    "securitySchemes": {}
+    "securitySchemes": {
+      "buddyToken": {
+        "scheme": "Bearer",
+        "type": "http"
+      }
+    }
   },
   "info": {
     "description": "Read and drive the owner's Herdr coding agents from the phone.",
@@ -13656,6 +13741,107 @@
         "summary": "Read the usage",
         "tags": ["Usage"]
       }
+    },
+    "/home/v1/voice-messages/{id}": {
+      "put": {
+        "description": "The home listener only (ADR 0032). Makes the transcription and sends it to the brainstorm, once per id: a delivered id is answered `201` again without sending it twice. `401` without a valid buddy token; `403` on the main server, which lets in only the owner. `413` for a voice message over 2 minutes; do not send it again. `503` with `Retry-After` when the speech service or the brainstorm cannot take it now; send it again later.",
+        "operationId": "home.deliverVoiceMessage",
+        "parameters": [
+          {
+            "description": "The id the pocket buddy gave the voice message: a UUID.",
+            "example": "0b6e2f4a-9c1d-4e8b-a7f3-2d5c6b1a9e00",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The id the pocket buddy gave the voice message: a UUID.",
+              "examples": ["0b6e2f4a-9c1d-4e8b-a7f3-2d5c6b1a9e00"],
+              "maxLength": 36,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "audio/wav": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceMessageDelivered"
+                }
+              }
+            },
+            "description": "A delivered voice message."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedProblemEncoded"
+                }
+              }
+            },
+            "description": "The request has no valid credential."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayloadTooLargeProblemEncoded"
+                }
+              }
+            },
+            "description": "The request body is too large; do not send it again."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [
+          {
+            "buddyToken": []
+          }
+        ],
+        "summary": "Deliver a voice message",
+        "tags": ["Home listener"]
+      }
     }
   },
   "security": [],
@@ -13755,6 +13941,10 @@
     {
       "description": "Login links for the machine itself (ADR 0029).",
       "name": "Access"
+    },
+    {
+      "description": "Pocket buddies deliver voice messages on the home listener (spec 070).",
+      "name": "Home listener"
     }
   ]
 }

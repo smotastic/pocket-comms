@@ -2,9 +2,11 @@ import {
   ConflictProblem,
   ForbiddenProblem,
   NotFoundProblem,
+  PayloadTooLargeProblem,
   PreconditionFailedProblem,
   PreconditionRequiredProblem,
   ServiceUnavailableProblem,
+  UnauthorizedProblem,
   ValidationMiddleware,
   ValidationProblem,
 } from '@pocket-comms/contracts-problem-details';
@@ -44,6 +46,12 @@ export const preconditionRequiredProblem = (input: ProblemInput) =>
 
 export const forbiddenProblem = (input: ProblemInput) =>
   new ForbiddenProblem({ ...members(input), status: 403 });
+
+export const unauthorizedProblem = (input: ProblemInput) =>
+  new UnauthorizedProblem({ ...members(input), status: 401 });
+
+export const payloadTooLargeProblem = (input: ProblemInput) =>
+  new PayloadTooLargeProblem({ ...members(input), status: 413 });
 
 export const serviceUnavailableProblem = (input: ProblemInput) =>
   new ServiceUnavailableProblem({ ...members(input), status: 503 });

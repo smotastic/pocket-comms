@@ -3,11 +3,13 @@ export {
   FieldError,
   ForbiddenProblem,
   NotFoundProblem,
+  PayloadTooLargeProblem,
   PreconditionFailedProblem,
   PreconditionRequiredProblem,
   ProblemDetails,
   Problems,
   ServiceUnavailableProblem,
+  UnauthorizedProblem,
   ValidationMiddleware,
   ValidationProblem,
 } from './problem-details.js';
