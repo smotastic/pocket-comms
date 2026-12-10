@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it } from '@effect/vitest';
 import { HomeListenerInbound } from '@pocket-comms/comms-application';
+import { MAX_VOICE_MESSAGE_BYTES } from '@pocket-comms/comms-domain';
 import { HomeCertificate } from '@pocket-comms/comms-infrastructure';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
 import * as Scope from 'effect/Scope';
 import { request } from 'node:https';
-import { createServer } from 'node:net';
+import { createServer, type Server } from 'node:net';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -103,7 +104,62 @@ const get = (port: number, path: string) =>
     req.end();
   });
 
+/** A PUT of `body` with the good token over HTTPS that trusts any certificate. */
+const put = (port: number, body: Buffer, chunked = false) =>
+  new Promise<{ status: number }>((resolve, reject) => {
+    const req = request(
+      {
+        host: '127.0.0.1',
+        port,
+        method: 'PUT',
+        path: `/home/v1/voice-messages/${ID}`,
+        headers: {
+          authorization: 'Bearer good-token',
+          'content-type': 'audio/wav',
+          ...(chunked ? { 'transfer-encoding': 'chunked' } : {}),
+        },
+        rejectUnauthorized: false,
+      },
+      (response) => {
+        response.resume();
+        response.on('end', () => resolve({ status: response.statusCode ?? 0 }));
+      },
+    );
+    // The server may answer and close before it reads the whole body.
+    req.on('error', (error: NodeJS.ErrnoException) =>
+      error.code === 'EPIPE' || error.code === 'ECONNRESET' ? undefined : reject(error),
+    );
+    req.end(body);
+  });
+
 describe('the home listener server (spec 070)', () => {
+  it('answers 413 to a voice message far over the limit, so the pocket buddy does not retry', async () => {
+    const port = await freePort();
+    const { delivered } = await start(port);
+    const response = await put(port, Buffer.alloc(MAX_VOICE_MESSAGE_BYTES + 256 * 1024));
+    expect(response.status).toBe(413);
+    expect(delivered).toEqual([]);
+  });
+
+  it('answers 411 to a voice message without its length', async () => {
+    const port = await freePort();
+    const { delivered } = await start(port);
+    expect((await put(port, Buffer.from('RIFF'), true)).status).toBe(411);
+    expect(delivered).toEqual([]);
+  });
+
+  it('keeps the app running when its port is taken', async () => {
+    const port = await freePort();
+    const taken: Server = await new Promise((resolve) => {
+      const server = createServer().listen(port, '0.0.0.0', () => resolve(server));
+    });
+    try {
+      await expect(start(port)).resolves.toBeDefined();
+    } finally {
+      await new Promise((resolve) => taken.close(resolve));
+    }
+  });
+
   it('opens no port without a home listener port', async () => {
     const port = await freePort();
     await start(undefined);

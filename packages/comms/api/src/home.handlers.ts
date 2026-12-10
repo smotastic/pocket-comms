@@ -12,7 +12,7 @@ import {
   HttpServerResponse,
 } from 'effect/http';
 import { HttpApiBuilder } from 'effect/http-api';
-import { validationMiddlewareLayer } from '@pocket-comms/backend-shared/http';
+import { problemType, validationMiddlewareLayer } from '@pocket-comms/backend-shared/http';
 import { problems } from './problems.js';
 
 // The home listener (spec 070, ADR 0032): pocket buddies deliver voice messages with a buddy
@@ -70,15 +70,45 @@ const retryAfter = HttpRouter.middleware(
   { global: true },
 );
 
-/** Room above the limit, so a slightly larger voice message gets its `413` from the rules. */
+/** The most bytes the home listener reads of a body: room above the limit for the rules' `413`. */
+const MAX_HOME_BODY_BYTES = MAX_VOICE_MESSAGE_BYTES + 64 * 1024;
+
+const problemResponse = (status: number, slug: string, title: string, detail: string) =>
+  HttpServerResponse.jsonUnsafe(
+    { type: problemType(slug), title, status, detail },
+    { status, contentType: 'application/problem+json' },
+  );
+
+/**
+ * A body must say its length, and a length far over the limit is refused before a byte is read:
+ * a body the server stopped reading would leave the pocket buddy waiting for an answer.
+ */
 const homeBodyLimit = HttpRouter.middleware(
   (httpEffect) =>
-    httpEffect.pipe(
-      Effect.provideService(
-        HttpIncomingMessage.MaxBodySize,
-        ByteSize.bytes(MAX_VOICE_MESSAGE_BYTES + 64 * 1024),
-      ),
-    ),
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      if (request.method !== 'PUT') return yield* httpEffect;
+      const length = request.headers['content-length'];
+      if (length === undefined || !/^\d+$/u.test(length)) {
+        return problemResponse(
+          411,
+          'voice-message-length-required',
+          'The voice message has no length',
+          'Send the voice message with a Content-Length header.',
+        );
+      }
+      if (Number(length) > MAX_HOME_BODY_BYTES) {
+        return problemResponse(
+          413,
+          'voice-message-too-large',
+          'The voice message is too large',
+          `A voice message may have at most ${MAX_VOICE_MESSAGE_BYTES} bytes; do not send it again.`,
+        );
+      }
+      return yield* httpEffect.pipe(
+        Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.bytes(MAX_HOME_BODY_BYTES)),
+      );
+    }),
   { global: true },
 );
 

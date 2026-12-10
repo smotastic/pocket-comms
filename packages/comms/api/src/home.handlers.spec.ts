@@ -41,6 +41,8 @@ const put = (
   method: 'PUT',
   headers: {
     'content-type': 'audio/wav',
+    // A web Request leaves the length out; a pocket buddy over HTTP always sends it.
+    'content-length': String(body.byteLength),
     ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
   },
   body,

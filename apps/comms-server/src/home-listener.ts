@@ -1,5 +1,6 @@
 import { NodeHttpServer } from '@effect/platform-node';
 import { HomeCertificateOutbound, HomeListenerInbound } from '@pocket-comms/comms-application';
+import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import { homeServerLayer } from '@pocket-comms/comms-api';
 import * as Effect from 'effect/Effect';
@@ -44,6 +45,16 @@ export const homeListener = (port: number | undefined) =>
             ),
           );
         }).pipe(
+          // A taken port or a failed start keeps the home listener off; the app still runs.
+          Effect.map(
+            Layer.catchCause((cause) =>
+              Layer.effectDiscard(
+                Effect.logError('The home listener stays off: it cannot listen.').pipe(
+                  Effect.annotateLogs({ port, cause: Cause.pretty(cause) }),
+                ),
+              ),
+            ),
+          ),
           // Without its certificate the home listener stays off; the app still runs.
           Effect.catchTag('HomeCertificateError', ({ reason }) =>
             Effect.logError('The home listener stays off: its certificate cannot be made.').pipe(
