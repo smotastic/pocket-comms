@@ -362,6 +362,8 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     chats: [] as Array<[string, string]>,
     seen: [] as Array<string>,
     registered: [] as Array<string>,
+    /** How often the other repositories were read. */
+    otherRepositoryReads: 0,
     /** Every send on a mission, as `<planet> #<number> <lane>`. */
     sentMissions: [] as Array<string>,
     /** Every chosen level, as `<planet> <level>`. */
@@ -505,7 +507,11 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     seen: async (ref) => {
       calls.seen.push(ref);
     },
-    planets: async () => ({ planets: state.planets, others: state.others }),
+    planets: async () => ({ planets: state.planets }),
+    otherRepositories: async () => {
+      calls.otherRepositoryReads += 1;
+      return { repositories: state.others };
+    },
     registerPlanet: async (name) => {
       calls.registered.push(name);
       state.others = state.others.filter((other) => other !== name);

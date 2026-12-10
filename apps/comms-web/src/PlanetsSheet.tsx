@@ -34,6 +34,7 @@ import {
   issuesKey,
   issuesQuery,
   missionsQuery,
+  otherRepositoriesKey,
   otherRepositoriesQuery,
   planetsKey,
   preflightQuery,
@@ -411,42 +412,65 @@ const PlanetList = ({
   );
 };
 
-/** The repositories below the root that are not planets, each with Register (spec 034). */
-const OtherRepositories = ({ client }: { readonly client: CommsClient }) => {
+/** The other repositories with Register each; mounted only while open, so it reads them then. */
+const OtherRepositoryList = ({ client }: { readonly client: CommsClient }) => {
   const queryClient = useQueryClient();
   const others = useQuery(otherRepositoriesQuery(client));
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const register = useMutation({
     mutationFn: (name: string) => client.registerPlanet(name),
     onMutate: () => setFailure(undefined),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: planetsKey }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: planetsKey }),
+        queryClient.invalidateQueries({ queryKey: otherRepositoriesKey }),
+      ]),
     onError: (error) => setFailure(error.message),
   });
-  if (others.data === undefined || others.data.length === 0) return null;
+  if (others.error !== null) return <Alert>{others.error.message}</Alert>;
+  if (others.data === undefined) return <Text tone="muted">Loading the repositories…</Text>;
+  if (others.data.length === 0) return <Text tone="muted">No other repositories.</Text>;
+  return (
+    <Stack gap="xs">
+      {failure === undefined ? null : <Alert>{failure}</Alert>}
+      {others.data.map((name) => (
+        <ItemRow
+          key={name}
+          actions={
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label={`Register ${name}`}
+              disabled={register.isPending}
+              onClick={() => register.mutate(name)}
+            >
+              Register
+            </Button>
+          }
+        >
+          <Text>{name}</Text>
+        </ItemRow>
+      ))}
+    </Stack>
+  );
+};
+
+/**
+ * The repositories below the root that are not planets (spec 034), collapsed: the server reads
+ * every folder below the root for them, so they are read only once the owner opens them.
+ */
+const OtherRepositories = ({ client }: { readonly client: CommsClient }) => {
+  const [expanded, setExpanded] = useState(false);
   return (
     <section aria-label="Other repositories">
-      <Stack gap="xs">
-        <SectionHeader title="Other repositories" count={others.data.length} />
-        {failure === undefined ? null : <Alert>{failure}</Alert>}
-        {others.data.map((name) => (
-          <ItemRow
-            key={name}
-            actions={
-              <Button
-                size="sm"
-                variant="secondary"
-                aria-label={`Register ${name}`}
-                disabled={register.isPending}
-                onClick={() => register.mutate(name)}
-              >
-                Register
-              </Button>
-            }
-          >
-            <Text>{name}</Text>
-          </ItemRow>
-        ))}
-      </Stack>
+      <Disclosure
+        title="Other repositories"
+        detail="Not registered as planets"
+        expanded={expanded}
+        onExpandedChange={setExpanded}
+      >
+        {expanded ? <OtherRepositoryList client={client} /> : null}
+      </Disclosure>
     </section>
   );
 };

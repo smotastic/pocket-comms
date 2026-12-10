@@ -21,6 +21,11 @@ export class RepositoriesOutbound extends Context.Service<
   {
     /** The primary checkouts directly below the root; none when the root does not exist. */
     readonly list: Effect.Effect<ReadonlyArray<Repository>>;
+    /**
+     * The primary checkouts below the root with these folder names, by name; it reads only those
+     * folders, so it stays quick with many repositories below the root.
+     */
+    readonly named: (names: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<Repository>>;
     /** Whether git accepts `branch` as a branch name (`check-ref-format --branch`). */
     readonly isValidBranchName: (
       planet: Repository,

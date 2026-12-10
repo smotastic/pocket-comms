@@ -12,7 +12,7 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import { execFile } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
-import { readdir, realpath } from 'node:fs/promises';
+import { lstat, readdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 
 export interface GitOptions {
@@ -174,6 +174,26 @@ export const layerGit = ({
       .map((entry) => ({ name: entry.name, path: join(resolved, entry.name) }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }).pipe(Effect.withSpan('Planets.list'));
+
+  // As `list` sees them: a plain folder name (no slash, `.` or `..`), a real folder (no symbolic
+  // link) with a `.git` folder, written in the folder's own letter case (macOS ignores case).
+  const named = (names: ReadonlyArray<string>) =>
+    Effect.promise(async (): Promise<ReadonlyArray<Repository>> => {
+      const resolved = await realpath(valueOf(root)).catch(() => undefined);
+      if (resolved === undefined) return [];
+      const found = await Promise.all(
+        [...new Set(names)]
+          .filter((name) => name !== '.' && name !== '..' && !/[/\\]/u.test(name))
+          .map(async (name) => {
+            const path = join(resolved, name);
+            const entry = await lstat(path).catch(() => undefined);
+            if (entry?.isDirectory() !== true || !isDirectory(join(path, '.git'))) return [];
+            const real = await realpath(path).catch(() => undefined);
+            return real === path ? [{ name, path }] : [];
+          }),
+      );
+      return found.flat().sort((a, b) => a.name.localeCompare(b.name));
+    }).pipe(Effect.withSpan('Planets.named'));
 
   const isValidBranchName = (planet: Repository, branch: string) =>
     run(planet, ['check-ref-format', '--branch', branch]).pipe(
@@ -543,6 +563,7 @@ export const layerGit = ({
     RepositoriesOutbound,
     RepositoriesOutbound.of({
       list,
+      named,
       isValidBranchName,
       defaultBase,
       branchExists,

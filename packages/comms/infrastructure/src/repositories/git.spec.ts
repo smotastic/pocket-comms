@@ -85,6 +85,48 @@ describe('Planets.layerGit', () => {
     }),
   );
 
+  it.live('finds only the named primary checkouts, by name', () =>
+    Effect.gen(function* () {
+      const { root } = repositoriesRoot();
+
+      symlinkSync(join(root, 'alpha'), join(root, 'alias'));
+
+      const found = yield* RepositoriesOutbound.use((outbound) =>
+        outbound.named([
+          'beta',
+          'notes',
+          'linked',
+          'missing',
+          'alpha',
+          '../root',
+          '.',
+          'alias',
+          'ALPHA',
+        ]),
+      ).pipe(Effect.provide(layerGit({ root, worktreesRoot: worktreesOf(root) })));
+
+      expect(found).toEqual([
+        { name: 'alpha', path: join(root, 'alpha') },
+        { name: 'beta', path: join(root, 'beta') },
+      ]);
+    }),
+  );
+
+  it.live('finds nothing for a missing root', () =>
+    Effect.gen(function* () {
+      const found = yield* RepositoriesOutbound.use((outbound) => outbound.named(['alpha'])).pipe(
+        Effect.provide(
+          layerGit({
+            root: join(tmpdir(), 'no-such-planets-root'),
+            worktreesRoot: join(tmpdir(), 'no-such-worktrees'),
+          }),
+        ),
+      );
+
+      expect(found).toEqual([]);
+    }),
+  );
+
   it.live('lists nothing for a missing root', () =>
     Effect.gen(function* () {
       const listed = yield* RepositoriesOutbound.use((outbound) => outbound.list).pipe(

@@ -212,6 +212,8 @@ export class FakeState extends Context.Service<
     readonly seenChanges: PubSub.PubSub<void>;
     readonly history: Map<string, StatusMark>;
     planets: Array<Repository>;
+    /** How often every repository below the root was read (`list`). */
+    rootReads: number;
     /**
      * The planets registry: `'none'` before the seed, or the registered planets; while unset,
      * every repository of `planets` is registered at manual.
@@ -639,7 +641,16 @@ const conversations = (state: FakeState['Service']) => {
 const planets = (state: FakeState['Service']) => {
   const ask = (call: string) => Effect.sync(() => void state.gitCalls.push(call));
   return RepositoriesOutbound.of({
-    list: Effect.sync(() => [...state.planets]),
+    list: Effect.sync(() => {
+      state.rootReads += 1;
+      return [...state.planets];
+    }),
+    named: (names) =>
+      Effect.sync(() =>
+        state.planets
+          .filter((repository) => names.includes(repository.name))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      ),
     isValidBranchName: (planet, branch) =>
       Effect.as(
         ask(`isValidBranchName ${planet.name} ${branch}`),
@@ -1398,6 +1409,7 @@ export const fakeLayer = () => {
         seenChanges: yield* PubSub.unbounded<void>(),
         history: new Map(),
         planets: [{ name: 'app', path: '/work/app' }],
+        rootReads: 0,
         registry: undefined,
         registryChanges: yield* PubSub.unbounded<void>(),
         registryFailure: undefined,

@@ -19,6 +19,7 @@ import {
   OverviewState,
   type Overview,
   type Planet,
+  type OtherRepositories,
   type Planets,
   type Preflight,
   type Mission,
@@ -70,6 +71,7 @@ export type SubagentEventView = typeof SubagentEvent.Type;
 export type Key = (typeof KEYS)[number];
 export type PlanetView = typeof Planet.Type;
 export type PlanetsView = typeof Planets.Type;
+export type OtherRepositoriesView = typeof OtherRepositories.Type;
 export type PreflightView = typeof Preflight.Type;
 export type AutonomyLevel = PreflightView['autonomy']['chosen'];
 export type MissionView = typeof Mission.Type;
@@ -202,8 +204,10 @@ export interface CommsClient {
   readonly seen: (ref: string) => Promise<void>;
   /** Removes the agent's worktree and closes its workspace; `force` discards its changes. */
   readonly closeAgent: (ref: string, force: boolean) => Promise<void>;
-  /** The planets and the repositories below the root that are not planets (spec 034). */
+  /** The planets in their order (spec 034). */
   readonly planets: () => Promise<PlanetsView>;
+  /** The repositories below the root that are not planets; the server reads every folder there. */
+  readonly otherRepositories: () => Promise<OtherRepositoriesView>;
   /** Makes a repository below the root a planet. */
   readonly registerPlanet: (name: string) => Promise<void>;
   /** Removes the planet and its settings; its agents keep running. */
@@ -528,6 +532,7 @@ export const makeCommsClient = (baseUrl: string): CommsClient => {
     closeAgent: (ref, force) =>
       run((api) => api.agents.close({ ...agent(ref), payload: { force } })).then(() => undefined),
     planets: () => run((api) => api.planets.list()),
+    otherRepositories: () => run((api) => api.planets.others()),
     registerPlanet: (name) =>
       run((api) => api.planets.register({ payload: { name } })).then(() => undefined),
     unregisterPlanet: (planet) =>

@@ -62,6 +62,7 @@ export {
   ProposalParam,
   ProposalState,
   EditState,
+  OtherRepositories,
   Planets,
   Preflight,
   AllowAppsRequest,

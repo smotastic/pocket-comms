@@ -4812,6 +4812,22 @@
         "required": ["id", "state", "startsAt"],
         "type": "object"
       },
+      "OtherRepositories": {
+        "additionalProperties": false,
+        "description": "The repositories that could be registered as a planet; reading them reads every folder below the root.",
+        "properties": {
+          "repositories": {
+            "description": "The git repositories below the repositories root that are not planets, by folder name.",
+            "examples": [["setup"]],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["repositories"],
+        "type": "object"
+      },
       "OverallUsage": {
         "additionalProperties": false,
         "description": "The usage for the overview.",
@@ -4918,16 +4934,8 @@
       },
       "Planets": {
         "additionalProperties": false,
-        "description": "The planets, and the repositories that could be registered as one.",
+        "description": "The planets, the registered repositories work can start in.",
         "properties": {
-          "others": {
-            "description": "The git repositories below the repositories root that are not planets, by folder name.",
-            "examples": [["setup"]],
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
           "planets": {
             "description": "The planets open in Herdr first, in workspace order, then the others by name.",
             "examples": [
@@ -4944,7 +4952,7 @@
             "type": "array"
           }
         },
-        "required": ["planets", "others"],
+        "required": ["planets"],
         "type": "object"
       },
       "Preflight": {
@@ -5603,7 +5611,7 @@
         "description": "The repository to register.",
         "properties": {
           "name": {
-            "description": "The folder name of a repository of `others` in `GET /planets`.",
+            "description": "The folder name of a repository of `GET /other-repositories`.",
             "examples": ["setup"],
             "pattern": "^[^/]{1,200}$",
             "type": "string"
@@ -11399,9 +11407,61 @@
         "tags": ["Models"]
       }
     },
+    "/api/v1/other-repositories": {
+      "get": {
+        "description": "The git repositories below the repositories root that are not planets, which Register makes a planet. It reads every folder below the root, so the app asks for it only when the owner opens the list.",
+        "operationId": "planets.others",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtherRepositories"
+                }
+              }
+            },
+            "description": "The repositories that could be registered as a planet; reading them reads every folder below the root."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "List the other repositories",
+        "tags": ["Planets"]
+      }
+    },
     "/api/v1/planets": {
       "get": {
-        "description": "The planets, the registered git repositories below the repositories root that work can start in, and the other repositories there.",
+        "description": "The planets, the registered git repositories below the repositories root that work can start in. It reads only their folders.",
         "operationId": "planets.list",
         "parameters": [],
         "responses": {
@@ -11413,7 +11473,7 @@
                 }
               }
             },
-            "description": "The planets, and the repositories that could be registered as one."
+            "description": "The planets, the registered repositories work can start in."
           },
           "403": {
             "content": {

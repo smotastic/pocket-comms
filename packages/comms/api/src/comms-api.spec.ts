@@ -778,17 +778,23 @@ describe('the tasks API', () => {
   const serveMissions = (missions: Partial<MissionsInbound['Service']>) =>
     serve({}, undefined, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, missions);
 
-  it('lists the planets and the other repositories', async () => {
+  it('lists the planets', async () => {
     const call = servePlanets({
-      list: Effect.succeed({ planets: [{ name: 'pocket-comms', open: true }], others: ['setup'] }),
+      list: Effect.succeed({ planets: [{ name: 'pocket-comms', open: true }] }),
     });
 
     const response = await call('/api/v1/planets');
 
-    expect(await response.json()).toEqual({
-      planets: [{ name: 'pocket-comms', open: true }],
-      others: ['setup'],
-    });
+    expect(await response.json()).toEqual({ planets: [{ name: 'pocket-comms', open: true }] });
+  });
+
+  it('lists the other repositories apart from the planets', async () => {
+    const call = servePlanets({ others: Effect.succeed({ repositories: ['setup'] }) });
+
+    const response = await call('/api/v1/other-repositories');
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ repositories: ['setup'] });
   });
 
   it('answers 503 for the planets while Herdr is away', async () => {

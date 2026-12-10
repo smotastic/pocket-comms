@@ -491,16 +491,34 @@ describe("the planets sheet's planets and other repositories", () => {
     await waitFor(() => expect(entry(sheet, 'beta').textContent).toContain('No-go'));
   });
 
-  it('lists the other repositories and registers one', async () => {
+  it('keeps the other repositories collapsed and unread until they are opened', async () => {
+    const fake = open({ others: ['setup'] });
+    const sheet = await openSheet();
+    await waitFor(() => expect(entry(sheet, 'alpha')).toBeDefined());
+
+    const others = within(sheet).getByRole('region', { name: 'Other repositories' });
+    const toggle = within(others).getByRole('button', { name: /^Other repositories/u });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(within(others).queryByRole('button', { name: 'Register setup' })).toBeNull();
+    expect(fake.calls.otherRepositoryReads).toBe(0);
+
+    await userEvent.click(toggle);
+
+    expect(await within(others).findByRole('button', { name: 'Register setup' })).toBeDefined();
+    expect(fake.calls.otherRepositoryReads).toBe(1);
+  });
+
+  it('lists the other repositories once opened and registers one', async () => {
     const fake = open({ others: ['setup'] });
     const sheet = await openSheet();
 
-    const others = await within(sheet).findByRole('region', { name: 'Other repositories' });
-    await userEvent.click(within(others).getByRole('button', { name: 'Register setup' }));
+    const others = within(sheet).getByRole('region', { name: 'Other repositories' });
+    await userEvent.click(within(others).getByRole('button', { name: /^Other repositories/u }));
+    await userEvent.click(await within(others).findByRole('button', { name: 'Register setup' }));
 
     expect(fake.calls.registered).toEqual(['setup']);
     await waitFor(() => expect(entry(sheet, 'setup')).toBeDefined());
-    expect(within(sheet).queryByRole('region', { name: 'Other repositories' })).toBeNull();
+    expect(await within(others).findByText('No other repositories.')).toBeDefined();
   });
 });
 

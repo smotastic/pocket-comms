@@ -120,6 +120,7 @@ describe('CommsApi', () => {
       '/api/v1/missions/{mission}/resume',
       '/api/v1/models',
       '/api/v1/models/defaults',
+      '/api/v1/other-repositories',
       '/api/v1/planets',
       '/api/v1/planets/{planet}',
       '/api/v1/planets/{planet}/apps',

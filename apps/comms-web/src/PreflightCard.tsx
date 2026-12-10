@@ -13,7 +13,12 @@ import type { KNOWN_DEPLOY_CHECKS, KNOWN_PREFLIGHT_CHECKS } from '@pocket-comms/
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { CommsClient, PreflightView } from './comms-client.js';
-import { planetsKey, preflightKey, preflightQuery } from './comms-queries.js';
+import {
+  otherRepositoriesKey,
+  planetsKey,
+  preflightKey,
+  preflightQuery,
+} from './comms-queries.js';
 
 type Level = PreflightView['autonomy']['chosen'];
 
@@ -108,7 +113,10 @@ const Unregister = ({
             client
               .unregisterPlanet(planet)
               .then(async () => {
-                await queryClient.invalidateQueries({ queryKey: planetsKey });
+                await Promise.all([
+                  queryClient.invalidateQueries({ queryKey: planetsKey }),
+                  queryClient.invalidateQueries({ queryKey: otherRepositoriesKey }),
+                ]);
                 onUnregistered();
               })
               .catch((error: unknown) => {

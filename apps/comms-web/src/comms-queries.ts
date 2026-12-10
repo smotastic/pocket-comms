@@ -159,8 +159,7 @@ export const screenQuery = (client: CommsClient, ref: string) =>
     refetchInterval: 1000,
   });
 
-/** The planets are read again each time the New task sheet opens. */
-/** The planets in their order; `otherRepositoriesQuery` shares the request. */
+/** The planets in their order, read again each time the New task sheet opens. */
 export const planetsQuery = (client: CommsClient) =>
   queryOptions({
     queryKey: planetsKey,
@@ -180,13 +179,18 @@ export const preflightQuery = (client: CommsClient, planet: string) =>
     retry: false,
   });
 
-/** The repositories below the root that are not planets, by name (spec 034). */
+export const otherRepositoriesKey = ['other-repositories'] as const;
+
+/**
+ * The repositories below the root that are not planets, by name (spec 034). The server reads
+ * every folder below the root for them, so the app asks only while the owner looks at them.
+ */
 export const otherRepositoriesQuery = (client: CommsClient) =>
   queryOptions({
-    queryKey: planetsKey,
-    queryFn: () => client.planets(),
+    queryKey: otherRepositoriesKey,
+    queryFn: () => client.otherRepositories(),
     staleTime: 0,
-    select: (data) => data.others,
+    select: (data) => data.repositories,
   });
 
 /** A planet's issues, read again every 30 seconds so the agents working on them stay current. */

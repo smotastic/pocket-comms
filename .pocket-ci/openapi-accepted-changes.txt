@@ -85,3 +85,4 @@ PUT /api/v1/memory/settings added `subschema #3` to the `setting` response prope
 PUT /api/v1/memory/settings added the new `local` enum value to the `status/state` response property for the response status `200`
 GET /api/v1/planets/{planet}/issues added `subschema #1, subschema #2, subschema #3` to the response body `anyOf` list for the response status `200`
 POST /api/v1/agents/{agent}/pull-requests removed `subschema #1, subschema #2` from the request body `anyOf` list
+GET /api/v1/planets removed the required property `others` from the response with the `200` status

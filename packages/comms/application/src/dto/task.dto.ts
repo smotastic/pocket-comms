@@ -6,10 +6,14 @@ export interface PlanetDto {
   readonly open: boolean;
 }
 
-/** The planets in their order, and the repositories below the root that are not planets. */
+/** The planets in their order. */
 export interface PlanetsDto {
   readonly planets: ReadonlyArray<PlanetDto>;
-  readonly others: ReadonlyArray<string>;
+}
+
+/** The repositories below the root that are not planets, by folder name. */
+export interface OtherRepositoriesDto {
+  readonly repositories: ReadonlyArray<string>;
 }
 
 /** A planet's preflight (spec 034): its checks, the result and the autonomy levels. */

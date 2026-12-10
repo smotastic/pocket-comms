@@ -24,7 +24,7 @@ import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Ref from 'effect/Ref';
-import type { PlanetDto, PlanetsDto, PreflightDto } from '../dto/task.dto.js';
+import type { OtherRepositoriesDto, PlanetDto, PlanetsDto, PreflightDto } from '../dto/task.dto.js';
 import {
   ForgeNotSupportedError,
   PlanetExistsError,
@@ -59,7 +59,7 @@ export const makePlanets = Effect.gen(function* () {
   const missionBot = yield* MissionBotOutbound;
   const deployOutbound = yield* DeployOutbound;
   const missionsOutbound = yield* MissionsOutbound;
-  const { split, registry, find } = yield* makePlanetRegistry;
+  const { split, registry, planets: registered, find } = yield* makePlanetRegistry;
   const pausingMission = yield* makePausingMission;
   const reused = yield* Ref.make(
     new Map<
@@ -195,14 +195,21 @@ export const makePlanets = Effect.gen(function* () {
   });
 
   const list = Effect.fn('Planets.list')(function* () {
-    const { planets, others } = yield* split;
+    const planets = yield* registered;
     const { workspaces } = yield* herdrOutbound.snapshot;
     return {
       planets: orderPlanets(planets, workspaces).map(
         ({ name, open }): PlanetDto => ({ name, open }),
       ),
-      others: others.map((repository) => repository.name),
     } satisfies PlanetsDto;
+  });
+
+  /** Reads every repository below the root, so the app asks for it only when the owner looks. */
+  const others = Effect.fn('Planets.others')(function* () {
+    const { others: repositories } = yield* split;
+    return {
+      repositories: repositories.map((repository) => repository.name),
+    } satisfies OtherRepositoriesDto;
   });
 
   const register = Effect.fn('Planets.register')(function* (name: string) {
@@ -288,5 +295,13 @@ export const makePlanets = Effect.gen(function* () {
     yield* planetsOutbound.save(next);
   });
 
-  return { list: list(), register, unregister, preflight, choose, allowApps: allow };
+  return {
+    list: list(),
+    others: others(),
+    register,
+    unregister,
+    preflight,
+    choose,
+    allowApps: allow,
+  };
 });

@@ -22,7 +22,7 @@ const repositories = [
 ];
 
 describe('PlanetsInbound.list', () => {
-  it.effect('offers the planets open in Herdr first, then the other repositories by name', () =>
+  it.effect('offers the planets open in Herdr first, then the others by name', () =>
     Effect.gen(function* () {
       const state = yield* FakeState;
       state.planets = repositories;
@@ -40,7 +40,6 @@ describe('PlanetsInbound.list', () => {
           { name: 'app', open: true },
           { name: 'zeta', open: false },
         ],
-        others: ['beta'],
       });
     }).pipe(Effect.provide(layer())),
   );
@@ -52,7 +51,33 @@ describe('PlanetsInbound.list', () => {
 
       const listed = yield* PlanetsInbound.use((inbound) => inbound.list);
 
-      expect(listed).toEqual({ planets: [], others: ['app'] });
+      expect(listed).toEqual({ planets: [] });
+    }).pipe(Effect.provide(layer())),
+  );
+
+  it.effect("reads only the planets' folders, not every repository below the root", () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      state.planets = repositories;
+      state.registry = { planets: [{ name: 'app', autonomy: 'manual' }] };
+
+      yield* PlanetsInbound.use((inbound) => inbound.list);
+
+      expect(state.rootReads).toBe(0);
+    }).pipe(Effect.provide(layer())),
+  );
+});
+
+describe('PlanetsInbound.others', () => {
+  it.effect('lists the repositories below the root that are not planets, in the root order', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      state.planets = repositories;
+      state.registry = { planets: [{ name: 'app', autonomy: 'manual' }] };
+
+      const others = yield* PlanetsInbound.use((inbound) => inbound.others);
+
+      expect(others).toEqual({ repositories: ['zeta', 'beta'] });
     }).pipe(Effect.provide(layer())),
   );
 });
