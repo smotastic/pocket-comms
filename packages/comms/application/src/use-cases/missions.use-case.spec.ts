@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@effect/vitest';
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import { TestClock } from 'effect/testing';
@@ -353,6 +354,33 @@ describe('a running mission', () => {
       expect(state.gitCalls.some((call) => call.startsWith('removeWorktree app'))).toBe(true);
       expect(state.bot.calls).toContain('unmarkInProgress owner/app 7');
       expect(running?.issue.number).toBe(8);
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
+  it.effect('fails on a failed outcome whose closing workspace ends the request', () =>
+    Effect.gen(function* () {
+      const { state, service, agent } = yield* started;
+      // The agent reports from its own workspace: closing it ends its request.
+      const closing = yield* Deferred.make<void>();
+      const closed = yield* Deferred.make<void>();
+      state.onCloseWorkspace = Deferred.succeed(closing, undefined).pipe(
+        Effect.andThen(Deferred.await(closed)),
+      );
+      const reporting = yield* service
+        .outcome(agent, { result: 'failed', outcome: 'Nothing to change.' })
+        .pipe(Effect.forkChild);
+      yield* Deferred.await(closing);
+      const ended = yield* Fiber.interrupt(reporting).pipe(Effect.forkChild);
+      yield* Effect.yieldNow;
+      yield* Deferred.succeed(closed, undefined);
+      yield* Fiber.join(ended);
+      state.agents = [];
+      yield* service.advance;
+
+      expect((yield* service.list).log[0]).toMatchObject({
+        state: 'failed',
+        reason: 'Nothing to change.',
+      });
     }).pipe(Effect.scoped, Effect.provide(layer())),
   );
 
