@@ -57,3 +57,4 @@ spec and plan approval became the grilling (ADR 0016).
 | [0029](0029-local-access-with-a-login-link-next-to-tailscale.md)                          | Local access with a login link, next to Tailscale                           | Accepted                                           |
 | [0030](0030-the-memory-core-is-agent-memory-and-personal-life-admin-gets-its-own-app.md)  | The memory core is agent memory, and personal life admin gets its own app   | Accepted                                           |
 | [0031](0031-each-planets-forge-comes-from-its-origin-and-is-reached-through-its-cli.md)   | Each planet's forge comes from its origin and is reached through its CLI    | Accepted                                           |
+| [0032](0032-pocket-buddies-reach-comms-through-a-home-listener.md)                        | Pocket buddies reach Pocket Comms through a home listener                   | Accepted                                           |
