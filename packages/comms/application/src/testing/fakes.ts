@@ -232,6 +232,8 @@ export class FakeState extends Context.Service<
     started: StartedAgent & { readonly paneId?: string };
     /** The panes whose prompt Herdr takes without answering, as a timeout. */
     readonly unanswered: Set<string>;
+    /** What else closing a workspace does, such as ending the request of an agent in it. */
+    onCloseWorkspace: Effect.Effect<void>;
     /** The panes whose agent Herdr does not yet report ready for input. */
     readonly unready: Set<string>;
     /** The `origin` URL of every planet that has one. */
@@ -562,7 +564,9 @@ const herdr = (state: FakeState['Service']) => {
         paneId: `${workspaceId}:p9`,
       })),
     closeWorkspace: (workspaceId) =>
-      command({ method: 'closeWorkspace', target: workspaceId }, () => undefined),
+      command({ method: 'closeWorkspace', target: workspaceId }, () => undefined).pipe(
+        Effect.andThen(state.onCloseWorkspace),
+      ),
     startAgent: (start) =>
       command({ method: 'startAgent', target: start.paneId, params: start }, () => ({
         ...state.started,
@@ -1404,6 +1408,7 @@ export const fakeLayer = () => {
         started: { status: 'idle', ready: true },
         unready: new Set(),
         unanswered: new Set(),
+        onCloseWorkspace: Effect.void,
         origins: new Map([['app', 'gitea:owner/app.git']]),
         tailnetAddress: 'https://comms.test',
         linkedImages: new Set(),

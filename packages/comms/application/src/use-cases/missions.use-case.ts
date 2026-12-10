@@ -1193,6 +1193,8 @@ export const makeMissions = Effect.gen(function* () {
       Effect.orElseSucceed(() => undefined),
     );
     const name = live?.name ?? agent;
+    // A failed outcome closes the agent's workspace, which ends the agent's own request; the
+    // change runs to its saved file regardless, or the mission would be lost instead of failed.
     yield* change((file, now) =>
       Effect.gen(function* () {
         const mission = runningMission(file);
@@ -1211,7 +1213,7 @@ export const makeMissions = Effect.gen(function* () {
           undefined,
         ] as const;
       }),
-    );
+    ).pipe(Effect.uninterruptible);
     yield* wake;
   });
 
