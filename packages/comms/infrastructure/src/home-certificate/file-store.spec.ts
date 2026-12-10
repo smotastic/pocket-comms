@@ -2,7 +2,7 @@ import { describe, expect, it } from '@effect/vitest';
 import { HomeCertificateOutbound } from '@pocket-comms/comms-application';
 import * as Effect from 'effect/Effect';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, statSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { layerFile } from './file-store.js';
@@ -27,6 +27,17 @@ describe('the home listener certificate (spec 070)', () => {
 
       const again = yield* certificateIn(path);
       expect(again).toEqual(made);
+    }),
+  );
+
+  it.effect('makes a new certificate when its key is gone', () =>
+    Effect.gen(function* () {
+      const path = folder();
+      const made = yield* certificateIn(path);
+      rmSync(join(path, 'home-listener.key'));
+      const again = yield* certificateIn(path);
+      expect(again.key).toContain('PRIVATE KEY');
+      expect(again.fingerprint).not.toBe(made.fingerprint);
     }),
   );
 

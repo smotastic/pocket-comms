@@ -4,7 +4,7 @@ import * as Layer from 'effect/Layer';
 import * as Semaphore from 'effect/Semaphore';
 import { execFile } from 'node:child_process';
 import { X509Certificate } from 'node:crypto';
-import { chmod, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
+import { access, chmod, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 
@@ -46,9 +46,10 @@ const read = (folder: string) =>
     catch: (error) => failed(`The certificate does not read: ${String(error)}`),
   });
 
+/** Both files are there; a key or certificate alone is made again with its pair. */
 const exists = (folder: string) =>
   Effect.promise(() =>
-    readFile(join(folder, CERT_FILE)).then(
+    Promise.all([access(join(folder, KEY_FILE)), access(join(folder, CERT_FILE))]).then(
       () => true,
       () => false,
     ),
