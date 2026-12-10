@@ -46,6 +46,8 @@ describe('the instance settings file store', () => {
         unreadable: [],
         botTokens: {},
         unreadableBotTokens: [],
+        buddyTokens: {},
+        unreadableBuddyTokens: [],
         problem: undefined,
       });
       expect(statSync(path).mode & 0o777).toBe(0o700);
@@ -303,6 +305,47 @@ const oldFolder = async (values: Readonly<Record<string, string>>, sealedExtra =
   writeFileSync(join(path, 'secrets.json'), JSON.stringify({ version: 1, secrets }));
   return path;
 };
+
+describe('the buddy tokens (spec 070)', () => {
+  it.effect('keeps a token per name, sealed, and revokes one saved as null', () =>
+    Effect.gen(function* () {
+      const path = folder();
+      const settings = yield* store(path);
+      yield* settings.save({
+        buddyTokens: { 'm5-stopwatch': Redacted.make('buddy-secret'), old: Redacted.make('b') },
+      });
+      const saved = yield* settings.save({ buddyTokens: { old: null } });
+      expect(Object.keys(saved.buddyTokens)).toEqual(['m5-stopwatch']);
+      expect(saved.botTokens).toEqual({});
+
+      const again = yield* (yield* store(path)).current;
+      expect(secretOf(again.buddyTokens['m5-stopwatch'])).toBe('buddy-secret');
+      for (const text of filesOf(path)) expect(text).not.toContain('buddy-secret');
+    }),
+  );
+
+  it.effect('marks a token unreadable when the settings key is lost', () =>
+    Effect.gen(function* () {
+      const path = folder();
+      yield* (yield* store(path)).save({ buddyTokens: { m5: Redacted.make('a') } });
+      rmSync(join(path, 'settings.key'));
+      expect(yield* (yield* store(path)).current).toMatchObject({
+        buddyTokens: {},
+        unreadableBuddyTokens: ['m5'],
+      });
+    }),
+  );
+
+  it.effect('ignores a change with a bad name', () =>
+    Effect.gen(function* () {
+      const path = folder();
+      const saved = yield* (yield* store(path)).save({
+        buddyTokens: { 'Bad Name': Redacted.make('a') },
+      });
+      expect(saved.buddyTokens).toEqual({});
+    }),
+  );
+});
 
 describe('the mission bot tokens per forge host (spec 067)', () => {
   it.effect('keeps a token per host, sealed, and removes one saved as null', () =>

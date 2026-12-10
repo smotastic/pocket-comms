@@ -9,6 +9,8 @@ import {
   INSTANCE_SETTINGS,
   isInstanceSettingKey,
   isSecretSettingKey,
+  BUDDY_TOKEN_PREFIX,
+  buddyTokenNameOf,
   MISSION_BOT_TOKEN_PREFIX,
   OLD_MISSION_BOT_TOKEN,
   OLD_MISSION_BOT_TOKEN_ENV,
@@ -129,12 +131,23 @@ const botHostOf = (name: string): string | undefined => {
 
 const botTokenName = (host: string) => `${MISSION_BOT_TOKEN_PREFIX}${host}`;
 
+const buddyTokenName = (name: string) => `${BUDDY_TOKEN_PREFIX}${name}`;
+
 const snapshotOf = (kept: Kept, key: Buffer): StoredInstanceSettings => {
   const secrets: Partial<Record<SecretSettingKey, Redacted.Redacted<string>>> = {};
   const unreadable: Array<SecretSettingKey> = [];
   const botTokens: Record<string, Redacted.Redacted<string>> = {};
   const unreadableBotTokens: Array<string> = [];
+  const buddyTokens: Record<string, Redacted.Redacted<string>> = {};
+  const unreadableBuddyTokens: Array<string> = [];
   for (const [name, sealed] of Object.entries(kept.sealed)) {
+    const buddy = buddyTokenNameOf(name);
+    if (buddy !== undefined) {
+      const value = openSecret(key, name, sealed);
+      if (value === undefined) unreadableBuddyTokens.push(buddy);
+      else buddyTokens[buddy] = Redacted.make(value);
+      continue;
+    }
     const host = botHostOf(name);
     if (host !== undefined) {
       const value = openSecret(key, name, sealed);
@@ -153,6 +166,8 @@ const snapshotOf = (kept: Kept, key: Buffer): StoredInstanceSettings => {
     unreadable,
     botTokens,
     unreadableBotTokens,
+    buddyTokens,
+    unreadableBuddyTokens,
     problem: kept.problem,
   };
 };
@@ -349,6 +364,9 @@ export const openInstanceSettings = Effect.fn('InstanceSettings.open')(function*
             ...Object.entries(change.botTokens ?? {})
               .filter(([host]) => botHostOf(botTokenName(host)) !== undefined)
               .map(([host, value]): [string, typeof value] => [botTokenName(host), value]),
+            ...Object.entries(change.buddyTokens ?? {})
+              .filter(([name]) => buddyTokenNameOf(buddyTokenName(name)) !== undefined)
+              .map(([name, value]): [string, typeof value] => [buddyTokenName(name), value]),
           ];
           const values: Record<string, string> = { ...kept.values };
           for (const [name, value] of valueChanges) {

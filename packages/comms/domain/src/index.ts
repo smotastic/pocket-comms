@@ -517,3 +517,12 @@ export {
   type MemoryCoreStatus,
   type RepositoryAddress,
 } from './memory-core-setting.js';
+export {
+  BUDDY_TOKEN_PREFIX,
+  buddyTokenNameOf,
+  homeListenerPortIssue,
+  MAX_VOICE_MESSAGE_BYTES,
+  sameToken,
+  validateBuddyTokenName,
+  validateVoiceMessageId,
+} from './pocket-buddy.js';

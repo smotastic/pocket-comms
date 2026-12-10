@@ -20,6 +20,8 @@ const setup = (allowedLogin: string | undefined) => {
           unreadable: [],
           botTokens: {},
           unreadableBotTokens: [],
+          buddyTokens: {},
+          unreadableBuddyTokens: [],
           problem: undefined,
         }),
         changes: Stream.empty,

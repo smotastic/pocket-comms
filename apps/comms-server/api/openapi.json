@@ -1622,6 +1622,62 @@
         "required": ["sequence", "entry"],
         "type": "object"
       },
+      "BuddyTokenRequest": {
+        "additionalProperties": false,
+        "description": "A new buddy token by its name.",
+        "properties": {
+          "name": {
+            "description": "The name of the new token: 1 to 40 lowercase letters, digits or dashes.",
+            "examples": ["m5-stopwatch"],
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "type": "object"
+      },
+      "BuddyTokenView": {
+        "additionalProperties": false,
+        "description": "A buddy token; never the token.",
+        "properties": {
+          "name": {
+            "description": "The name the owner gave the token.",
+            "examples": ["m5-stopwatch"],
+            "type": "string"
+          },
+          "status": {
+            "description": "`set`, or `unreadable` when it does not decrypt.",
+            "enum": ["set", "unreadable"],
+            "examples": ["set"],
+            "type": "string"
+          }
+        },
+        "required": ["name", "status"],
+        "type": "object"
+      },
+      "BuddyTokensView": {
+        "additionalProperties": false,
+        "description": "The buddy tokens a pocket buddy can send to the home listener (spec 070).",
+        "properties": {
+          "names": {
+            "description": "Every buddy token, sorted by name.",
+            "examples": [
+              [
+                {
+                  "name": "m5-stopwatch",
+                  "status": "set"
+                }
+              ]
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BuddyTokenView"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["names"],
+        "type": "object"
+      },
       "ChangeModelRequest": {
         "additionalProperties": false,
         "description": "The model the agent goes on with, one its kind offers.",
@@ -2330,6 +2386,43 @@
           }
         },
         "required": ["type", "title", "status"],
+        "type": "object"
+      },
+      "HomeListenerView": {
+        "additionalProperties": false,
+        "description": "The home listener for pocket buddies (spec 070, ADR 0032).",
+        "properties": {
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The SHA-256 fingerprint of the home listener's certificate, which the pocket buddy pins.",
+            "examples": ["AB:CD:…"]
+          },
+          "on": {
+            "description": "Whether the home listener port is set; the server opens it after a restart.",
+            "examples": [true],
+            "type": "boolean"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The home listener port, when it is on.",
+            "examples": [4431]
+          }
+        },
+        "required": ["on"],
         "type": "object"
       },
       "ImplementIssueRequest": {
@@ -3105,6 +3198,24 @@
           }
         },
         "required": ["url"],
+        "type": "object"
+      },
+      "MadeBuddyToken": {
+        "additionalProperties": false,
+        "description": "A new buddy token, shown once.",
+        "properties": {
+          "name": {
+            "description": "The name of the token.",
+            "examples": ["m5"],
+            "type": "string"
+          },
+          "token": {
+            "description": "The token, shown this once; the pocket buddy sends it as a bearer token.",
+            "examples": ["…"],
+            "type": "string"
+          }
+        },
+        "required": ["name", "token"],
         "type": "object"
       },
       "MemoryChange": {
@@ -4914,6 +5025,39 @@
         ],
         "type": "string"
       },
+      "PayloadTooLargeProblemEncoded": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "description": "An explanation of this occurrence of the problem.",
+            "examples": ["No bookmark has the id 0192f3a1-7b2c-7d3e-8f40-123456789abc."],
+            "type": "string"
+          },
+          "instance": {
+            "description": "A URI reference that identifies this occurrence of the problem.",
+            "examples": ["/api/v1/bookmarks/0192f3a1-7b2c-7d3e-8f40-123456789abc"],
+            "type": "string"
+          },
+          "status": {
+            "description": "The HTTP status code of this response.",
+            "enum": [413],
+            "examples": [413],
+            "type": "number"
+          },
+          "title": {
+            "description": "A short summary of the problem type. It is the same for every occurrence.",
+            "examples": ["Bookmark not found"],
+            "type": "string"
+          },
+          "type": {
+            "description": "A URN that identifies the problem type. Clients branch on this value.",
+            "examples": ["urn:pocket-comms:problem:bookmark-not-found"],
+            "type": "string"
+          }
+        },
+        "required": ["type", "title", "status"],
+        "type": "object"
+      },
       "Planet": {
         "additionalProperties": false,
         "description": "A git repository the owner registered: work can start in it (spec 034).",
@@ -6326,6 +6470,39 @@
         "required": ["text"],
         "type": "object"
       },
+      "UnauthorizedProblemEncoded": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "description": "An explanation of this occurrence of the problem.",
+            "examples": ["No bookmark has the id 0192f3a1-7b2c-7d3e-8f40-123456789abc."],
+            "type": "string"
+          },
+          "instance": {
+            "description": "A URI reference that identifies this occurrence of the problem.",
+            "examples": ["/api/v1/bookmarks/0192f3a1-7b2c-7d3e-8f40-123456789abc"],
+            "type": "string"
+          },
+          "status": {
+            "description": "The HTTP status code of this response.",
+            "enum": [401],
+            "examples": [401],
+            "type": "number"
+          },
+          "title": {
+            "description": "A short summary of the problem type. It is the same for every occurrence.",
+            "examples": ["Bookmark not found"],
+            "type": "string"
+          },
+          "type": {
+            "description": "A URN that identifies the problem type. Clients branch on this value.",
+            "examples": ["urn:pocket-comms:problem:bookmark-not-found"],
+            "type": "string"
+          }
+        },
+        "required": ["type", "title", "status"],
+        "type": "object"
+      },
       "UploadedImage": {
         "additionalProperties": false,
         "description": "The uploaded image, by the id a prompt attaches it with.",
@@ -6405,9 +6582,28 @@
         },
         "required": ["type", "title", "status", "errors"],
         "type": "object"
+      },
+      "VoiceMessageDelivered": {
+        "additionalProperties": false,
+        "description": "A delivered voice message.",
+        "properties": {
+          "delivered": {
+            "description": "The voice message is in the brainstorm, now or from an earlier delivery.",
+            "enum": [true],
+            "examples": [true],
+            "type": "boolean"
+          }
+        },
+        "required": ["delivered"],
+        "type": "object"
       }
     },
-    "securitySchemes": {}
+    "securitySchemes": {
+      "buddyToken": {
+        "scheme": "Bearer",
+        "type": "http"
+      }
+    }
   },
   "info": {
     "description": "Read and drive the owner's Herdr coding agents from the phone.",
@@ -12837,6 +13033,236 @@
         "tags": ["Settings"]
       }
     },
+    "/api/v1/settings/buddy-tokens": {
+      "get": {
+        "description": "Each buddy token by its name and status; never a token (spec 070).",
+        "operationId": "settings.buddyTokens",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuddyTokensView"
+                }
+              }
+            },
+            "description": "The buddy tokens a pocket buddy can send to the home listener (spec 070)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "List the buddy tokens",
+        "tags": ["Settings"]
+      },
+      "post": {
+        "description": "Makes a token for a pocket buddy, keeps it sealed in the settings folder and answers it this once. `422` when the name fails its check or is in use. `503` when the settings folder cannot be written.",
+        "operationId": "settings.makeBuddyToken",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuddyTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MadeBuddyToken"
+                }
+              }
+            },
+            "description": "A new buddy token, shown once."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Make a buddy token",
+        "tags": ["Settings"]
+      }
+    },
+    "/api/v1/settings/buddy-tokens/{name}": {
+      "delete": {
+        "description": "Removes the token, so the home listener refuses it at once, and answers the list. `422` when the name fails its check. `503` when the settings folder cannot be written.",
+        "operationId": "settings.revokeBuddyToken",
+        "parameters": [
+          {
+            "description": "The name of a buddy token, such as `m5-stopwatch`.",
+            "example": "m5-stopwatch",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "The name of a buddy token, such as `m5-stopwatch`.",
+              "examples": ["m5-stopwatch"],
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuddyTokensView"
+                }
+              }
+            },
+            "description": "The buddy tokens a pocket buddy can send to the home listener (spec 070)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Revoke a buddy token",
+        "tags": ["Settings"]
+      }
+    },
+    "/api/v1/settings/home-listener": {
+      "get": {
+        "description": "Whether the home listener is on, with its port and the fingerprint of its certificate, made the first time it is asked for. `503` when the certificate cannot be made.",
+        "operationId": "settings.homeListener",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeListenerView"
+                }
+              }
+            },
+            "description": "The home listener for pocket buddies (spec 070, ADR 0032)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Read the home listener",
+        "tags": ["Settings"]
+      }
+    },
     "/api/v1/settings/mission-bot-tokens": {
       "get": {
         "description": "Each forge host with a mission bot token, with whether its token is set; never a token (spec 067).",
@@ -13315,6 +13741,107 @@
         "summary": "Read the usage",
         "tags": ["Usage"]
       }
+    },
+    "/home/v1/voice-messages/{id}": {
+      "put": {
+        "description": "The home listener only (ADR 0032). Makes the transcription and sends it to the brainstorm, once per id: a delivered id is answered `201` again without sending it twice. `401` without a valid buddy token; `403` on the main server, which lets in only the owner. `413` for a voice message over 2 minutes; do not send it again. `503` with `Retry-After` when the speech service or the brainstorm cannot take it now; send it again later.",
+        "operationId": "home.deliverVoiceMessage",
+        "parameters": [
+          {
+            "description": "The id the pocket buddy gave the voice message: a UUID.",
+            "example": "0b6e2f4a-9c1d-4e8b-a7f3-2d5c6b1a9e00",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The id the pocket buddy gave the voice message: a UUID.",
+              "examples": ["0b6e2f4a-9c1d-4e8b-a7f3-2d5c6b1a9e00"],
+              "maxLength": 36,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "audio/wav": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceMessageDelivered"
+                }
+              }
+            },
+            "description": "A delivered voice message."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedProblemEncoded"
+                }
+              }
+            },
+            "description": "The request has no valid credential."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayloadTooLargeProblemEncoded"
+                }
+              }
+            },
+            "description": "The request body is too large; do not send it again."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [
+          {
+            "buddyToken": []
+          }
+        ],
+        "summary": "Deliver a voice message",
+        "tags": ["Home listener"]
+      }
     }
   },
   "security": [],
@@ -13414,6 +13941,10 @@
     {
       "description": "Login links for the machine itself (ADR 0029).",
       "name": "Access"
+    },
+    {
+      "description": "Pocket buddies deliver voice messages on the home listener (spec 070).",
+      "name": "Home listener"
     }
   ]
 }

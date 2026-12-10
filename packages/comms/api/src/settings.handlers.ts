@@ -1,4 +1,4 @@
-import { InstanceSettingsInbound } from '@pocket-comms/comms-application';
+import { HomeListenerInbound, InstanceSettingsInbound } from '@pocket-comms/comms-application';
 import { CommsApi } from '@pocket-comms/comms-contract';
 import * as Effect from 'effect/Effect';
 import { HttpApiBuilder } from 'effect/http-api';
@@ -11,6 +11,7 @@ export const settingsHandlers = HttpApiBuilder.group(
   'settings',
   Effect.fn(function* (handlers) {
     const instanceSettings = yield* InstanceSettingsInbound;
+    const homeListener = yield* HomeListenerInbound;
 
     return handlers
       .handle('read', () => instanceSettings.read)
@@ -33,6 +34,28 @@ export const settingsHandlers = HttpApiBuilder.group(
       )
       .handle('removeBotToken', ({ params }) =>
         instanceSettings.removeBotToken(params.host).pipe(
+          Effect.catchTags({
+            InvalidInputError: problems.invalidInput,
+            InstanceSettingsStoreError: problems.instanceSettingsUnavailable,
+          }),
+        ),
+      )
+      .handle('homeListener', () =>
+        homeListener.state.pipe(
+          Effect.catchTags({ HomeCertificateError: problems.homeCertificateUnavailable }),
+        ),
+      )
+      .handle('buddyTokens', () => instanceSettings.buddyTokens)
+      .handle('makeBuddyToken', ({ payload }) =>
+        instanceSettings.makeBuddyToken(payload.name).pipe(
+          Effect.catchTags({
+            InvalidInputError: problems.invalidInput,
+            InstanceSettingsStoreError: problems.instanceSettingsUnavailable,
+          }),
+        ),
+      )
+      .handle('revokeBuddyToken', ({ params }) =>
+        instanceSettings.revokeBuddyToken(params.name).pipe(
           Effect.catchTags({
             InvalidInputError: problems.invalidInput,
             InstanceSettingsStoreError: problems.instanceSettingsUnavailable,

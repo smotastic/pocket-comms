@@ -45,6 +45,9 @@ import {
   type InstanceSettingsView as InstanceSettingsSchema,
   type InstanceSettingsChangeRequest,
   type MissionBotTokensView as MissionBotTokensSchema,
+  type BuddyTokensView as BuddyTokensSchema,
+  type MadeBuddyToken,
+  type HomeListenerView as HomeListenerSchema,
   type MemoryCoreSettings,
   type ModelSettings,
   type ModelDefaultsRequest,
@@ -125,6 +128,12 @@ export type InstanceSettingsView = typeof InstanceSettingsSchema.Type;
 export type InstanceSettingView = InstanceSettingsView['settings'][number];
 export type InstanceSettingsChangeView = typeof InstanceSettingsChangeRequest.Type;
 export type MissionBotTokensView = typeof MissionBotTokensSchema.Type;
+/** The buddy tokens by name (spec 070); never a token. */
+export type BuddyTokensView = typeof BuddyTokensSchema.Type;
+/** A new buddy token, shown once. */
+export type MadeBuddyTokenView = typeof MadeBuddyToken.Type;
+/** The home listener: on or off, its port and certificate fingerprint. */
+export type HomeListenerView = typeof HomeListenerSchema.Type;
 export type ModelChoiceView = ModelSettingsView['claude'];
 export type ModelDefaultsView = typeof ModelDefaultsRequest.Type;
 export type AgentUsageView = typeof AgentUsage.Type;
@@ -298,6 +307,10 @@ export interface CommsClient {
   readonly missionBotTokens: () => Promise<MissionBotTokensView>;
   readonly replaceMissionBotToken: (host: string, token: string) => Promise<MissionBotTokensView>;
   readonly removeMissionBotToken: (host: string) => Promise<MissionBotTokensView>;
+  readonly homeListener: () => Promise<HomeListenerView>;
+  readonly buddyTokens: () => Promise<BuddyTokensView>;
+  readonly makeBuddyToken: (name: string) => Promise<MadeBuddyTokenView>;
+  readonly revokeBuddyToken: (name: string) => Promise<BuddyTokensView>;
   /** Sends `/model <model>` to an idle or done agent; an `agent-busy` problem says why not. */
   readonly changeModel: (ref: string, model: string) => Promise<void>;
   /** The agent's model and usage over its conversation. */
@@ -631,6 +644,10 @@ export const makeCommsClient = (baseUrl: string): CommsClient => {
       run((api) => api.settings.replaceBotToken({ params: { host }, payload: { token } })),
     removeMissionBotToken: (host) =>
       run((api) => api.settings.removeBotToken({ params: { host } })),
+    homeListener: () => run((api) => api.settings.homeListener()),
+    buddyTokens: () => run((api) => api.settings.buddyTokens()),
+    makeBuddyToken: (name) => run((api) => api.settings.makeBuddyToken({ payload: { name } })),
+    revokeBuddyToken: (name) => run((api) => api.settings.revokeBuddyToken({ params: { name } })),
     changeModel: (ref, model) =>
       run((api) => api.models.change({ ...agent(ref), payload: { model } })).then(() => undefined),
     agentUsage: (ref) => run((api) => api.usage.agent(agent(ref))),

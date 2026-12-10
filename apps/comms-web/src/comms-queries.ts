@@ -265,6 +265,14 @@ export const modelSettingsQuery = (client: CommsClient) =>
 export const memoryCoreSettingsQuery = (client: CommsClient) =>
   queryOptions({ queryKey: memoryCoreSettingsKey, queryFn: () => client.memoryCoreSettings() });
 
+export const buddyTokensKey = ['buddy-tokens'] as const;
+
+export const buddyTokensQuery = (client: CommsClient) =>
+  queryOptions({ queryKey: buddyTokensKey, queryFn: () => client.buddyTokens() });
+
+export const homeListenerQuery = (client: CommsClient) =>
+  queryOptions({ queryKey: ['home-listener'] as const, queryFn: () => client.homeListener() });
+
 export const missionBotTokensKey = ['mission-bot-tokens'] as const;
 
 export const missionBotTokensQuery = (client: CommsClient) =>

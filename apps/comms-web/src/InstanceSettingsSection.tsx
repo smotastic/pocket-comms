@@ -15,12 +15,17 @@ import { useState, type FormEvent } from 'react';
 import {
   RequestError,
   type CommsClient,
+  type BuddyTokensView,
+  type MadeBuddyTokenView,
   type MissionBotTokensView,
   type InstanceSettingsChangeView,
   type InstanceSettingsView,
   type InstanceSettingView,
 } from './comms-client.js';
 import {
+  buddyTokensKey,
+  buddyTokensQuery,
+  homeListenerQuery,
   instanceSettingsKey,
   instanceSettingsQuery,
   missionBotTokensKey,
@@ -289,6 +294,103 @@ const BotTokens = ({ client }: { readonly client: CommsClient }) => {
   );
 };
 
+/** A buddy token by its name (spec 070): its status and Revoke. */
+const BuddyTokenRow = ({
+  client,
+  entry,
+}: {
+  readonly client: CommsClient;
+  readonly entry: BuddyTokensView['names'][number];
+}) => {
+  const queryClient = useQueryClient();
+  const revoke = useMutation({
+    mutationFn: () => client.revokeBuddyToken(entry.name),
+    onSuccess: (answer) => queryClient.setQueryData(buddyTokensKey, answer),
+  });
+  return (
+    <Stack gap="xs">
+      <Text>{`Buddy token ${entry.name}: ${entry.status === 'set' ? 'Set' : STATUS_TEXT.unreadable}`}</Text>
+      <Inline gap="xs">
+        <Button
+          size="sm"
+          variant="ghost"
+          pending={revoke.isPending}
+          pendingLabel="Revoking"
+          onClick={() => revoke.mutate()}
+        >
+          {`Revoke the buddy token ${entry.name}`}
+        </Button>
+      </Inline>
+      {revoke.error === null ? null : <Alert>{reasonOf(revoke.error)}</Alert>}
+    </Stack>
+  );
+};
+
+/**
+ * The pocket buddies (spec 070, ADR 0032): the home listener they deliver to, with the
+ * certificate fingerprint they pin, and their buddy tokens. A new token is shown this once.
+ */
+const PocketBuddies = ({ client }: { readonly client: CommsClient }) => {
+  const queryClient = useQueryClient();
+  const listener = useQuery(homeListenerQuery(client));
+  const tokens = useQuery(buddyTokensQuery(client));
+  const [name, setName] = useState('');
+  const [made, setMade] = useState<MadeBuddyTokenView | undefined>(undefined);
+  const make = useMutation({
+    mutationFn: (next: string) => client.makeBuddyToken(next),
+    onSuccess: (answer) => {
+      setMade(answer);
+      setName('');
+      void queryClient.invalidateQueries({ queryKey: buddyTokensKey });
+    },
+  });
+  const home = listener.data;
+  return (
+    <Stack gap="sm">
+      <SectionHeader title="Pocket buddies" />
+      {listener.error === null ? null : <Alert>{listener.error.message}</Alert>}
+      {home === undefined ? null : home.on ? (
+        <>
+          <Text>{`Home listener: port ${home.port ?? ''} on every address of this machine`}</Text>
+          <Text tone="muted" size="sm">{`Certificate fingerprint: ${home.fingerprint ?? ''}`}</Text>
+        </>
+      ) : (
+        <Text>Home listener: off. Set its port to let pocket buddies deliver.</Text>
+      )}
+      {tokens.error === null ? null : <Alert>{tokens.error.message}</Alert>}
+      {(tokens.data?.names ?? []).map((entry) => (
+        <BuddyTokenRow key={entry.name} client={client} entry={entry} />
+      ))}
+      <Form
+        aria-label="Make a buddy token"
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          make.mutate(name);
+        }}
+        actions={
+          <Button type="submit" size="sm" pending={make.isPending} pendingLabel="Making">
+            Make a buddy token
+          </Button>
+        }
+      >
+        <Input
+          label="Name of the new buddy token"
+          autoComplete="off"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+      </Form>
+      {make.error === null ? null : <Alert>{reasonOf(make.error)}</Alert>}
+      {made === undefined ? null : (
+        <Stack gap="xs">
+          <Alert tone="info">Copy this token to the pocket buddy now. It is not shown again.</Alert>
+          <Input label={`Buddy token ${made.name}, shown once`} readOnly value={made.token} />
+        </Stack>
+      )}
+    </Stack>
+  );
+};
+
 /** What a save of plain settings says: whether one of them waits for a restart. */
 const savedLabel = (change: Change, settings: ReadonlyArray<InstanceSettingView>) => {
   const keys = Object.keys(change.variables?.values ?? {});
@@ -469,6 +571,7 @@ const Loaded = ({
         </Stack>
       );
     })}
+    <PocketBuddies client={client} />
   </>
 );
 

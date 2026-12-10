@@ -8,8 +8,11 @@ import {
   HttpApiGroup,
   HttpApiMiddleware,
   HttpApiSchema,
+  HttpApiSecurity,
   OpenApi,
 } from 'effect/http-api';
+import * as Context from 'effect/Context';
+import type * as Redacted from 'effect/Redacted';
 
 // Wire schemas of the comms API v1. Every field carries a description and an example, because
 // the published documents are linted for both.
@@ -4319,6 +4322,68 @@ export const MissionBotTokenRequest = Schema.Struct({
   description: "The mission bot's new token for a forge host.",
 });
 
+// --- The buddy tokens of pocket buddies (spec 070) ---
+
+const BuddyTokenNameParam = Schema.String.check(Schema.isMaxLength(40)).annotate({
+  description: 'The name of a buddy token, such as `m5-stopwatch`.',
+  examples: ['m5-stopwatch'],
+});
+
+export const BuddyTokenView = Schema.Struct({
+  name: Schema.String.annotate({
+    description: 'The name the owner gave the token.',
+    examples: ['m5-stopwatch'],
+  }),
+  status: Schema.Literals(['set', 'unreadable']).annotate({
+    description: '`set`, or `unreadable` when it does not decrypt.',
+    examples: ['set'],
+  }),
+}).annotate({ identifier: 'BuddyTokenView', description: 'A buddy token; never the token.' });
+
+export const BuddyTokensView = Schema.Struct({
+  names: Schema.Array(BuddyTokenView).annotate({
+    description: 'Every buddy token, sorted by name.',
+    examples: [[{ name: 'm5-stopwatch', status: 'set' }]],
+  }),
+}).annotate({
+  identifier: 'BuddyTokensView',
+  description: 'The buddy tokens a pocket buddy can send to the home listener (spec 070).',
+});
+
+export const BuddyTokenRequest = Schema.Struct({
+  name: Schema.String.check(Schema.isMaxLength(100)).annotate({
+    description: 'The name of the new token: 1 to 40 lowercase letters, digits or dashes.',
+    examples: ['m5-stopwatch'],
+  }),
+}).annotate({ identifier: 'BuddyTokenRequest', description: 'A new buddy token by its name.' });
+
+export const MadeBuddyToken = Schema.Struct({
+  name: Schema.String.annotate({ description: 'The name of the token.', examples: ['m5'] }),
+  token: Schema.String.annotate({
+    description: 'The token, shown this once; the pocket buddy sends it as a bearer token.',
+    examples: ['…'],
+  }),
+}).annotate({ identifier: 'MadeBuddyToken', description: 'A new buddy token, shown once.' });
+
+export const HomeListenerView = Schema.Struct({
+  on: Schema.Boolean.annotate({
+    description: 'Whether the home listener port is set; the server opens it after a restart.',
+    examples: [true],
+  }),
+  port: Schema.optional(Schema.Int).annotate({
+    description: 'The home listener port, when it is on.',
+    examples: [4431],
+  }),
+  fingerprint: Schema.optional(Schema.String).annotate({
+    description:
+      "The SHA-256 fingerprint of the home listener's certificate, which the pocket buddy pins.",
+    examples: ['AB:CD:…'],
+  }),
+}).annotate({
+  identifier: 'HomeListenerView',
+  description: 'The home listener for pocket buddies (spec 070, ADR 0032).',
+});
+
 export const LoginLink = Schema.Struct({
   url: Schema.String.annotate({
     description: 'A one-time link, valid for 10 minutes, for a browser on the machine itself.',
@@ -4403,6 +4468,47 @@ const settings = HttpApiGroup.make('settings')
           'Removes the token and answers the list; a host without a token stays as it is. `422` when the host is not a host name. `503` when the settings folder cannot be written.',
       }),
     ),
+    HttpApiEndpoint.get('homeListener', '/settings/home-listener', {
+      success: HomeListenerView,
+      error: Problems.ServiceUnavailable,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Read the home listener',
+        description:
+          'Whether the home listener is on, with its port and the fingerprint of its certificate, made the first time it is asked for. `503` when the certificate cannot be made.',
+      }),
+    ),
+    HttpApiEndpoint.get('buddyTokens', '/settings/buddy-tokens', {
+      success: BuddyTokensView,
+      error: Problems.ServiceUnavailable,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'List the buddy tokens',
+        description: 'Each buddy token by its name and status; never a token (spec 070).',
+      }),
+    ),
+    HttpApiEndpoint.post('makeBuddyToken', '/settings/buddy-tokens', {
+      payload: BuddyTokenRequest,
+      success: MadeBuddyToken.pipe(HttpApiSchema.status(201)),
+      error: [Problems.Validation, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Make a buddy token',
+        description:
+          'Makes a token for a pocket buddy, keeps it sealed in the settings folder and answers it this once. `422` when the name fails its check or is in use. `503` when the settings folder cannot be written.',
+      }),
+    ),
+    HttpApiEndpoint.delete('revokeBuddyToken', '/settings/buddy-tokens/:name', {
+      params: { name: BuddyTokenNameParam },
+      success: BuddyTokensView,
+      error: [Problems.Validation, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Revoke a buddy token',
+        description:
+          'Removes the token, so the home listener refuses it at once, and answers the list. `422` when the name fails its check. `503` when the settings folder cannot be written.',
+      }),
+    ),
     HttpApiEndpoint.post('restart', '/settings/restart', {
       success: HttpApiSchema.NoContent,
       error: Problems.Conflict,
@@ -4423,6 +4529,89 @@ const settings = HttpApiGroup.make('settings')
       description: "The instance's settings, set in the app and kept in the settings folder.",
     }),
   );
+
+// --- The home listener for pocket buddies (spec 070, ADR 0032) ---
+
+/** The bearer token a request to the home listener carries; the handler checks it. */
+export class BuddyToken extends Context.Service<BuddyToken, Redacted.Redacted<string>>()(
+  'comms/contract/BuddyToken',
+) {}
+
+/** Reads the buddy token of a request to the home listener. */
+export class BuddyAccess extends HttpApiMiddleware.Service<BuddyAccess, { provides: BuddyToken }>()(
+  'comms/contract/BuddyAccess',
+  { error: Problems.Unauthorized, security: { buddyToken: HttpApiSecurity.bearer } },
+) {}
+
+const VoiceMessageIdParam = Schema.String.check(Schema.isMaxLength(36)).annotate({
+  description: 'The id the pocket buddy gave the voice message: a UUID.',
+  examples: ['0b6e2f4a-9c1d-4e8b-a7f3-2d5c6b1a9e00'],
+});
+
+export const VoiceMessageUpload = Schema.Uint8Array.pipe(
+  HttpApiSchema.asUint8Array({ contentType: 'audio/wav' }),
+).annotate({
+  identifier: 'VoiceMessageUpload',
+  description: 'One voice message as WAV, at most 2 minutes of 16 kHz 16-bit mono.',
+  examples: [],
+});
+
+export const VoiceMessageDelivered = Schema.Struct({
+  delivered: Schema.Literal(true).annotate({
+    description: 'The voice message is in the brainstorm, now or from an earlier delivery.',
+    examples: [true],
+  }),
+}).annotate({
+  identifier: 'VoiceMessageDelivered',
+  description: 'A delivered voice message.',
+});
+
+const home = HttpApiGroup.make('home')
+  .add(
+    HttpApiEndpoint.put('deliverVoiceMessage', '/voice-messages/:id', {
+      params: { id: VoiceMessageIdParam },
+      payload: VoiceMessageUpload,
+      success: VoiceMessageDelivered.pipe(HttpApiSchema.status(201)),
+      error: [
+        Problems.Unauthorized,
+        Problems.Forbidden,
+        Problems.Validation,
+        Problems.PayloadTooLarge,
+        Problems.ServiceUnavailable,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Deliver a voice message',
+        description:
+          'The home listener only (ADR 0032). Makes the transcription and sends it to the brainstorm, once per id: a delivered id is answered `201` again without sending it twice. `401` without a valid buddy token; `403` on the main server, which lets in only the owner. `413` for a voice message over 2 minutes; do not send it again. `503` with `Retry-After` when the speech service or the brainstorm cannot take it now; send it again later.',
+      }),
+    ),
+  )
+  .middleware(BuddyAccess)
+  .middleware(ValidationMiddleware)
+  .prefix('/home/v1')
+  .annotateMerge(
+    OpenApi.annotations({
+      title: 'Home listener',
+      description: 'Pocket buddies deliver voice messages on the home listener (spec 070).',
+    }),
+  );
+
+/** The home listener's API: only the `home` group (ADR 0032). */
+export const HomeApi = HttpApi.make('home')
+  .add(home)
+  .annotate(HttpApi.ParseOptions, { errors: 'all' })
+  .annotate(HttpApi.PayloadParseOptions, { errors: 'all', onExcessProperty: 'error' })
+  .annotateMerge(
+    OpenApi.annotations({
+      title: 'pocket-comms home listener',
+      version: '1',
+      description: 'Where pocket buddies on the home network deliver voice messages.',
+      transform: (spec) => liftParameterDocs(spec),
+    }),
+  );
+
+export type HomeApi = typeof HomeApi;
 
 export const CommsApi = HttpApi.make('comms')
   .add(group)
@@ -4449,6 +4638,7 @@ export const CommsApi = HttpApi.make('comms')
   .add(usage)
   .add(settings)
   .add(access)
+  .add(home)
   .annotate(HttpApi.ParseOptions, { errors: 'all' })
   // A body field the contract does not declare fails instead of being dropped. A slot annotation
   // replaces `ParseOptions`, so it repeats `errors`.

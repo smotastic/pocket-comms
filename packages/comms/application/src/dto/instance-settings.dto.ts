@@ -31,6 +31,23 @@ export interface MissionBotTokensDto {
   readonly hosts: ReadonlyArray<MissionBotTokenDto>;
 }
 
+/** A buddy token by its name and status (spec 070); never the token. */
+export interface BuddyTokenDto {
+  readonly name: string;
+  readonly status: 'set' | 'unreadable';
+}
+
+/** Every buddy token, sorted by name. */
+export interface BuddyTokensDto {
+  readonly names: ReadonlyArray<BuddyTokenDto>;
+}
+
+/** A new buddy token, shown this once. */
+export interface MadeBuddyTokenDto {
+  readonly name: string;
+  readonly token: string;
+}
+
 /** A change the owner sends: a value sets a setting, `null` removes it. */
 export interface InstanceSettingsChangeDto {
   readonly values?: Readonly<Record<string, string | null>> | undefined;

@@ -1,9 +1,11 @@
 import {
   defaultOf,
+  homeListenerPortIssue,
   INSTANCE_SETTINGS,
   InvalidInputError,
   isInstanceSettingKey,
   isSecretSettingKey,
+  validateBuddyTokenName,
   validateForgeHost,
   validateSetting,
   type PlainSettingKey,
@@ -13,6 +15,7 @@ import * as Effect from 'effect/Effect';
 import * as Redacted from 'effect/Redacted';
 import * as Result from 'effect/Result';
 import type {
+  BuddyTokensDto,
   InstanceSettingDto,
   InstanceSettingsChangeDto,
   InstanceSettingsDto,
@@ -45,6 +48,15 @@ const restartFingerprint = (stored: StoredInstanceSettings) =>
 type FieldIssue = InvalidInputError['issues'][number];
 
 const issue = (field: string, message: string): FieldIssue => ({ field, message });
+
+/** A new buddy token: 32 random bytes, base64url. */
+const newBuddyToken = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/gu, '-')
+    .replace(/\//gu, '_')
+    .replace(/=+$/u, '');
+};
 
 export const makeInstanceSettings = Effect.gen(function* () {
   const instanceSettingsOutbound = yield* InstanceSettingsOutbound;
@@ -114,6 +126,17 @@ export const makeInstanceSettings = Effect.gen(function* () {
   const change = (input: InstanceSettingsChangeDto) =>
     Effect.gen(function* () {
       const checked = yield* Effect.fromResult(checkedChange(input));
+      const current = (yield* instanceSettingsOutbound.current).values;
+      // A value given wins, `null` falls back to the default, nothing keeps the current one.
+      const after = (key: 'port' | 'homeListenerPort') => {
+        const given = checked.values?.[key];
+        return given === undefined ? current[key] : (given ?? undefined);
+      };
+      const samePort = homeListenerPortIssue(
+        after('homeListenerPort'),
+        after('port') ?? defaultOf('port', instanceSettingsOutbound.home) ?? '',
+      );
+      if (samePort !== undefined) return yield* new InvalidInputError({ issues: [samePort] });
       return viewOf(yield* instanceSettingsOutbound.save(checked));
     }).pipe(Effect.withSpan('InstanceSettings.change'));
 
@@ -172,5 +195,49 @@ export const makeInstanceSettings = Effect.gen(function* () {
       return botTokensOf(stored);
     }).pipe(Effect.withSpan('InstanceSettings.removeBotToken'));
 
-  return { read, change, restart, botTokens, replaceBotToken, removeBotToken };
+  /** The buddy tokens by name (spec 070): each set or not readable; never a token. */
+  const buddyTokensOf = (stored: StoredInstanceSettings): BuddyTokensDto => ({
+    names: [
+      ...Object.keys(stored.buddyTokens).map((name) => ({ name, status: 'set' as const })),
+      ...stored.unreadableBuddyTokens.map((name) => ({ name, status: 'unreadable' as const })),
+    ].sort((a, b) => a.name.localeCompare(b.name)),
+  });
+
+  const buddyTokens = instanceSettingsOutbound.current.pipe(
+    Effect.map(buddyTokensOf),
+    Effect.withSpan('InstanceSettings.buddyTokens'),
+  );
+
+  const makeBuddyToken = (rawName: string) =>
+    Effect.gen(function* () {
+      const name = yield* Effect.fromResult(validateBuddyTokenName(rawName));
+      const current = yield* instanceSettingsOutbound.current;
+      if (name in current.buddyTokens || current.unreadableBuddyTokens.includes(name)) {
+        return yield* new InvalidInputError({
+          issues: [issue('name', 'This name is in use: revoke its token first.')],
+        });
+      }
+      const token = newBuddyToken();
+      yield* instanceSettingsOutbound.save({ buddyTokens: { [name]: Redacted.make(token) } });
+      return { name, token };
+    }).pipe(Effect.withSpan('InstanceSettings.makeBuddyToken'));
+
+  const revokeBuddyToken = (rawName: string) =>
+    Effect.gen(function* () {
+      const name = yield* Effect.fromResult(validateBuddyTokenName(rawName));
+      const stored = yield* instanceSettingsOutbound.save({ buddyTokens: { [name]: null } });
+      return buddyTokensOf(stored);
+    }).pipe(Effect.withSpan('InstanceSettings.revokeBuddyToken'));
+
+  return {
+    read,
+    change,
+    restart,
+    botTokens,
+    replaceBotToken,
+    removeBotToken,
+    buddyTokens,
+    makeBuddyToken,
+    revokeBuddyToken,
+  };
 });

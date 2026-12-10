@@ -324,3 +324,21 @@ export class InstanceSettingsStoreError extends Data.TaggedError('InstanceSettin
 export class RestartUnavailableError extends Data.TaggedError('RestartUnavailableError')<{
   readonly reason: string;
 }> {}
+
+/** The home listener's certificate cannot be made or read (spec 070). */
+export class HomeCertificateError extends Data.TaggedError('HomeCertificateError')<{
+  readonly reason: string;
+}> {}
+
+/** A request to the home listener has no valid buddy token (spec 070). */
+export class BuddyTokenRefusedError extends Data.TaggedError('BuddyTokenRefusedError') {}
+
+/** A voice message too large for the home listener; the pocket buddy must not retry it. */
+export class VoiceMessageTooLargeError extends Data.TaggedError('VoiceMessageTooLargeError')<{
+  readonly maxBytes: number;
+}> {}
+
+/** The voice message could not be delivered now; the pocket buddy may try again (spec 070). */
+export class TryAgainLaterError extends Data.TaggedError('TryAgainLaterError')<{
+  readonly reason: string;
+}> {}

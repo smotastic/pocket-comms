@@ -288,6 +288,15 @@ _Avoid_: buddy app, recorder, device
 Voice messages the pocket buddy recorded but has not yet delivered.
 _Avoid_: queue, pending, drafts
 
+**Home listener**:
+The second HTTPS port of Pocket Comms, off by default, where a pocket buddy on the home network
+delivers its voice messages (ADR 0032). It serves nothing else.
+_Avoid_: LAN server, buddy port, second server
+
+**Buddy token**:
+The named secret a pocket buddy sends to the home listener; made and revoked in Settings.
+_Avoid_: device token, API key, pairing code
+
 ### The memory core
 
 **Memory core**:

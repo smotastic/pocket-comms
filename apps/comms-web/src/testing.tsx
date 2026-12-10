@@ -48,6 +48,8 @@ import {
   type MemoryCoreSettingRequestView,
   type InstanceSettingsView,
   type MissionBotTokensView,
+  type BuddyTokensView,
+  type HomeListenerView,
   type InstanceSettingsChangeView,
   type MemoryCoreSettingsView,
   type ModelSettingsView,
@@ -178,6 +180,8 @@ export interface FakeState {
   /** The instance's settings, and a failure for their next change. */
   instanceSettings: InstanceSettingsView;
   missionBotTokens: MissionBotTokensView;
+  buddyTokens: BuddyTokensView;
+  homeListener: HomeListenerView;
   changeInstanceSettingsFailure?: RequestError;
   changeModelFailure?: RequestError;
   /** Each agent's usage by its ref; an agent without one has no conversation (404). */
@@ -252,6 +256,8 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
       author: undefined,
       status: { state: 'none' },
     },
+    buddyTokens: { names: [{ name: 'm5-stopwatch', status: 'set' }] },
+    homeListener: { on: true, port: 4431, fingerprint: 'AB:CD:EF' },
     missionBotTokens: {
       hosts: [
         { host: 'github.com', status: 'not-set' },
@@ -407,6 +413,8 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     restarts: 0,
     replacedBotTokens: [] as Array<[string, string]>,
     removedBotTokens: [] as Array<string>,
+    madeBuddyTokens: [] as Array<string>,
+    revokedBuddyTokens: [] as Array<string>,
     changedModels: [] as Array<[string, string]>,
     usageSince: [] as Array<number>,
   };
@@ -770,6 +778,24 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
         ),
       };
       return state.missionBotTokens;
+    },
+    homeListener: async () => state.homeListener,
+    buddyTokens: async () => state.buddyTokens,
+    makeBuddyToken: async (name) => {
+      calls.madeBuddyTokens.push(name);
+      state.buddyTokens = {
+        names: [...state.buddyTokens.names, { name, status: 'set' as const }].sort((a, b) =>
+          a.name.localeCompare(b.name),
+        ),
+      };
+      return { name, token: 'new-buddy-secret' };
+    },
+    revokeBuddyToken: async (name) => {
+      calls.revokedBuddyTokens.push(name);
+      state.buddyTokens = {
+        names: state.buddyTokens.names.filter((entry) => entry.name !== name),
+      };
+      return state.buddyTokens;
     },
     memoryCoreSettings: async () => state.memoryCoreSettings,
     saveMemoryCoreSettings: async (setting) => {

@@ -10,10 +10,11 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { server } from './composition.js';
 import { HOST, releaseVersion, speechSettings } from './config.js';
+import { withHomeListener } from './home-listener.js';
 import { openSettings } from './settings.js';
 
 // Serves the API and, when `COMMS_WEB_DIST` names the built web app, the app itself, on
-// 127.0.0.1 only. The settings come from the settings folder (ADR 0028); the environment and the
+// 127.0.0.1 only; and, when its port is set, the home listener for pocket buddies (spec 070). The settings come from the settings folder (ADR 0028); the environment and the
 // configuration file are read only once, by the one-time import.
 const main = Layer.unwrap(
   Effect.gen(function* () {
@@ -41,6 +42,8 @@ const main = Layer.unwrap(
         flightArchive: settings.flightArchive ?? 'not set',
         logbook: settings.databaseUrl === undefined ? 'not set up' : 'set',
         brainstorm: settings.brainstormModel ?? 'not set up',
+        homeListener:
+          settings.homeListenerPort === undefined ? 'off' : `port ${settings.homeListenerPort}`,
         speech: speech._tag === 'On' ? speech.model : 'not set up',
         state: boot.stateDir,
         settings: boot.settingsDir,
@@ -48,7 +51,7 @@ const main = Layer.unwrap(
         ...(kept.unreadable.length === 0 ? {} : { unreadableSecrets: kept.unreadable.join(', ') }),
       }),
     );
-    return Observability.serve(
+    const app = Observability.serve(
       server({
         settings,
         home: homedir(),
@@ -75,8 +78,8 @@ const main = Layer.unwrap(
         }),
       }),
       { serviceName: 'comms-server' },
-    ).pipe(
-      Layer.provide(NodeHttpServer.layer(createServer, { port: settings.port, host: HOST })),
+    ).pipe(Layer.provide(NodeHttpServer.layer(createServer, { port: settings.port, host: HOST })));
+    return withHomeListener(app, settings.homeListenerPort).pipe(
       Layer.provide(Layer.succeed(InstanceSettingsOutbound, opened.settings)),
     );
   }),

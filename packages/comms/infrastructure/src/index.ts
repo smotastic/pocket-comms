@@ -26,3 +26,5 @@ export * as Logbook from './logbook/index.js';
 export * as InstanceSettings from './instance-settings/index.js';
 export * as ServerLifecycle from './server-lifecycle/index.js';
 export * as LocalAccess from './local-access/index.js';
+export * as HomeCertificate from './home-certificate/index.js';
+export * as DeliveredVoiceMessages from './delivered-voice-messages/index.js';

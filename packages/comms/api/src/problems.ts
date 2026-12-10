@@ -2,7 +2,9 @@ import {
   conflictProblem,
   forbiddenProblem,
   notFoundProblem,
+  payloadTooLargeProblem,
   serviceUnavailableProblem,
+  unauthorizedProblem,
   validationProblem,
 } from '@pocket-comms/backend-shared/http';
 import type { FieldIssue } from '@pocket-comms/backend-shared';
@@ -523,6 +525,38 @@ export const problems = {
       conflictProblem({
         slug: 'restart-unavailable',
         title: 'The server cannot restart itself',
+        detail: error.reason,
+      }),
+    ),
+  homeCertificateUnavailable: (error: { readonly reason: string }) =>
+    Effect.fail(
+      serviceUnavailableProblem({
+        slug: 'home-certificate-unavailable',
+        title: "The home listener's certificate cannot be made",
+        detail: error.reason,
+      }),
+    ),
+  buddyTokenRefused: () =>
+    Effect.fail(
+      unauthorizedProblem({
+        slug: 'buddy-token-refused',
+        title: 'The buddy token is missing, unknown or revoked',
+        detail: 'Make a buddy token in Settings and set it up on the pocket buddy.',
+      }),
+    ),
+  voiceMessageTooLarge: (error: { readonly maxBytes: number }) =>
+    Effect.fail(
+      payloadTooLargeProblem({
+        slug: 'voice-message-too-large',
+        title: 'The voice message is too large',
+        detail: `A voice message may have at most ${error.maxBytes} bytes; do not send it again.`,
+      }),
+    ),
+  tryAgainLater: (error: { readonly reason: string }) =>
+    Effect.fail(
+      serviceUnavailableProblem({
+        slug: 'voice-message-try-again',
+        title: 'The voice message cannot be delivered now',
         detail: error.reason,
       }),
     ),
