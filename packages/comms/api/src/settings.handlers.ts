@@ -39,6 +39,23 @@ export const settingsHandlers = HttpApiBuilder.group(
           }),
         ),
       )
+      .handle('buddyTokens', () => instanceSettings.buddyTokens)
+      .handle('makeBuddyToken', ({ payload }) =>
+        instanceSettings.makeBuddyToken(payload.name).pipe(
+          Effect.catchTags({
+            InvalidInputError: problems.invalidInput,
+            InstanceSettingsStoreError: problems.instanceSettingsUnavailable,
+          }),
+        ),
+      )
+      .handle('revokeBuddyToken', ({ params }) =>
+        instanceSettings.revokeBuddyToken(params.name).pipe(
+          Effect.catchTags({
+            InvalidInputError: problems.invalidInput,
+            InstanceSettingsStoreError: problems.instanceSettingsUnavailable,
+          }),
+        ),
+      )
       .handle('restart', () =>
         instanceSettings.restart.pipe(
           Effect.catchTags({ RestartUnavailableError: problems.restartUnavailable }),

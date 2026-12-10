@@ -25,6 +25,8 @@ const setup = (
     unreadable: [],
     botTokens: {},
     unreadableBotTokens: [],
+    buddyTokens: {},
+    unreadableBuddyTokens: [],
     problem: undefined,
     ...initial,
   };
@@ -52,7 +54,12 @@ const setup = (
           if (value === null) delete botTokens[host];
           else botTokens[host] = value;
         }
-        stored = { ...stored, values, secrets, botTokens, problem: undefined };
+        const buddyTokens: Record<string, Redacted.Redacted<string>> = { ...stored.buddyTokens };
+        for (const [name, value] of Object.entries(change.buddyTokens ?? {})) {
+          if (value === null) delete buddyTokens[name];
+          else buddyTokens[name] = value;
+        }
+        stored = { ...stored, values, secrets, botTokens, buddyTokens, problem: undefined };
         return stored;
       }),
   });
@@ -141,7 +148,9 @@ describe('InstanceSettingsInbound', () => {
     const { layer, saved } = setup({ values: { port: '4500' } });
     return Effect.gen(function* () {
       const inbound = yield* InstanceSettingsInbound;
-      const error = yield* inbound.change({ values: { homeListenerPort: '4500' } }).pipe(Effect.flip);
+      const error = yield* inbound
+        .change({ values: { homeListenerPort: '4500' } })
+        .pipe(Effect.flip);
       expect(error._tag === 'InvalidInputError' ? error.issues[0]?.field : error._tag).toBe(
         'homeListenerPort',
       );
@@ -213,5 +222,62 @@ describe('InstanceSettingsInbound', () => {
       expect(issues.map((issue) => issue.field)).toEqual(['host', 'token']);
       expect(saved).toEqual([]);
     }).pipe(Effect.provide(layer));
+  });
+
+  describe('buddy tokens (spec 070)', () => {
+    it.effect('makes a token, shows it once and keeps it only sealed by its name', () => {
+      const { layer, saved } = setup({ unreadableBuddyTokens: ['old'] });
+      return Effect.gen(function* () {
+        const inbound = yield* InstanceSettingsInbound;
+        const made = yield* inbound.makeBuddyToken(' m5-stopwatch ');
+        expect(made.name).toBe('m5-stopwatch');
+        expect(made.token).toMatch(/^[A-Za-z0-9_-]{43}$/u);
+        const kept = saved[0]?.buddyTokens?.['m5-stopwatch'];
+        expect(kept === null || kept === undefined ? undefined : Redacted.value(kept)).toBe(
+          made.token,
+        );
+        const listed = yield* inbound.buddyTokens;
+        expect(listed).toEqual({
+          names: [
+            { name: 'm5-stopwatch', status: 'set' },
+            { name: 'old', status: 'unreadable' },
+          ],
+        });
+        expect(JSON.stringify(listed)).not.toContain(made.token);
+      }).pipe(Effect.provide(layer));
+    });
+
+    it.effect('makes a new token each time', () => {
+      const { layer } = setup();
+      return Effect.gen(function* () {
+        const inbound = yield* InstanceSettingsInbound;
+        const a = yield* inbound.makeBuddyToken('a');
+        const b = yield* inbound.makeBuddyToken('b');
+        expect(a.token).not.toBe(b.token);
+      }).pipe(Effect.provide(layer));
+    });
+
+    it.effect('refuses a bad name or a name in use, and keeps nothing', () => {
+      const { layer, saved } = setup({ buddyTokens: { m5: Redacted.make('x') } });
+      return Effect.gen(function* () {
+        const inbound = yield* InstanceSettingsInbound;
+        const bad = yield* inbound.makeBuddyToken('Bad Name').pipe(Effect.flip);
+        const taken = yield* inbound.makeBuddyToken('m5').pipe(Effect.flip);
+        expect(bad._tag === 'InvalidInputError' ? bad.issues[0]?.field : bad._tag).toBe('name');
+        expect(taken._tag === 'InvalidInputError' ? taken.issues[0]?.message : taken._tag).toMatch(
+          /in use/u,
+        );
+        expect(saved).toEqual([]);
+      }).pipe(Effect.provide(layer));
+    });
+
+    it.effect('revokes a token by its name', () => {
+      const { layer, saved } = setup({ buddyTokens: { m5: Redacted.make('x') } });
+      return Effect.gen(function* () {
+        const listed = yield* (yield* InstanceSettingsInbound).revokeBuddyToken('m5');
+        expect(saved[0]?.buddyTokens).toEqual({ m5: null });
+        expect(listed.names).toEqual([]);
+      }).pipe(Effect.provide(layer));
+    });
   });
 });

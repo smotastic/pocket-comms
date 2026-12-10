@@ -3,8 +3,10 @@ import * as Context from 'effect/Context';
 import type * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type {
+  BuddyTokensDto,
   InstanceSettingsChangeDto,
   InstanceSettingsDto,
+  MadeBuddyTokenDto,
   MissionBotTokensDto,
 } from '../dto/instance-settings.dto.js';
 import type { InstanceSettingsStoreError, RestartUnavailableError } from '../errors.js';
@@ -30,6 +32,15 @@ export class InstanceSettingsInbound extends Context.Service<
     readonly removeBotToken: (
       host: string,
     ) => Effect.Effect<MissionBotTokensDto, InvalidInputError | InstanceSettingsStoreError>;
+    /** The buddy tokens by name (spec 070); never a token. */
+    readonly buddyTokens: Effect.Effect<BuddyTokensDto>;
+    /** Makes a buddy token with a new name and answers it this once. */
+    readonly makeBuddyToken: (
+      name: string,
+    ) => Effect.Effect<MadeBuddyTokenDto, InvalidInputError | InstanceSettingsStoreError>;
+    readonly revokeBuddyToken: (
+      name: string,
+    ) => Effect.Effect<BuddyTokensDto, InvalidInputError | InstanceSettingsStoreError>;
   }
 >()('comms/application/InstanceSettingsInbound') {
   static readonly layer = Layer.effect(InstanceSettingsInbound, makeInstanceSettings);

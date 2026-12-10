@@ -17,6 +17,10 @@ export interface StoredInstanceSettings {
   readonly botTokens: Readonly<Record<string, Redacted.Redacted<string>>>;
   /** The forge hosts whose mission bot token is kept but does not decrypt. */
   readonly unreadableBotTokens: ReadonlyArray<string>;
+  /** The buddy tokens that decrypt, by name (spec 070). */
+  readonly buddyTokens: Readonly<Record<string, Redacted.Redacted<string>>>;
+  /** The names of the buddy tokens that are kept but do not decrypt. */
+  readonly unreadableBuddyTokens: ReadonlyArray<string>;
   /** Why the settings file does not read, when it does not; its settings then use the defaults. */
   readonly problem: string | undefined;
 }
@@ -27,6 +31,8 @@ export interface InstanceSettingsChange {
   readonly secrets?: Readonly<Partial<Record<SecretSettingKey, Redacted.Redacted<string> | null>>>;
   /** Mission bot tokens by forge host, already validated: a token sets one, `null` removes it. */
   readonly botTokens?: Readonly<Record<string, Redacted.Redacted<string> | null>>;
+  /** Buddy tokens by name, already validated: a token sets one, `null` revokes it (spec 070). */
+  readonly buddyTokens?: Readonly<Record<string, Redacted.Redacted<string> | null>>;
 }
 
 /** The instance's settings, kept across restarts; adapters follow `changes` to apply them live. */

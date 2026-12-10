@@ -154,6 +154,8 @@ const accessLayer = AccessInbound.layer.pipe(
           unreadable: [],
           botTokens: {},
           unreadableBotTokens: [],
+          buddyTokens: {},
+          unreadableBuddyTokens: [],
           problem: undefined,
         }),
         changes: Stream.empty,
@@ -3394,6 +3396,54 @@ describe('the settings endpoints', () => {
     });
     expect(deleted.status).toBe(200);
     expect(removed).toEqual(['github.com']);
+  });
+
+  it('lists, makes and revokes buddy tokens; a made token is answered once (spec 070)', async () => {
+    const made: Array<string> = [];
+    const revoked: Array<string> = [];
+    const call = withSettings({
+      buddyTokens: Effect.succeed({ names: [{ name: 'm5', status: 'set' as const }] }),
+      makeBuddyToken: (name) =>
+        Effect.sync(() => {
+          made.push(name);
+          return { name, token: 'buddy-secret' };
+        }),
+      revokeBuddyToken: (name) =>
+        Effect.sync(() => {
+          revoked.push(name);
+          return { names: [] };
+        }),
+    });
+    const listed = await call('/api/v1/settings/buddy-tokens');
+    expect(listed.status).toBe(200);
+    expect(await listed.json()).toEqual({ names: [{ name: 'm5', status: 'set' }] });
+    const posted = await call('/api/v1/settings/buddy-tokens', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'm5-stopwatch' }),
+    });
+    expect(posted.status).toBe(201);
+    expect(await posted.json()).toEqual({ name: 'm5-stopwatch', token: 'buddy-secret' });
+    expect(made).toEqual(['m5-stopwatch']);
+    const deleted = await call('/api/v1/settings/buddy-tokens/m5', { method: 'DELETE' });
+    expect(deleted.status).toBe(200);
+    expect(revoked).toEqual(['m5']);
+  });
+
+  it('names a buddy token name that fails its check', async () => {
+    const call = withSettings({
+      makeBuddyToken: () =>
+        Effect.fail(
+          new InvalidInputError({ issues: [{ field: 'name', message: 'This name is in use.' }] }),
+        ),
+    });
+    const response = await call('/api/v1/settings/buddy-tokens', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'm5' }),
+    });
+    expect(response.status).toBe(422);
+    expect(JSON.stringify(await response.json())).toContain('name');
   });
 
   it('names the host of a bot token that fails its check', async () => {

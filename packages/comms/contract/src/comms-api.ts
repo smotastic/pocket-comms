@@ -4319,6 +4319,49 @@ export const MissionBotTokenRequest = Schema.Struct({
   description: "The mission bot's new token for a forge host.",
 });
 
+// --- The buddy tokens of pocket buddies (spec 070) ---
+
+const BuddyTokenNameParam = Schema.String.check(Schema.isMaxLength(40)).annotate({
+  description: 'The name of a buddy token, such as `m5-stopwatch`.',
+  examples: ['m5-stopwatch'],
+});
+
+export const BuddyTokenView = Schema.Struct({
+  name: Schema.String.annotate({
+    description: 'The name the owner gave the token.',
+    examples: ['m5-stopwatch'],
+  }),
+  status: Schema.Literals(['set', 'unreadable']).annotate({
+    description: '`set`, or `unreadable` when it does not decrypt.',
+    examples: ['set'],
+  }),
+}).annotate({ identifier: 'BuddyTokenView', description: 'A buddy token; never the token.' });
+
+export const BuddyTokensView = Schema.Struct({
+  names: Schema.Array(BuddyTokenView).annotate({
+    description: 'Every buddy token, sorted by name.',
+    examples: [[{ name: 'm5-stopwatch', status: 'set' }]],
+  }),
+}).annotate({
+  identifier: 'BuddyTokensView',
+  description: 'The buddy tokens a pocket buddy can send to the home listener (spec 070).',
+});
+
+export const BuddyTokenRequest = Schema.Struct({
+  name: Schema.String.check(Schema.isMaxLength(100)).annotate({
+    description: 'The name of the new token: 1 to 40 lowercase letters, digits or dashes.',
+    examples: ['m5-stopwatch'],
+  }),
+}).annotate({ identifier: 'BuddyTokenRequest', description: 'A new buddy token by its name.' });
+
+export const MadeBuddyToken = Schema.Struct({
+  name: Schema.String.annotate({ description: 'The name of the token.', examples: ['m5'] }),
+  token: Schema.String.annotate({
+    description: 'The token, shown this once; the pocket buddy sends it as a bearer token.',
+    examples: ['…'],
+  }),
+}).annotate({ identifier: 'MadeBuddyToken', description: 'A new buddy token, shown once.' });
+
 export const LoginLink = Schema.Struct({
   url: Schema.String.annotate({
     description: 'A one-time link, valid for 10 minutes, for a browser on the machine itself.',
@@ -4401,6 +4444,37 @@ const settings = HttpApiGroup.make('settings')
         summary: "Remove the mission bot's token of a host",
         description:
           'Removes the token and answers the list; a host without a token stays as it is. `422` when the host is not a host name. `503` when the settings folder cannot be written.',
+      }),
+    ),
+    HttpApiEndpoint.get('buddyTokens', '/settings/buddy-tokens', {
+      success: BuddyTokensView,
+      error: Problems.ServiceUnavailable,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'List the buddy tokens',
+        description: 'Each buddy token by its name and status; never a token (spec 070).',
+      }),
+    ),
+    HttpApiEndpoint.post('makeBuddyToken', '/settings/buddy-tokens', {
+      payload: BuddyTokenRequest,
+      success: MadeBuddyToken.pipe(HttpApiSchema.status(201)),
+      error: [Problems.Validation, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Make a buddy token',
+        description:
+          'Makes a token for a pocket buddy, keeps it sealed in the settings folder and answers it this once. `422` when the name fails its check or is in use. `503` when the settings folder cannot be written.',
+      }),
+    ),
+    HttpApiEndpoint.delete('revokeBuddyToken', '/settings/buddy-tokens/:name', {
+      params: { name: BuddyTokenNameParam },
+      success: BuddyTokensView,
+      error: [Problems.Validation, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Revoke a buddy token',
+        description:
+          'Removes the token, so the home listener refuses it at once, and answers the list. `422` when the name fails its check. `503` when the settings folder cannot be written.',
       }),
     ),
     HttpApiEndpoint.post('restart', '/settings/restart', {
