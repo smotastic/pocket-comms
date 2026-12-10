@@ -1,0 +1,164 @@
+import { afterEach, describe, expect, it } from '@effect/vitest';
+import { HomeListenerInbound } from '@pocket-comms/comms-application';
+import { HomeCertificate } from '@pocket-comms/comms-infrastructure';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Layer from 'effect/Layer';
+import * as Scope from 'effect/Scope';
+import { request } from 'node:https';
+import { createServer } from 'node:net';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { X509Certificate } from 'node:crypto';
+import type { TLSSocket } from 'node:tls';
+import { NodeHttpServer } from '@effect/platform-node';
+import { HomeCertificateOutbound } from '@pocket-comms/comms-application';
+import { HttpRouter, HttpServerResponse } from 'effect/http';
+import { createServer as createHttpServer } from 'node:http';
+import { homeListener, withHomeListener } from './home-listener.js';
+
+const ID = '0b6e2f4a-9c1d-4e8b-a7f3-2d5c6b1a9e00';
+
+let close: (() => Promise<void>) | undefined;
+afterEach(async () => {
+  await close?.();
+  close = undefined;
+});
+
+const freePort = () =>
+  new Promise<number>((resolve) => {
+    const probe = createServer().listen(0, '127.0.0.1', () => {
+      const address = probe.address();
+      probe.close(() => resolve(typeof address === 'object' && address ? address.port : 0));
+    });
+  });
+
+/** Starts the home listener on `port` with a certificate in a new settings folder. */
+const start = async (port: number | undefined) => {
+  const folder = join(mkdtempSync(join(tmpdir(), 'comms-home-')), 'settings');
+  const delivered: Array<string> = [];
+  const layer = homeListener(port).pipe(
+    Layer.provide(HomeCertificate.layerFile({ folder })),
+    Layer.provide(
+      Layer.mock(HomeListenerInbound, {
+        deliver: (token, id) =>
+          token === 'good-token'
+            ? Effect.sync(() => {
+                delivered.push(id);
+                return { delivered: true as const };
+              })
+            : Effect.die('unexpected token'),
+      }),
+    ),
+  );
+  const scope = Effect.runSync(Scope.make());
+  await Effect.runPromise(Layer.buildWithScope(layer, scope));
+  close = () => Effect.runPromise(Scope.close(scope, Exit.void));
+  return { folder, delivered };
+};
+
+/** A client that trusts only the certificate with `fingerprint`, as the pocket buddy does. */
+const deliver = (port: number, fingerprint: string) =>
+  new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const req = request(
+      {
+        host: '127.0.0.1',
+        port,
+        method: 'PUT',
+        path: `/home/v1/voice-messages/${ID}`,
+        headers: { authorization: 'Bearer good-token', 'content-type': 'audio/wav' },
+        // Self-signed: trusted by its pinned fingerprint alone, checked below.
+        rejectUnauthorized: false,
+      },
+      (response) => {
+        let body = '';
+        response.on('data', (chunk: Buffer) => (body += chunk.toString()));
+        response.on('end', () => resolve({ status: response.statusCode ?? 0, body }));
+      },
+    );
+    req.on('socket', (socket: TLSSocket) =>
+      socket.on('secureConnect', () => {
+        if (socket.getPeerCertificate().fingerprint256 !== fingerprint) {
+          req.destroy(new Error('not the pinned certificate'));
+        }
+      }),
+    );
+    req.on('error', reject);
+    req.end(Buffer.from('RIFF\0\0\0\0WAVE'));
+  });
+
+/** A GET over HTTPS that trusts any certificate; for paths that must not exist. */
+const get = (port: number, path: string) =>
+  new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const req = request(
+      { host: '127.0.0.1', port, method: 'GET', path, rejectUnauthorized: false },
+      (response) => {
+        let body = '';
+        response.on('data', (chunk: Buffer) => (body += chunk.toString()));
+        response.on('end', () => resolve({ status: response.statusCode ?? 0, body }));
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
+
+describe('the home listener server (spec 070)', () => {
+  it('opens no port without a home listener port', async () => {
+    const port = await freePort();
+    await start(undefined);
+    await expect(deliver(port, 'x')).rejects.toThrow(/ECONNREFUSED/u);
+  });
+
+  it('delivers over HTTPS to a client that pins its certificate', async () => {
+    const port = await freePort();
+    const { folder, delivered } = await start(port);
+    const fingerprint = new X509Certificate(readFileSync(join(folder, 'home-listener.crt')))
+      .fingerprint256;
+    const response = await deliver(port, fingerprint);
+    expect(response.status).toBe(201);
+    expect(JSON.parse(response.body)).toEqual({ delivered: true });
+    expect(delivered).toEqual([ID]);
+  });
+
+  it('is refused by a client that pins another certificate', async () => {
+    const port = await freePort();
+    await start(port);
+    await expect(deliver(port, 'AB:CD')).rejects.toThrow(/pinned/u);
+  });
+
+  it('serves nothing of the main server it runs next to', async () => {
+    const [mainPort, port] = [await freePort(), await freePort()];
+    const folder = join(mkdtempSync(join(tmpdir(), 'comms-home-')), 'settings');
+    // A stand-in for the main server, providing the use cases the home listener needs.
+    const main = HttpRouter.serve(
+      HttpRouter.add('GET', '/api/v1/settings', Effect.succeed(HttpServerResponse.text('secret'))),
+      { disableLogger: true },
+    ).pipe(
+      Layer.provide(NodeHttpServer.layer(createHttpServer, { port: mainPort, host: '127.0.0.1' })),
+      Layer.provideMerge(
+        Layer.mergeAll(
+          HomeCertificate.layerFile({ folder }),
+          Layer.mock(HomeListenerInbound, {
+            deliver: () => Effect.succeed({ delivered: true as const }),
+          }),
+        ),
+      ),
+    );
+    const scope = Effect.runSync(Scope.make());
+    await Effect.runPromise(Layer.buildWithScope(withHomeListener(main, port), scope));
+    close = () => Effect.runPromise(Scope.close(scope, Exit.void));
+    const fingerprint = await Effect.runPromise(
+      HomeCertificateOutbound.use((outbound) => outbound.certificate).pipe(
+        Effect.provide(HomeCertificate.layerFile({ folder })),
+        Effect.map((certificate) => certificate.fingerprint),
+      ),
+    );
+
+    const onMain = await fetch(`http://127.0.0.1:${mainPort}/api/v1/settings`);
+    expect(await onMain.text()).toBe('secret');
+    const onHome = await get(port, '/api/v1/settings');
+    expect(onHome.status).toBe(404);
+    expect((await deliver(port, fingerprint)).status).toBe(201);
+  });
+});

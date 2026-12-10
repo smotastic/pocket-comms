@@ -406,8 +406,9 @@ export const server = ({ webDist, version, ...adapters }: ServerOptions) =>
       UsageInbound.layer,
       InstanceSettingsInbound.layer,
       AccessInbound.layer,
-      HomeListenerInbound.layer,
     ]),
+    // The home listener (spec 070) shares these use cases; `main.ts` serves it beside the app.
+    Layer.provideMerge(HomeListenerInbound.layer),
     // The planets, missions and Autopilot stores, as every use case sees them, write the logbook.
     Layer.provideMerge(logbookStoresLayer),
     Layer.provideMerge(services(adapters)),
