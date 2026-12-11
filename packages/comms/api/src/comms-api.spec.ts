@@ -3499,6 +3499,8 @@ describe('the settings endpoints', () => {
             delivered.push(id);
             return { delivered: true as const };
           }),
+        latestFirmware: () => Effect.die('The main server serves no firmware to a buddy token.'),
+        firmware: () => Effect.die('The main server serves no firmware to a buddy token.'),
       },
     );
     const response = await call('/home/v1/voice-messages/0b6e2f4a-9c1d-4e8b-a7f3-2d5c6b1a9e00', {
@@ -3509,6 +3511,14 @@ describe('the settings endpoints', () => {
     });
     expect(response.status).toBe(403);
     expect(delivered).toEqual([]);
+    // Release firmware too (spec 071).
+    for (const path of ['latest', '0.1.3']) {
+      const firmware = await call(`/home/v1/firmware/m5-stopwatch/${path}`, {
+        login: null,
+        headers: { authorization: 'Bearer buddy-token' },
+      });
+      expect(firmware.status).toBe(403);
+    }
   });
 
   it('names a buddy token name that fails its check', async () => {

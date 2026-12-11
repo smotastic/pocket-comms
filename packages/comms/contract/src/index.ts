@@ -23,6 +23,8 @@ export {
   BuddyAccess,
   VoiceMessageUpload,
   VoiceMessageDelivered,
+  FirmwareLatest,
+  FirmwareBytes,
   HomeApi,
   ModelSettings,
   ModelDefaultsRequest,

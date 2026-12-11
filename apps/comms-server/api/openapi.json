@@ -2335,6 +2335,29 @@
         "required": ["field", "message"],
         "type": "object"
       },
+      "FirmwareLatest": {
+        "additionalProperties": false,
+        "description": "The newest release firmware of a pocket buddy's board (spec 071).",
+        "properties": {
+          "sha256": {
+            "description": "The SHA-256 of its bytes, as 64 lowercase hex characters.",
+            "examples": ["7875786e26c38af3d669ffaa2d1a70983d7f40e82c587314b01e40995e6d8d37"],
+            "type": "string"
+          },
+          "size": {
+            "description": "The size of the release firmware in bytes.",
+            "examples": [1434144],
+            "type": "integer"
+          },
+          "version": {
+            "description": "The version of the newest release firmware, as `X.Y.Z`.",
+            "examples": ["0.1.3"],
+            "type": "string"
+          }
+        },
+        "required": ["version", "size", "sha256"],
+        "type": "object"
+      },
       "FlightArchive": {
         "additionalProperties": false,
         "description": "Where this instance's flight archive is.",
@@ -13742,6 +13765,197 @@
         "tags": ["Usage"]
       }
     },
+    "/home/v1/firmware/{board}/latest": {
+      "get": {
+        "description": "The home listener only (ADR 0032). Names the newest release firmware of the board: the highest version `X.Y.Z` among the releases of the board's planet that are no draft and no pre-release and have the firmware asset. `size` and `sha256` are those of the bytes the version's route answers. `401` without a valid buddy token; `403` on the main server, which lets in only the owner. `404` for an unknown board or when there is no release firmware. `503` with `Retry-After` when Gitea does not answer; ask again later.",
+        "operationId": "home.latestFirmware",
+        "parameters": [
+          {
+            "description": "The pocket buddy's board. Only `m5-stopwatch` has release firmware.",
+            "example": "m5-stopwatch",
+            "in": "path",
+            "name": "board",
+            "required": true,
+            "schema": {
+              "description": "The pocket buddy's board. Only `m5-stopwatch` has release firmware.",
+              "examples": ["m5-stopwatch"],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmwareLatest"
+                }
+              }
+            },
+            "description": "The newest release firmware of a pocket buddy's board (spec 071)."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedProblemEncoded"
+                }
+              }
+            },
+            "description": "The request has no valid credential."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
+                }
+              }
+            },
+            "description": "The resource does not exist."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [
+          {
+            "buddyToken": []
+          }
+        ],
+        "summary": "Read the newest release firmware",
+        "tags": ["Home listener"]
+      }
+    },
+    "/home/v1/firmware/{board}/{version}": {
+      "get": {
+        "description": "The home listener only (ADR 0032). Answers the bytes of one version's release firmware with their `Content-Length` and without chunked encoding. `401` without a valid buddy token; `403` on the main server, which lets in only the owner. `404` for an unknown board, a version that is not `X.Y.Z` or a version without release firmware. `503` with `Retry-After` when Gitea does not answer; ask again later.",
+        "operationId": "home.firmware",
+        "parameters": [
+          {
+            "description": "The pocket buddy's board. Only `m5-stopwatch` has release firmware.",
+            "example": "m5-stopwatch",
+            "in": "path",
+            "name": "board",
+            "required": true,
+            "schema": {
+              "description": "The pocket buddy's board. Only `m5-stopwatch` has release firmware.",
+              "examples": ["m5-stopwatch"],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The version of the release firmware, as `X.Y.Z`.",
+            "example": "0.1.3",
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "description": "The version of the release firmware, as `X.Y.Z`.",
+              "examples": ["0.1.3"],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "One release firmware as its raw bytes, at most 3 MB."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedProblemEncoded"
+                }
+              }
+            },
+            "description": "The request has no valid credential."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
+                }
+              }
+            },
+            "description": "The resource does not exist."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [
+          {
+            "buddyToken": []
+          }
+        ],
+        "summary": "Download a release firmware",
+        "tags": ["Home listener"]
+      }
+    },
     "/home/v1/voice-messages/{id}": {
       "put": {
         "description": "The home listener only (ADR 0032). Makes the transcription and sends it to the brainstorm, once per id: a delivered id is answered `201` again without sending it twice. `401` without a valid buddy token; `403` on the main server, which lets in only the owner. `413` for a voice message over 2 minutes; do not send it again. `503` with `Retry-After` when the speech service or the brainstorm cannot take it now; send it again later.",
@@ -13943,7 +14157,7 @@
       "name": "Access"
     },
     {
-      "description": "Pocket buddies deliver voice messages on the home listener (spec 070).",
+      "description": "Pocket buddies deliver voice messages on the home listener (spec 070) and get their release firmware from it (spec 071).",
       "name": "Home listener"
     }
   ]

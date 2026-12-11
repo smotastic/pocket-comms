@@ -552,6 +552,25 @@ export const problems = {
         detail: `A voice message may have at most ${error.maxBytes} bytes; do not send it again.`,
       }),
     ),
+  firmwareNotFound: (error: { readonly board: string; readonly version?: string | undefined }) =>
+    Effect.fail(
+      notFoundProblem({
+        slug: 'firmware-not-found',
+        title: 'There is no such release firmware',
+        detail:
+          error.version === undefined
+            ? `The board ${error.board} has no release firmware.`
+            : `The board ${error.board} has no release firmware of version ${error.version}.`,
+      }),
+    ),
+  firmwareTryAgain: (error: { readonly reason: string }) =>
+    Effect.fail(
+      serviceUnavailableProblem({
+        slug: 'firmware-try-again',
+        title: 'The release firmware cannot be read now',
+        detail: error.reason,
+      }),
+    ),
   tryAgainLater: (error: { readonly reason: string }) =>
     Effect.fail(
       serviceUnavailableProblem({
