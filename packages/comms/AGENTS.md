@@ -7,7 +7,7 @@ the owner attaches to a prompt or a brainstorm message and attaches the chosen o
 needs them, it follows the background work and the subagents of Claude agents, and it keeps the
 pull requests agents attach to their conversation and reads their changes from their forge. Its behaviour is specs 004, 005, 006, 007, 010,
 011, 013, 014, 015, 017, 018, 019, 020, 022, 023, 024, 025, 026, 027, 030, 031, 032, 034, 035,
-038, 048, 049, 051, 052, 054, 055 and 056, under `pocket-comms/` in the flight archive (ADR 0023). It keeps the
+038, 048, 049, 051, 052, 054, 055, 056, 070 and 071, under `pocket-comms/` in the flight archive (ADR 0023). It keeps the
 memory core, where alerts become to-dos that the owner investigates (spec 051, ADR 0026) and
 agents and the brainstorm keep notes (spec 055), and shows it on the memory core screen (spec 052).
 Its one database, PostgreSQL, holds only the logbook (ADR 0024), and is optional (the database
@@ -48,6 +48,8 @@ The older files still name a planet `project`, the word from before spec 034.
 | Model rules (Claude aliases, the Pi list, `--model`, `/model`)                   | `domain` (`src/model.ts`)                                   |
 | The model defaults file; Pi's model list (`pi --list-models`)                    | `infrastructure` (`src/model-settings`, `src/pi-models`)    |
 | The quick replies file                                                           | `infrastructure` (`src/quick-replies`)                      |
+| Release firmware rules (boards, versions, which releases count, the OTA slot)    | `domain` (`src/release-firmware.ts`)                        |
+| Finding, downloading and keeping release firmware for the home listener          | `application` (`src/use-cases/release-firmware.ts`)         |
 | Pull request rules (pages, the list, the unified diff and its limits)            | `domain` (`src/pull-request.ts`)                            |
 | The attached pull requests file                                                  | `infrastructure` (`src/pull-requests`)                      |
 | Task start rules (delivery, the start of an agent, an issue's recovery)          | `domain` (`src/task-start.ts`)                              |
