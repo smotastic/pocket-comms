@@ -204,6 +204,13 @@ export const makeForge = ({
     pullRequest: routed('pullRequest'),
     pullRequestDiff: routed('pullRequestDiff'),
     pullRequestFiles: routed('pullRequestFiles'),
+    // Release firmware comes from a Gitea planet only (spec 071, ADR 0032).
+    releases: (repository) =>
+      repository.forge === 'gitea' ? gitea.releases(repository) : Effect.succeed([]),
+    releaseAsset: (repository, tag, name, maxBytes) =>
+      repository.forge === 'gitea'
+        ? gitea.releaseAsset(repository, tag, name, maxBytes)
+        : Effect.succeed(Option.none()),
   });
 };
 

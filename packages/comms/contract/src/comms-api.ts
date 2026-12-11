@@ -4566,7 +4566,76 @@ export const VoiceMessageDelivered = Schema.Struct({
   description: 'A delivered voice message.',
 });
 
+const FirmwareBoardParam = Schema.String.annotate({
+  description: "The pocket buddy's board. Only `m5-stopwatch` has release firmware.",
+  examples: ['m5-stopwatch'],
+});
+
+const FirmwareVersionParam = Schema.String.annotate({
+  description: 'The version of the release firmware, as `X.Y.Z`.',
+  examples: ['0.1.3'],
+});
+
+export const FirmwareLatest = Schema.Struct({
+  version: Schema.String.annotate({
+    description: 'The version of the newest release firmware, as `X.Y.Z`.',
+    examples: ['0.1.3'],
+  }),
+  size: Schema.Int.annotate({
+    description: 'The size of the release firmware in bytes.',
+    examples: [1434144],
+  }),
+  sha256: Schema.String.annotate({
+    description: 'The SHA-256 of its bytes, as 64 lowercase hex characters.',
+    examples: ['7875786e26c38af3d669ffaa2d1a70983d7f40e82c587314b01e40995e6d8d37'],
+  }),
+}).annotate({
+  identifier: 'FirmwareLatest',
+  description: "The newest release firmware of a pocket buddy's board (spec 071).",
+});
+
+export const FirmwareBytes = Schema.Uint8Array.pipe(
+  HttpApiSchema.asUint8Array({ contentType: 'application/octet-stream' }),
+).annotate({
+  identifier: 'FirmwareBytes',
+  description: 'One release firmware as its raw bytes, at most 3 MB.',
+  examples: [],
+});
+
+const firmwareErrors = [
+  Problems.Unauthorized,
+  Problems.Forbidden,
+  Problems.NotFound,
+  Problems.ServiceUnavailable,
+];
+
 const home = HttpApiGroup.make('home')
+  .add(
+    HttpApiEndpoint.get('latestFirmware', '/firmware/:board/latest', {
+      params: { board: FirmwareBoardParam },
+      success: FirmwareLatest,
+      error: firmwareErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Read the newest release firmware',
+        description:
+          "The home listener only (ADR 0032). Names the newest release firmware of the board: the highest version `X.Y.Z` among the releases of the board's planet that are no draft and no pre-release and have the firmware asset. `size` and `sha256` are those of the bytes the version's route answers. `401` without a valid buddy token; `403` on the main server, which lets in only the owner. `404` for an unknown board or when there is no release firmware. `503` with `Retry-After` when Gitea does not answer; ask again later.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get('firmware', '/firmware/:board/:version', {
+      params: { board: FirmwareBoardParam, version: FirmwareVersionParam },
+      success: FirmwareBytes,
+      error: firmwareErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Download a release firmware',
+        description:
+          "The home listener only (ADR 0032). Answers the bytes of one version's release firmware with their `Content-Length` and without chunked encoding. `401` without a valid buddy token; `403` on the main server, which lets in only the owner. `404` for an unknown board, a version that is not `X.Y.Z` or a version without release firmware. `503` with `Retry-After` when Gitea does not answer; ask again later.",
+      }),
+    ),
+  )
   .add(
     HttpApiEndpoint.put('deliverVoiceMessage', '/voice-messages/:id', {
       params: { id: VoiceMessageIdParam },
@@ -4593,7 +4662,8 @@ const home = HttpApiGroup.make('home')
   .annotateMerge(
     OpenApi.annotations({
       title: 'Home listener',
-      description: 'Pocket buddies deliver voice messages on the home listener (spec 070).',
+      description:
+        'Pocket buddies deliver voice messages on the home listener (spec 070) and get their release firmware from it (spec 071).',
     }),
   );
 
@@ -4606,7 +4676,8 @@ export const HomeApi = HttpApi.make('home')
     OpenApi.annotations({
       title: 'pocket-comms home listener',
       version: '1',
-      description: 'Where pocket buddies on the home network deliver voice messages.',
+      description:
+        'Where pocket buddies on the home network deliver voice messages and get their release firmware.',
       transform: (spec) => liftParameterDocs(spec),
     }),
   );

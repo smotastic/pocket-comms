@@ -6,6 +6,18 @@
   archive)
 - **Approved by:** the owner's grilling of 2026-12-10 (flight rules, section 2)
 
+> **Amendment (2026-12-11, spec 071, issue #277).** The home listener also serves the pocket
+> buddy's release firmware, so it serves three routes:
+> `GET /home/v1/firmware/m5-stopwatch/latest` names the newest release firmware (version, size,
+> SHA-256) and `GET /home/v1/firmware/m5-stopwatch/:version` answers its bytes. Both need a buddy
+> token, as the voice message route does. The pocket buddy never asks Gitea: the firmware planet
+> is private and Gitea speaks plain HTTP. Which planet and asset a board name means is fixed in
+> the domain (`m5-stopwatch` is the planet `pocket-buddy-m5`). Release firmware comes from a
+> Gitea planet only, through `tea` as it is logged in on the machine; a firmware planet on GitHub
+> or GitLab has none, a limit next to ADR 0031 that the owner's grilling of 2026-12-11 accepted.
+> Pocket Comms keeps the bytes of at most 4 versions in memory, so a stolen buddy token can also
+> read the release firmware. Approved by the owner's grilling of 2026-12-11.
+
 ## TL;DR
 
 A pocket buddy on an ESP32 board (the M5Stack Stopwatch) cannot run Tailscale. Pocket Comms gets

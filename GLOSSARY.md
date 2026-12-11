@@ -290,8 +290,13 @@ _Avoid_: queue, pending, drafts
 
 **Home listener**:
 The second HTTPS port of Pocket Comms, off by default, where a pocket buddy on the home network
-delivers its voice messages (ADR 0032). It serves nothing else.
+delivers its voice messages and gets its release firmware (ADR 0032). It serves nothing else.
 _Avoid_: LAN server, buddy port, second server
+
+**Release firmware**:
+The firmware file of one version (`pocket-buddy-m5-X.Y.Z.bin`) that a release of the pocket
+buddy's planet holds and that a pocket buddy installs from the home listener (spec 071).
+_Avoid_: OTA image, update file, binary
 
 **Buddy token**:
 The named secret a pocket buddy sends to the home listener; made and revoked in Settings.

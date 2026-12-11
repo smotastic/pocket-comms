@@ -10,16 +10,22 @@ import { homeBodyLimit } from './home-body-limit.js';
 import { problems } from './problems.js';
 
 // The home listener (spec 070, ADR 0032): pocket buddies deliver voice messages with a buddy
-// token. Its own server serves only this group; the main server has it behind the owner's
+// token and get their release firmware with it (spec 071). Its own server serves only this group; the main server has it behind the owner's
 // access, so a buddy token alone never gets in there.
 
-/** How long a pocket buddy waits before it sends a voice message again after a `503`. */
+/** How long a pocket buddy waits before it asks again after a `503`. */
 export const RETRY_AFTER_SECONDS = 30;
 
 /** Hands the bearer token on to the handler, which checks it against the buddy tokens. */
 export const buddyAccessLayer = Layer.succeed(BuddyAccess, {
   buddyToken: (httpEffect, { credential }) =>
     Effect.provideService(httpEffect, BuddyToken, credential),
+});
+
+/** The request's buddy token as the use case takes it: none when the header is missing. */
+const buddyToken = Effect.gen(function* () {
+  const token = Redacted.value(yield* BuddyToken);
+  return token === '' ? undefined : token;
 });
 
 /** Delivers one voice message with the request's buddy token. */
@@ -32,10 +38,7 @@ const deliverWith =
     readonly params: { readonly id: string };
     readonly payload: Uint8Array;
   }) =>
-    Effect.gen(function* () {
-      const token = Redacted.value(yield* BuddyToken);
-      return yield* homeListener.deliver(token === '' ? undefined : token, params.id, payload);
-    }).pipe(
+    Effect.flatMap(buddyToken, (token) => homeListener.deliver(token, params.id, payload)).pipe(
       Effect.catchTags({
         BuddyTokenRefusedError: problems.buddyTokenRefused,
         VoiceMessageTooLargeError: problems.voiceMessageTooLarge,
@@ -44,12 +47,38 @@ const deliverWith =
       }),
     );
 
+const firmwareProblems = {
+  BuddyTokenRefusedError: problems.buddyTokenRefused,
+  FirmwareNotFoundError: problems.firmwareNotFound,
+  TryAgainLaterError: problems.firmwareTryAgain,
+};
+
+/** Names the newest release firmware of a board (spec 071). */
+const latestFirmwareWith =
+  (homeListener: HomeListenerInbound['Service']) =>
+  ({ params }: { readonly params: { readonly board: string } }) =>
+    Effect.flatMap(buddyToken, (token) => homeListener.latestFirmware(token, params.board)).pipe(
+      Effect.catchTags(firmwareProblems),
+    );
+
+/** Answers the bytes of one version's release firmware (spec 071). */
+const firmwareWith =
+  (homeListener: HomeListenerInbound['Service']) =>
+  ({ params }: { readonly params: { readonly board: string; readonly version: string } }) =>
+    Effect.flatMap(buddyToken, (token) =>
+      homeListener.firmware(token, params.board, params.version),
+    ).pipe(Effect.catchTags(firmwareProblems));
+
 /** The `home` group in the main API. */
 export const homeHandlers = HttpApiBuilder.group(
   CommsApi,
   'home',
   Effect.fn(function* (handlers) {
-    return handlers.handle('deliverVoiceMessage', deliverWith(yield* HomeListenerInbound));
+    const homeListener = yield* HomeListenerInbound;
+    return handlers
+      .handle('deliverVoiceMessage', deliverWith(homeListener))
+      .handle('latestFirmware', latestFirmwareWith(homeListener))
+      .handle('firmware', firmwareWith(homeListener));
   }),
 );
 
@@ -64,7 +93,7 @@ const retryAfter = HttpRouter.middleware(
   { global: true },
 );
 
-/** Every other path of the home listener is `404`: it serves nothing but voice messages. */
+/** Every other path of the home listener is `404`: it serves only voice messages and firmware. */
 const notFound = HttpRouter.use((router) =>
   router.add(
     '*',
@@ -84,7 +113,11 @@ export const homeServerLayer = Layer.mergeAll(
         HomeApi,
         'home',
         Effect.fn(function* (handlers) {
-          return handlers.handle('deliverVoiceMessage', deliverWith(yield* HomeListenerInbound));
+          const homeListener = yield* HomeListenerInbound;
+          return handlers
+            .handle('deliverVoiceMessage', deliverWith(homeListener))
+            .handle('latestFirmware', latestFirmwareWith(homeListener))
+            .handle('firmware', firmwareWith(homeListener));
         }),
       ),
     ),

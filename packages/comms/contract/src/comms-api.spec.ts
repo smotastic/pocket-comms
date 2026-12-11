@@ -147,6 +147,8 @@ describe('CommsApi', () => {
       '/api/v1/speech/transcriptions',
       '/api/v1/tasks',
       '/api/v1/usage',
+      '/home/v1/firmware/{board}/latest',
+      '/home/v1/firmware/{board}/{version}',
       '/home/v1/voice-messages/{id}',
     ]);
   });

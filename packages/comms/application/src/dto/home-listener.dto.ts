@@ -10,3 +10,13 @@ export interface HomeListenerDto {
 export interface VoiceMessageDeliveredDto {
   readonly delivered: true;
 }
+
+/** The newest release firmware of a pocket buddy's board (spec 071). */
+export interface FirmwareLatestDto {
+  /** The version `X.Y.Z`. */
+  readonly version: string;
+  /** The size of the firmware in bytes. */
+  readonly size: number;
+  /** The SHA-256 of its bytes, as 64 lowercase hex characters. */
+  readonly sha256: string;
+}

@@ -12,7 +12,9 @@ import type { GiteaConnection } from './gitea.js';
 // Every JSON request goes through `tea api --login <login>`, whose `-i` writes the status line to
 // stderr and which exits with 0 even when Gitea answers 404. `tea api` sends only JSON, so an
 // image upload reads the login's token from tea's own config file and sends that one request
-// itself; the token never reaches a log, an error or an answer.
+// itself; the token never reaches a log, an error or an answer. `tea api` also takes a full
+// address in place of an API path: a download (spec 071) names a page of the login's own server,
+// and tea refuses an address on any other host.
 
 export interface TeaOptions {
   readonly run?: CliRunner;
@@ -132,5 +134,39 @@ export const teaConnection = (
       );
     });
 
-  return { base: login.url, request, upload };
+  // A download ends with tea's own exit code too: tea writes the status line before it copies
+  // the body, so a dropped connection leaves `200` and a part of the bytes.
+  const download: GiteaConnection['download'] = (path, deadline) =>
+    Effect.gen(function* () {
+      const answer = yield* run(
+        'tea',
+        [
+          'api',
+          '--login',
+          login.name,
+          '--include',
+          '--method',
+          'GET',
+          `${login.url.replace(/\/+$/u, '')}${path}`,
+        ],
+        { timeoutMs: Duration.toMillis(Duration.fromInputUnsafe(deadline)) },
+      );
+      if (answer.missing) return yield* unavailable('tea is not installed on this machine.');
+      const status = teaStatus(answer.stderr);
+      if (status === undefined) {
+        return yield* unavailable(
+          answer.code === 124
+            ? `Gitea did not answer in time at ${login.url}.`
+            : `tea cannot reach Gitea at ${login.url} with its login ${login.name}.`,
+        );
+      }
+      if (answer.code !== 0) {
+        return yield* unavailable(`tea did not finish a download from Gitea at ${login.url}.`);
+      }
+      return new Response(status === 204 || status === 304 ? null : new Uint8Array(answer.stdout), {
+        status,
+      });
+    });
+
+  return { base: login.url, request, upload, download };
 };

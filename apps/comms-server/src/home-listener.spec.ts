@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it } from '@effect/vitest';
-import { HomeListenerInbound } from '@pocket-comms/comms-application';
+import {
+  BuddyTokenRefusedError,
+  FirmwareNotFoundError,
+  HomeListenerInbound,
+} from '@pocket-comms/comms-application';
 import { MAX_VOICE_MESSAGE_BYTES } from '@pocket-comms/comms-domain';
 import { HomeCertificate } from '@pocket-comms/comms-infrastructure';
 import * as Effect from 'effect/Effect';
@@ -11,7 +15,7 @@ import { createServer, type Server } from 'node:net';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { X509Certificate } from 'node:crypto';
+import { createHash, X509Certificate } from 'node:crypto';
 import type { TLSSocket } from 'node:tls';
 import { NodeHttpServer } from '@effect/platform-node';
 import { HomeCertificateOutbound } from '@pocket-comms/comms-application';
@@ -20,6 +24,9 @@ import { createServer as createHttpServer } from 'node:http';
 import { homeListener, withHomeListener } from './home-listener.js';
 
 const ID = '0b6e2f4a-9c1d-4e8b-a7f3-2d5c6b1a9e00';
+
+/** A stand-in for a release firmware: 1.4 MB, as large as a real one, so it spans many TLS records. */
+const FIRMWARE = new Uint8Array(1_434_144).map((_, index) => (index * 31 + 7) % 256);
 
 let close: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -50,6 +57,20 @@ const start = async (port: number | undefined) => {
                 return { delivered: true as const };
               })
             : Effect.die('unexpected token'),
+        latestFirmware: (token) =>
+          token === 'good-token'
+            ? Effect.succeed({
+                version: '0.1.3',
+                size: FIRMWARE.length,
+                sha256: createHash('sha256').update(FIRMWARE).digest('hex'),
+              })
+            : Effect.fail(new BuddyTokenRefusedError()),
+        firmware: (token, board, version) =>
+          token !== 'good-token'
+            ? Effect.fail(new BuddyTokenRefusedError())
+            : version === '0.1.3'
+              ? Effect.succeed(FIRMWARE)
+              : Effect.fail(new FirmwareNotFoundError({ board, version })),
       }),
     ),
   );
@@ -98,6 +119,44 @@ const get = (port: number, path: string) =>
         let body = '';
         response.on('data', (chunk: Buffer) => (body += chunk.toString()));
         response.on('end', () => resolve({ status: response.statusCode ?? 0, body }));
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
+
+/**
+ * A GET as the pocket buddy sends it for firmware: a buddy token, `Connection: close`, and the
+ * raw bytes and headers of the answer.
+ */
+const download = (port: number, path: string, token: string | null = 'good-token') =>
+  new Promise<{
+    status: number;
+    headers: Record<string, string | ReadonlyArray<string> | undefined>;
+    body: Buffer;
+  }>((resolve, reject) => {
+    const req = request(
+      {
+        host: '127.0.0.1',
+        port,
+        method: 'GET',
+        path,
+        headers: {
+          connection: 'close',
+          ...(token === null ? {} : { authorization: `Bearer ${token}` }),
+        },
+        rejectUnauthorized: false,
+      },
+      (response) => {
+        const chunks: Array<Buffer> = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.on('end', () =>
+          resolve({
+            status: response.statusCode ?? 0,
+            headers: response.headers,
+            body: Buffer.concat(chunks),
+          }),
+        );
       },
     );
     req.on('error', reject);
@@ -216,5 +275,47 @@ describe('the home listener server (spec 070)', () => {
     const onHome = await get(port, '/api/v1/settings');
     expect(onHome.status).toBe(404);
     expect((await deliver(port, fingerprint)).status).toBe(201);
+  });
+});
+
+describe('release firmware on the home listener server (spec 071)', () => {
+  it('names the newest release firmware as JSON with its length', async () => {
+    const port = await freePort();
+    await start(port);
+    const response = await download(port, '/home/v1/firmware/m5-stopwatch/latest');
+    expect(response.status).toBe(200);
+    expect(response.headers['content-type']).toContain('application/json');
+    expect(response.headers['content-length']).toBe(String(response.body.length));
+    expect(response.headers['transfer-encoding']).toBeUndefined();
+    expect(JSON.parse(response.body.toString())).toEqual({
+      version: '0.1.3',
+      size: FIRMWARE.length,
+      sha256: createHash('sha256').update(FIRMWARE).digest('hex'),
+    });
+  });
+
+  it('sends the bytes of a version with their exact length and no chunks', async () => {
+    const port = await freePort();
+    await start(port);
+    const response = await download(port, '/home/v1/firmware/m5-stopwatch/0.1.3');
+    expect(response.status).toBe(200);
+    expect(response.headers['content-type']).toBe('application/octet-stream');
+    expect(response.headers['content-length']).toBe(String(FIRMWARE.length));
+    expect(response.headers['transfer-encoding']).toBeUndefined();
+    expect(response.body.equals(Buffer.from(FIRMWARE))).toBe(true);
+  });
+
+  it('answers 401 without a valid buddy token and 404 for an unknown version', async () => {
+    const port = await freePort();
+    await start(port);
+    for (const token of [null, 'bad-token']) {
+      expect((await download(port, '/home/v1/firmware/m5-stopwatch/latest', token)).status).toBe(
+        401,
+      );
+      expect((await download(port, '/home/v1/firmware/m5-stopwatch/0.1.3', token)).status).toBe(
+        401,
+      );
+    }
+    expect((await download(port, '/home/v1/firmware/m5-stopwatch/9.9.9')).status).toBe(404);
   });
 });

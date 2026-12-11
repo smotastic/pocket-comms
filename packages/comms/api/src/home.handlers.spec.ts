@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from '@effect/vitest';
 import {
   BuddyTokenRefusedError,
+  FirmwareNotFoundError,
   HomeListenerInbound,
   TryAgainLaterError,
   VoiceMessageTooLargeError,
@@ -21,10 +22,10 @@ afterEach(async () => {
 });
 
 /** The home listener on a mock of its use case; it remembers what it got. */
-const serve = (deliver: HomeListenerInbound['Service']['deliver']) => {
+const serveWith = (inbound: Partial<HomeListenerInbound['Service']>) => {
   const app = HttpRouter.toWebHandler(
     homeServerLayer.pipe(
-      Layer.provide(Layer.mock(HomeListenerInbound, { deliver })),
+      Layer.provide(Layer.mock(HomeListenerInbound, inbound)),
       Layer.provide(HttpServer.layerServices),
     ),
     { disableLogger: true },
@@ -33,6 +34,10 @@ const serve = (deliver: HomeListenerInbound['Service']['deliver']) => {
   return (path: string, init: RequestInit = {}) =>
     app.handler(new Request(`https://mini.fritz.box:4431${path}`, init));
 };
+
+const serve = (deliver: HomeListenerInbound['Service']['deliver']) => serveWith({ deliver });
+
+const GOOD: RequestInit = { headers: { authorization: 'Bearer good-token' } };
 
 const put = (
   body: Uint8Array<ArrayBuffer>,
@@ -101,4 +106,118 @@ describe('the home listener (spec 070)', () => {
       expect(response.status).toBe(404);
     },
   );
+});
+
+describe('release firmware on the home listener (spec 071)', () => {
+  const LATEST = { version: '0.1.3', size: 1_434_144, sha256: 'ab'.repeat(32) };
+  const FIRMWARE = Uint8Array.from([0xe9, 0x06, 0x02, 0x4f, 0x00, 0xff]);
+
+  it('names the newest release firmware as JSON', async () => {
+    const got: Array<ReadonlyArray<string | undefined>> = [];
+    const call = serveWith({
+      latestFirmware: (token, board) =>
+        Effect.sync(() => {
+          got.push([token, board]);
+          return LATEST;
+        }),
+      firmware: () => Effect.die('latest is not a version'),
+    });
+    const response = await call('/home/v1/firmware/m5-stopwatch/latest', GOOD);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(await response.json()).toEqual(LATEST);
+    expect(got).toEqual([['good-token', 'm5-stopwatch']]);
+  });
+
+  it('answers the bytes of a version as application/octet-stream', async () => {
+    const got: Array<ReadonlyArray<string | undefined>> = [];
+    const call = serveWith({
+      firmware: (token, board, version) =>
+        Effect.sync(() => {
+          got.push([token, board, version]);
+          return FIRMWARE;
+        }),
+    });
+    const response = await call('/home/v1/firmware/m5-stopwatch/0.1.3', GOOD);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('application/octet-stream');
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(FIRMWARE);
+    expect(got).toEqual([['good-token', 'm5-stopwatch', '0.1.3']]);
+  });
+
+  it('hands a request without a token to the use case, which answers 401', async () => {
+    const got: Array<string | undefined> = [];
+    const refuse = (token: string | undefined) =>
+      Effect.sync(() => got.push(token)).pipe(
+        Effect.andThen(Effect.fail(new BuddyTokenRefusedError())),
+      );
+    const call = serveWith({ latestFirmware: refuse, firmware: refuse });
+    for (const path of ['latest', '0.1.3']) {
+      const response = await call(`/home/v1/firmware/m5-stopwatch/${path}`, {});
+      expect(response.status).toBe(401);
+      expect(response.headers.get('content-type')).toContain('application/problem+json');
+    }
+    expect(got).toEqual([undefined, undefined]);
+  });
+
+  it('answers 404 when there is no such release firmware', async () => {
+    const none = (_token: string | undefined, board: string, version?: string) =>
+      Effect.fail(new FirmwareNotFoundError({ board, version }));
+    const call = serveWith({ latestFirmware: none, firmware: none });
+    for (const path of ['m5-stopwatch/latest', 'm5-stopwatch/9.9.9', 'other-board/latest']) {
+      const response = await call(`/home/v1/firmware/${path}`, GOOD);
+      expect(response.status).toBe(404);
+      expect(response.headers.get('content-type')).toContain('application/problem+json');
+    }
+  });
+
+  it('answers 404, not 422, for a version of another shape', async () => {
+    const seen: Array<string> = [];
+    const call = serveWith({
+      firmware: (_token, board, version) =>
+        Effect.sync(() => seen.push(version)).pipe(
+          Effect.andThen(Effect.fail(new FirmwareNotFoundError({ board, version }))),
+        ),
+    });
+    // The router itself finds no route for a very long name.
+    for (const version of ['0.1', 'v0.1.2', 'x'.repeat(300)]) {
+      const response = await call(`/home/v1/firmware/m5-stopwatch/${version}`, GOOD);
+      expect(response.status).toBe(404);
+    }
+    expect(seen).toEqual(['0.1', 'v0.1.2']);
+  });
+
+  it('answers 503 with Retry-After when Gitea does not answer', async () => {
+    const later = () => Effect.fail(new TryAgainLaterError({ reason: 'Gitea is down.' }));
+    const call = serveWith({ latestFirmware: later, firmware: later });
+    for (const path of ['latest', '0.1.3']) {
+      const response = await call(`/home/v1/firmware/m5-stopwatch/${path}`, GOOD);
+      expect(response.status).toBe(503);
+      expect(response.headers.get('retry-after')).toBe(String(RETRY_AFTER_SECONDS));
+      // The reason names the forge's address and login; it stays in the server's log.
+      expect(await response.json()).toMatchObject({
+        title: 'The release firmware cannot be read now',
+        detail: 'Ask again later.',
+      });
+    }
+  });
+
+  it.each(['/home/v1/firmware', '/home/v1/firmware/m5-stopwatch', '/home/v1/firmware/a/b/c'])(
+    'serves no other firmware path: %s is 404',
+    async (path) => {
+      const call = serveWith({});
+      expect((await call(path, GOOD)).status).toBe(404);
+    },
+  );
+
+  it('takes no firmware: a POST or DELETE is not served', async () => {
+    const call = serveWith({});
+    for (const method of ['POST', 'DELETE']) {
+      const response = await call('/home/v1/firmware/m5-stopwatch/0.1.3', {
+        ...GOOD,
+        method,
+      });
+      expect(response.status).toBe(404);
+    }
+  });
 });

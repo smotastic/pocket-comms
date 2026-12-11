@@ -28,6 +28,7 @@ import {
   type Worktree,
   type PlanetRegistry,
   type CiRun,
+  type ForgeRelease,
   type ReleaseCommit,
   EMPTY_AUTOPILOT,
   EMPTY_MISSIONS,
@@ -252,6 +253,10 @@ export class FakeState extends Context.Service<
     readonly refusedRemovals: Set<string>;
     /** The issues and pull requests of every Gitea repository, by `<owner>/<name>`. */
     readonly issues: Map<string, Array<Issue>>;
+    /** The releases of every Gitea repository, by `<owner>/<name>` (spec 071). */
+    readonly releases: Map<string, Array<ForgeRelease>>;
+    /** The bytes of the release assets, by `<owner>/<name>@<tag>/<asset>` (spec 071). */
+    readonly releaseAssets: Map<string, Uint8Array>;
     /** The fake Gitea has a token. */
     giteaConfigured: boolean;
     /** How often the forge's logins were read again (spec 067). */
@@ -1133,6 +1138,19 @@ const gitea = (state: FakeState['Service']) => {
             : Effect.fail(new IssueNotFoundError({ number }));
         },
       ),
+    releases: ({ owner, name }) =>
+      request(`releases ${owner}/${name}`, () =>
+        Effect.succeed([...(state.releases.get(`${owner}/${name}`) ?? [])]),
+      ),
+    releaseAsset: ({ owner, name }, tag, asset, maxBytes) =>
+      request(`releaseAsset ${owner}/${name} ${tag} ${asset}`, () =>
+        Effect.succeed(
+          Option.filter(
+            Option.fromNullishOr(state.releaseAssets.get(`${owner}/${name}@${tag}/${asset}`)),
+            (bytes) => bytes.length <= maxBytes,
+          ),
+        ),
+      ),
   });
 };
 
@@ -1428,6 +1446,8 @@ export const fakeLayer = () => {
         changed: new Set(),
         refusedRemovals: new Set(),
         issues: new Map(),
+        releases: new Map(),
+        releaseAssets: new Map(),
         giteaConfigured: true,
         forgeRefreshes: 0,
         giteaFailure: undefined,

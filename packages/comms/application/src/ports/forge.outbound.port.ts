@@ -3,6 +3,7 @@ import type {
   ChangedFile,
   ForgeRepository,
   ForgeFinding,
+  ForgeRelease,
   ImageKind,
   Issue,
   IssueText,
@@ -178,6 +179,23 @@ export class ForgeOutbound extends Context.Service<
     readonly pullRequestFiles: (
       ref: PullRequestRef,
     ) => Effect.Effect<ReadonlyArray<ChangedFile>, Failure | PullRequestNotFoundError>;
+    /**
+     * The repository's releases with the names and sizes of their assets, in the forge's order,
+     * up to 500 (spec 071). Only Gitea lists them: a repository on another forge has none.
+     */
+    readonly releases: (
+      repository: ForgeRepository,
+    ) => Effect.Effect<ReadonlyArray<ForgeRelease>, Failure>;
+    /**
+     * The bytes of the asset `name` of the release with the tag `tag` (spec 071); none when
+     * there is no such asset, when it is longer than `maxBytes`, or on a forge other than Gitea.
+     */
+    readonly releaseAsset: (
+      repository: ForgeRepository,
+      tag: string,
+      name: string,
+      maxBytes: number,
+    ) => Effect.Effect<Option.Option<Uint8Array>, Failure>;
     /** Uploads the image as an attachment of the issue and answers its link in the forge. */
     readonly attachImage: (
       repository: ForgeRepository,

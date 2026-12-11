@@ -79,6 +79,7 @@ export {
   BuddyTokenRefusedError,
   VoiceMessageTooLargeError,
   TryAgainLaterError,
+  FirmwareNotFoundError,
   AgentBusyError,
   RepositoryNotFoundError,
   MultiplexerRejectedError,
@@ -270,7 +271,11 @@ export type {
 export { LocalAccessOutbound } from './ports/local-access.outbound.port.js';
 export { HomeListenerInbound } from './ports/home-listener.inbound.port.js';
 export { DeliveredVoiceMessagesOutbound } from './ports/delivered-voice-messages.outbound.port.js';
-export type { HomeListenerDto, VoiceMessageDeliveredDto } from './dto/home-listener.dto.js';
+export type {
+  FirmwareLatestDto,
+  HomeListenerDto,
+  VoiceMessageDeliveredDto,
+} from './dto/home-listener.dto.js';
 export {
   HomeCertificateOutbound,
   type HomeCertificate,
