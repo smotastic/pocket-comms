@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@effect/vitest';
 import { ForgeNotReachableError } from '@pocket-comms/comms-application';
 import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
 import type { CliAnswer, CliRunner } from './cli.js';
 import { makeDetection } from './detect.js';
 import { makeForge, teaLoginOf } from './layer.js';
@@ -125,6 +126,39 @@ describe('the forge of every planet', () => {
         '--method',
         'GET',
         'projects/team%2Fapp',
+      ]);
+    }),
+  );
+
+  it.effect('reads releases and their assets from Gitea only (spec 071)', () =>
+    Effect.gen(function* () {
+      const { forge, calls } = yield* forgeOf([LOCAL]);
+      const github = { forge: 'github', host: 'github.com', owner: 'a', name: 'b' } as const;
+      const gitlab = { forge: 'gitlab', host: 'gitlab.work.test', owner: 'a', name: 'b' } as const;
+      calls.length = 0;
+
+      expect(yield* forge.releases(github)).toEqual([]);
+      expect(yield* forge.releases(gitlab)).toEqual([]);
+      expect(Option.isNone(yield* forge.releaseAsset(github, 'v1', 'a.bin', 10))).toBe(true);
+      expect(Option.isNone(yield* forge.releaseAsset(gitlab, 'v1', 'a.bin', 10))).toBe(true);
+      expect(calls).toEqual([]);
+
+      const asset = yield* forge.releaseAsset(
+        { forge: 'gitea', host: 'localhost', owner: 'a', name: 'b' },
+        'v1',
+        'a.bin',
+        100,
+      );
+      expect(Option.isSome(asset)).toBe(true);
+      expect(calls.at(-1)).toEqual([
+        'tea',
+        'api',
+        '--login',
+        'local',
+        '--include',
+        '--method',
+        'GET',
+        'http://localhost:3000/a/b/releases/download/v1/a.bin',
       ]);
     }),
   );

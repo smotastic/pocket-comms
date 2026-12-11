@@ -12,7 +12,8 @@ import type { GiteaConnection } from './gitea.js';
 // Every JSON request goes through `tea api --login <login>`, whose `-i` writes the status line to
 // stderr and which exits with 0 even when Gitea answers 404. `tea api` sends only JSON, so an
 // image upload reads the login's token from tea's own config file and sends that one request
-// itself; the token never reaches a log, an error or an answer.
+// itself; the token never reaches a log, an error or an answer. `tea api` also takes a full
+// address in place of an API path: a download (spec 071) names a page of the login's own server.
 
 export interface TeaOptions {
   readonly run?: CliRunner;
@@ -132,5 +133,8 @@ export const teaConnection = (
       );
     });
 
-  return { base: login.url, request, upload };
+  const download: GiteaConnection['download'] = (path, deadline) =>
+    request('GET', `${login.url.replace(/\/+$/u, '')}${path}`, undefined, deadline);
+
+  return { base: login.url, request, upload, download };
 };

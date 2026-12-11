@@ -14,6 +14,7 @@ import {
   pullRequestState,
   type ChangedFile,
   type ChangedFileKind,
+  type ForgeRelease,
   type ForgeRepository,
   type ImageKind,
   type Issue,
@@ -32,7 +33,8 @@ import * as Schema from 'effect/Schema';
 // issue (spec 015), the `PATCH` of an issue's title and body (spec 022) and the multipart `POST`
 // that attaches an image to an issue (spec 023). It reads pull requests, their diff and their
 // changed files for the agents' attached pull requests (spec 031). It never replaces or removes
-// labels or attachments. Each repository is reached through the `tea` login of its host, which
+// labels or attachments. It lists a repository's releases and downloads one release asset from the
+// repository's own download page (spec 071). Each repository is reached through the `tea` login of its host, which
 // `connect` gives; no reason, log line or span carries a token.
 
 /** How one repository's Gitea is reached: its server's URL and its requests. */
@@ -52,6 +54,14 @@ export interface GiteaConnection {
     form: FormData,
     deadline: Duration.Input,
   ) => Effect.Effect<Response, ForgeUnavailableError>;
+  /**
+   * One `GET` of a page below the server's own address, such as a release asset's download
+   * page, answered as Gitea answered it. The login is never sent to another address.
+   */
+  readonly download: (
+    path: string,
+    deadline: Duration.Input,
+  ) => Effect.Effect<Response, ForgeUnavailableError>;
 }
 
 export interface GiteaOptions {
@@ -63,6 +73,8 @@ export interface GiteaOptions {
   readonly uploadTimeout?: Duration.Input;
   /** How long reading a pull request's diff may take, once Gitea answered. Default 30 seconds. */
   readonly diffTimeout?: Duration.Input;
+  /** How long the download of a release asset may take. Default 60 seconds. */
+  readonly downloadTimeout?: Duration.Input;
 }
 
 const PAGE_SIZE = 50;
@@ -70,6 +82,7 @@ const MAX_ISSUES = 500;
 const MAX_LABEL_PAGES = 10;
 /** Gitea lists at most this many changed files of a pull request. */
 const MAX_FILES = 3000;
+const MAX_RELEASES = 500;
 
 const GiteaIssue = Schema.Struct({
   number: Schema.Int,
@@ -95,6 +108,15 @@ const GiteaChangedFile = Schema.Struct({
   additions: Schema.Int,
   deletions: Schema.Int,
 });
+const GiteaRelease = Schema.Struct({
+  tag_name: Schema.String,
+  draft: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  prerelease: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  assets: Schema.optional(
+    Schema.NullOr(Schema.Array(Schema.Struct({ name: Schema.String, size: Schema.Int }))),
+  ),
+});
+const decodeReleases = Schema.decodeUnknownEffect(Schema.Array(GiteaRelease));
 const decodePullRequest = Schema.decodeUnknownEffect(GiteaPullRequest);
 const decodeChangedFiles = Schema.decodeUnknownEffect(Schema.Array(GiteaChangedFile));
 
@@ -237,6 +259,7 @@ export const makeGitea = ({
   timeout = '30 seconds',
   uploadTimeout = '60 seconds',
   diffTimeout = '30 seconds',
+  downloadTimeout = '60 seconds',
 }: GiteaOptions) => {
   const unavailable = (reason: string) => new ForgeUnavailableError({ reason });
   const unknownShape = () => unavailable('Gitea answered in an unknown shape.');
@@ -365,6 +388,55 @@ export const makeGitea = ({
             ...(run.conclusion === undefined ? {} : { conclusion: run.conclusion }),
           });
     }).pipe(Effect.withSpan('Gitea.tagRun'));
+
+  const releases = (repository: ForgeRepository) =>
+    Effect.gen(function* () {
+      const c = yield* connect(repository.host);
+      const found: Array<ForgeRelease> = [];
+      for (let page = 1; found.length < MAX_RELEASES; page += 1) {
+        const answer = yield* get(
+          c,
+          `${repositoryPath(repository)}/releases?limit=${PAGE_SIZE}&page=${page}`,
+        );
+        if (answer === undefined) {
+          return yield* unavailable(
+            `Gitea has no repository ${repository.owner}/${repository.name}, or tea's login cannot read it.`,
+          );
+        }
+        const decoded = yield* decodeReleases(answer).pipe(Effect.mapError(unknownShape));
+        // Gitea may give fewer than asked for on a full page, so only an empty page is the end.
+        if (decoded.length === 0) break;
+        for (const release of decoded) {
+          found.push({
+            tag: release.tag_name,
+            draft: release.draft ?? false,
+            prerelease: release.prerelease ?? false,
+            assets: (release.assets ?? []).map(({ name, size }) => ({ name, size })),
+          });
+        }
+      }
+      return found.slice(0, MAX_RELEASES);
+    }).pipe(Effect.withSpan('Gitea.releases'));
+
+  // The asset comes from the repository's own download page, built here from the names: an
+  // address in one of Gitea's answers is never followed, so tea's login stays on its server.
+  const releaseAsset = (repository: ForgeRepository, tag: string, name: string, maxBytes: number) =>
+    Effect.gen(function* () {
+      const c = yield* connect(repository.host);
+      const page = [repository.owner, repository.name, 'releases', 'download', tag, name]
+        .map(encodeURIComponent)
+        .join('/');
+      const response = yield* c.download(`/${page}`, downloadTimeout);
+      if (response.status === 404) return Option.none<Uint8Array>();
+      if (!response.ok) {
+        return yield* unavailable(`Gitea answered ${response.status} for a release asset.`);
+      }
+      const bytes = yield* Effect.tryPromise({
+        try: async () => new Uint8Array(await response.arrayBuffer()),
+        catch: unknownShape,
+      });
+      return bytes.length > maxBytes ? Option.none<Uint8Array>() : Option.some(bytes);
+    }).pipe(Effect.withSpan('Gitea.releaseAsset'));
 
   // The combined state of every status on the commit: Gitea says `success` once all passed, and
   // `failure` or `error` once one failed; `pending` or nothing while it is going or not started.
@@ -676,11 +748,13 @@ export const makeGitea = ({
     pullRequest,
     pullRequestDiff,
     pullRequestFiles,
+    releases,
+    releaseAsset,
   };
 };
 
 /** The operations of one forge, as `ForgeOutbound` has them, without finding repositories. */
 export type ForgeOperations = Omit<
   ForgeOutbound['Service'],
-  'repositoryOf' | 'pullRequestOf' | 'refresh'
+  'repositoryOf' | 'pullRequestOf' | 'refresh' | 'releases' | 'releaseAsset'
 >;

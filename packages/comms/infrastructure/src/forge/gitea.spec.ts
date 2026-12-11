@@ -112,6 +112,13 @@ const fetchConnection = (base: string, token: string | null): GiteaConnection =>
     request: (method, path, body) =>
       send(method, path, body === undefined ? undefined : JSON.stringify(body), true),
     upload: (path, form) => send('POST', path, form, false),
+    download: (path) =>
+      Effect.promise(() =>
+        fetch(`${base}${path}`, {
+          redirect: 'manual',
+          headers: token === null ? {} : { authorization: `token ${token}` },
+        }),
+      ),
   };
 };
 
@@ -1001,6 +1008,130 @@ describe('the Gitea adapter, the reads of preflight (spec 034)', () => {
             Option.none(),
           );
         }),
+      );
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe('the releases of a Gitea repository (spec 071)', () => {
+  const page = (from: number, count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      id: from + index,
+      tag_name: `buddy-m5-v0.0.${from + index}`,
+      draft: false,
+      prerelease: false,
+      assets: [{ id: 7, name: `pocket-buddy-m5-0.0.${from + index}.bin`, size: 12 }],
+    }));
+
+  it.live('lists every release with its assets, page by page', () =>
+    Effect.gen(function* () {
+      const pages: ReadonlyArray<unknown> = [
+        [
+          { tag_name: 'buddy-m5-v0.2.0', draft: true, prerelease: false, assets: null },
+          { tag_name: 'buddy-m5-v0.1.2', draft: false, prerelease: true },
+          ...page(3, 48),
+        ],
+        page(51, 2),
+      ];
+      const gitea = yield* fakeGitea((url) =>
+        url.pathname === '/api/v1/repos/owner/app/releases'
+          ? { status: 200, body: pages[Number(url.searchParams.get('page')) - 1] ?? [] }
+          : { status: 404, body: {} },
+      );
+
+      const releases = yield* withGitea(gitea.url, (outbound) => outbound.releases(repository));
+
+      expect(releases).toHaveLength(52);
+      expect(releases.slice(0, 3)).toEqual([
+        { tag: 'buddy-m5-v0.2.0', draft: true, prerelease: false, assets: [] },
+        { tag: 'buddy-m5-v0.1.2', draft: false, prerelease: true, assets: [] },
+        {
+          tag: 'buddy-m5-v0.0.3',
+          draft: false,
+          prerelease: false,
+          assets: [{ name: 'pocket-buddy-m5-0.0.3.bin', size: 12 }],
+        },
+      ]);
+      expect(gitea.seen.map((request) => request.url)).toEqual([
+        '/api/v1/repos/owner/app/releases?limit=50&page=1',
+        '/api/v1/repos/owner/app/releases?limit=50&page=2',
+        '/api/v1/repos/owner/app/releases?limit=50&page=3',
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live('says when Gitea has no such repository, refuses the login or answers nonsense', () =>
+    Effect.gen(function* () {
+      const answers: Record<string, { status: number; body: unknown }> = {
+        gone: { status: 404, body: {} },
+        refused: { status: 401, body: {} },
+        broken: { status: 500, body: {} },
+        odd: { status: 200, body: { releases: 'none' } },
+      };
+      const gitea = yield* fakeGitea(
+        (url) => answers[url.pathname.split('/')[5] ?? ''] ?? { status: 404, body: {} },
+      );
+
+      for (const name of Object.keys(answers)) {
+        const error = yield* withGitea(gitea.url, (outbound) =>
+          outbound.releases({ ...repository, name }),
+        ).pipe(Effect.flip);
+        expect(error).toBeInstanceOf(ForgeUnavailableError);
+      }
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("downloads a release asset from the repository's own download page", () =>
+    Effect.gen(function* () {
+      const gitea = yield* fakeGitea((url) =>
+        url.pathname === '/owner/app/releases/download/buddy-m5-v0.1.2/pocket-buddy-m5-0.1.2.bin'
+          ? { status: 200, body: 'firmware-bytes' }
+          : url.pathname.endsWith('/broken.bin')
+            ? { status: 500, body: 'no' }
+            : url.pathname.endsWith('/moved.bin')
+              ? { status: 302, body: '', location: 'http://elsewhere.test/' }
+              : { status: 404, body: 'Not found.' },
+      );
+
+      yield* withGitea(gitea.url, (outbound) =>
+        Effect.gen(function* () {
+          const asset = (name: string, maxBytes = 100) =>
+            outbound.releaseAsset(repository, 'buddy-m5-v0.1.2', name, maxBytes);
+
+          expect(yield* asset('pocket-buddy-m5-0.1.2.bin')).toEqual(
+            Option.some(new Uint8Array(Buffer.from('firmware-bytes'))),
+          );
+          expect(yield* asset('pocket-buddy-m5-0.1.2.bin', 14)).toEqual(
+            Option.some(new Uint8Array(Buffer.from('firmware-bytes'))),
+          );
+          // Longer than the caller takes.
+          expect(yield* asset('pocket-buddy-m5-0.1.2.bin', 13)).toEqual(Option.none());
+          expect(yield* asset('pocket-buddy-m5-9.9.9.bin')).toEqual(Option.none());
+          expect(yield* asset('broken.bin').pipe(Effect.flip)).toBeInstanceOf(
+            ForgeUnavailableError,
+          );
+          // Gitea never sends the asset from another address; it is not followed.
+          expect(yield* asset('moved.bin').pipe(Effect.flip)).toBeInstanceOf(ForgeUnavailableError);
+        }),
+      );
+      expect(gitea.seen[0]).toEqual({
+        method: 'GET',
+        url: '/owner/app/releases/download/buddy-m5-v0.1.2/pocket-buddy-m5-0.1.2.bin',
+        authorization: `token ${TOKEN}`,
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live('encodes each part of the download page, so no name leaves the repository', () =>
+    Effect.gen(function* () {
+      const gitea = yield* fakeGitea(() => ({ status: 404, body: '' }));
+
+      yield* withGitea(gitea.url, (outbound) =>
+        outbound.releaseAsset(repository, '../../other', 'a b/../c.bin', 100),
+      );
+
+      expect(gitea.seen[0]?.url).toBe(
+        '/owner/app/releases/download/..%2F..%2Fother/a%20b%2F..%2Fc.bin',
       );
     }).pipe(Effect.scoped),
   );
