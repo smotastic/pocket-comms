@@ -17,9 +17,11 @@ import { DeliveredVoiceMessagesOutbound } from '../ports/delivered-voice-message
 import { HomeCertificateOutbound } from '../ports/home-certificate.outbound.port.js';
 import { InstanceSettingsOutbound } from '../ports/instance-settings.outbound.port.js';
 import { SpeechInbound } from '../ports/speech.inbound.port.js';
+import { makeReleaseFirmware } from './release-firmware.js';
 
 // The home listener (spec 070, ADR 0032): a pocket buddy delivers a voice message with its buddy
 // token; its transcription goes to the brainstorm once per id, so the pocket buddy may retry.
+// With the same token it gets the newest release firmware of its board (spec 071).
 
 const DELIVERED: VoiceMessageDeliveredDto = { delivered: true };
 
@@ -29,6 +31,7 @@ export const makeHomeListener = Effect.gen(function* () {
   const delivered = yield* DeliveredVoiceMessagesOutbound;
   const speech = yield* SpeechInbound;
   const brainstorm = yield* BrainstormInbound;
+  const releaseFirmware = yield* makeReleaseFirmware;
   // One delivery at a time, so a retry that overtakes its first try is not sent twice.
   const lock = yield* Semaphore.make(1);
 
@@ -85,15 +88,39 @@ export const makeHomeListener = Effect.gen(function* () {
       );
     });
 
-  const deliver = (token: string | undefined, rawId: string, bytes: Uint8Array) =>
+  /** Runs `use` for a request with a valid buddy token, whose name goes on the logs. */
+  const withBuddyToken = <A, E>(
+    token: string | undefined,
+    refused: string,
+    use: Effect.Effect<A, E>,
+  ) =>
     Effect.gen(function* () {
       const name = yield* tokenName(token);
       if (name === undefined) {
-        yield* Effect.logWarning('The home listener refused a voice message: unknown token.');
+        yield* Effect.logWarning(refused);
         return yield* new BuddyTokenRefusedError();
       }
-      return yield* deliverAs(rawId, bytes).pipe(Effect.annotateLogs({ buddyToken: name }));
-    }).pipe(Effect.withSpan('HomeListener.deliver'));
+      return yield* use.pipe(Effect.annotateLogs({ buddyToken: name }));
+    });
 
-  return { state, deliver };
+  const deliver = (token: string | undefined, rawId: string, bytes: Uint8Array) =>
+    withBuddyToken(
+      token,
+      'The home listener refused a voice message: unknown token.',
+      deliverAs(rawId, bytes),
+    ).pipe(Effect.withSpan('HomeListener.deliver'));
+
+  const FIRMWARE_REFUSED = 'The home listener refused a firmware request: unknown token.';
+
+  const latestFirmware = (token: string | undefined, board: string) =>
+    withBuddyToken(token, FIRMWARE_REFUSED, releaseFirmware.latest(board)).pipe(
+      Effect.withSpan('HomeListener.latestFirmware'),
+    );
+
+  const firmware = (token: string | undefined, board: string, version: string) =>
+    withBuddyToken(token, FIRMWARE_REFUSED, releaseFirmware.bytes(board, version)).pipe(
+      Effect.withSpan('HomeListener.firmware'),
+    );
+
+  return { state, deliver, latestFirmware, firmware };
 });

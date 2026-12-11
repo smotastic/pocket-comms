@@ -1,12 +1,27 @@
 import { describe, expect, it } from '@effect/vitest';
-import { InvalidInputError, MAX_VOICE_MESSAGE_BYTES } from '@pocket-comms/comms-domain';
+import {
+  InvalidInputError,
+  MAX_FIRMWARE_BYTES,
+  MAX_VOICE_MESSAGE_BYTES,
+  type ForgeRelease,
+} from '@pocket-comms/comms-domain';
 import { TranscriberNotSetUp, TranscriberUnavailable } from '@smotastic/pocket-agent';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
 import * as Redacted from 'effect/Redacted';
 import * as Stream from 'effect/Stream';
-import { BrainstormBusyError, BrainstormNotSetUpError, HomeCertificateError } from '../errors.js';
+import {
+  BrainstormBusyError,
+  BrainstormNotSetUpError,
+  ForgeNotReachableError,
+  ForgeUnavailableError,
+  HomeCertificateError,
+} from '../errors.js';
 import { BrainstormInbound } from '../ports/brainstorm.inbound.port.js';
+import { ForgeOutbound, type RepositoryFinding } from '../ports/forge.outbound.port.js';
+import { PlanetsOutbound } from '../ports/planets.outbound.port.js';
+import { RepositoriesOutbound } from '../ports/repositories.outbound.port.js';
 import { DeliveredVoiceMessagesOutbound } from '../ports/delivered-voice-messages.outbound.port.js';
 import { HomeCertificateOutbound } from '../ports/home-certificate.outbound.port.js';
 import { HomeListenerInbound } from '../ports/home-listener.inbound.port.js';
@@ -28,7 +43,53 @@ interface World {
   readonly heard: Array<Uint8Array>;
   readonly sent: Array<string>;
   readonly delivered: Set<string>;
+  /** The registered planets, each with a folder below the root. */
+  planets: ReadonlyArray<string>;
+  /** The `origin` of the firmware planet. */
+  origin: string | undefined;
+  /** The forge the origin names. */
+  finding: RepositoryFinding;
+  releases: ReadonlyArray<ForgeRelease>;
+  /** The bytes of the release assets, by `<tag>/<asset>`. */
+  readonly assets: Map<string, Uint8Array>;
+  forgeFailure: ForgeNotReachableError | ForgeUnavailableError | undefined;
+  /** Every call to the forge, such as `releases` and `asset <tag>/<name>`. */
+  readonly forgeCalls: Array<string>;
 }
+
+const FIRMWARE_REPOSITORY = {
+  forge: 'gitea',
+  host: 'localhost',
+  owner: 'smotastic',
+  name: 'pocket-buddy-m5',
+  url: 'http://localhost:3000/smotastic/pocket-buddy-m5',
+} as const;
+
+const firmwareOf = (version: string) => new TextEncoder().encode(`firmware ${version}`);
+
+const release = (version: string, patch: Partial<ForgeRelease> = {}): ForgeRelease => ({
+  tag: `buddy-m5-v${version}`,
+  draft: false,
+  prerelease: false,
+  assets: [{ name: `pocket-buddy-m5-${version}.bin`, size: firmwareOf(version).length }],
+  ...patch,
+});
+
+/** The releases of these versions, each with its asset's bytes. */
+const released = (...versions: ReadonlyArray<string>) => ({
+  releases: versions.map((version) => release(version)),
+  assets: new Map(
+    versions.map((version) => [
+      `buddy-m5-v${version}/pocket-buddy-m5-${version}.bin`,
+      firmwareOf(version),
+    ]),
+  ),
+});
+
+const sha256Of = (bytes: Uint8Array) =>
+  Effect.promise(async () =>
+    Buffer.from(await crypto.subtle.digest('SHA-256', bytes as BufferSource)).toString('hex'),
+  );
 
 const world = (patch: Partial<World> = {}): World => {
   const heard: Array<Uint8Array> = [];
@@ -46,6 +107,13 @@ const world = (patch: Partial<World> = {}): World => {
     heard,
     sent,
     delivered: new Set(),
+    planets: ['pocket-buddy-m5', 'pocket-comms'],
+    origin: 'gitea:smotastic/pocket-buddy-m5.git',
+    finding: { _tag: 'Found', repository: FIRMWARE_REPOSITORY, user: 'smotastic' },
+    releases: [],
+    assets: new Map(),
+    forgeFailure: undefined,
+    forgeCalls: [],
     ...patch,
   };
 };
@@ -77,8 +145,55 @@ const layerOf = (w: World) =>
         has: (id) => Effect.sync(() => w.delivered.has(id)),
         remember: (id) => Effect.sync(() => void w.delivered.add(id)),
       }),
+      Layer.mock(PlanetsOutbound, {
+        load: Effect.sync(() =>
+          Option.some({
+            planets: w.planets.map((name) => ({ name, autonomy: 'manual' as const })),
+          }),
+        ),
+      }),
+      Layer.mock(RepositoriesOutbound, {
+        named: (names) => Effect.succeed(names.map((name) => ({ name, path: `/work/${name}` }))),
+        originUrl: (planet) =>
+          Effect.sync(() =>
+            planet.name === 'pocket-buddy-m5' ? Option.fromNullishOr(w.origin) : Option.none(),
+          ),
+      }),
+      Layer.mock(ForgeOutbound, {
+        repositoryOf: () => Effect.sync(() => w.finding),
+        releases: (repository) =>
+          Effect.suspend(() => {
+            w.forgeCalls.push(`releases ${repository.owner}/${repository.name}`);
+            return w.forgeFailure === undefined
+              ? Effect.succeed(w.releases)
+              : Effect.fail(w.forgeFailure);
+          }),
+        releaseAsset: (_repository, tag, name, maxBytes) =>
+          Effect.suspend(() => {
+            w.forgeCalls.push(`asset ${tag}/${name}`);
+            if (w.forgeFailure !== undefined) return Effect.fail(w.forgeFailure);
+            return Effect.succeed(
+              Option.filter(
+                Option.fromNullishOr(w.assets.get(`${tag}/${name}`)),
+                (bytes) => bytes.length <= maxBytes,
+              ),
+            );
+          }),
+      }),
     ]),
   );
+
+const GOOD = 'good-token';
+
+const latestAs = (token: string | undefined, board = 'm5-stopwatch') =>
+  HomeListenerInbound.use((inbound) => inbound.latestFirmware(token, board));
+const latest = () => latestAs(GOOD);
+
+const firmwareAs = (token: string | undefined, version: string, board = 'm5-stopwatch') =>
+  HomeListenerInbound.use((inbound) => inbound.firmware(token, board, version));
+const firmware = (version: string) => firmwareAs(GOOD, version);
+
+const downloads = (w: World) => w.forgeCalls.filter((call) => call.startsWith('asset '));
 
 const deliver = (token: string | undefined, id: string, bytes: Uint8Array) =>
   HomeListenerInbound.use((inbound) => inbound.deliver(token, id, bytes));
@@ -213,6 +328,254 @@ describe('HomeListenerInbound.deliver (spec 070)', () => {
       expect(yield* deliver('good-token', ID, WAV)).toEqual({ delivered: true });
       expect(w.sent).toEqual([]);
       expect([...w.delivered]).toEqual([ID]);
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+});
+
+describe('HomeListenerInbound.latestFirmware (spec 071)', () => {
+  it.effect('names the newest release firmware with its size and SHA-256', () => {
+    const w = world({
+      ...released('0.1.1', '0.1.2'),
+    });
+    w.releases = [release('0.2.0', { assets: [] }), ...w.releases];
+    return Effect.gen(function* () {
+      expect(yield* latest()).toEqual({
+        version: '0.1.2',
+        size: firmwareOf('0.1.2').length,
+        sha256: yield* sha256Of(firmwareOf('0.1.2')),
+      });
+      expect(w.forgeCalls).toEqual([
+        'releases smotastic/pocket-buddy-m5',
+        'asset buddy-m5-v0.1.2/pocket-buddy-m5-0.1.2.bin',
+      ]);
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+
+  it.effect('orders versions as numbers', () => {
+    const w = world(released('0.9.0', '0.10.0'));
+    return Effect.gen(function* () {
+      expect((yield* latest()).version).toBe('0.10.0');
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+
+  it.effect('does not count a draft or a pre-release', () => {
+    const w = world(released('0.1.2', '0.3.0', '0.4.0'));
+    w.releases = [
+      release('0.1.2'),
+      release('0.3.0', { draft: true }),
+      release('0.4.0', { prerelease: true }),
+    ];
+    return Effect.gen(function* () {
+      expect((yield* latest()).version).toBe('0.1.2');
+      expect((yield* firmware('0.3.0').pipe(Effect.flip))._tag).toBe('FirmwareNotFoundError');
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+
+  it.effect('reads the release list each time and downloads a kept version only once', () => {
+    const w = world(released('0.1.2'));
+    return Effect.gen(function* () {
+      yield* latest();
+      yield* latest();
+      yield* latest();
+      expect(w.forgeCalls.filter((call) => call.startsWith('releases'))).toHaveLength(3);
+      expect(downloads(w)).toHaveLength(1);
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+
+  it.effect('names a new release once it has its asset', () => {
+    const w = world(released('0.1.2'));
+    return Effect.gen(function* () {
+      expect((yield* latest()).version).toBe('0.1.2');
+      const next = released('0.1.2', '0.1.3');
+      w.releases = next.releases;
+      for (const [key, bytes] of next.assets) w.assets.set(key, bytes);
+      expect((yield* latest()).version).toBe('0.1.3');
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+
+  it.effect('does not count a release firmware over the OTA slot', () => {
+    const w = world(released('0.1.2'));
+    const big = new Uint8Array(MAX_FIRMWARE_BYTES + 1);
+    w.releases = [
+      release('0.2.0', { assets: [{ name: 'pocket-buddy-m5-0.2.0.bin', size: big.length }] }),
+      ...w.releases,
+    ];
+    w.assets.set('buddy-m5-v0.2.0/pocket-buddy-m5-0.2.0.bin', big);
+    return Effect.gen(function* () {
+      expect((yield* latest()).version).toBe('0.1.2');
+      expect((yield* firmware('0.2.0').pipe(Effect.flip))._tag).toBe('FirmwareNotFoundError');
+      expect(downloads(w)).toEqual(['asset buddy-m5-v0.1.2/pocket-buddy-m5-0.1.2.bin']);
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+
+  it.effect('goes on to the next release when the newest asset is gone or grew too large', () => {
+    const w = world(released('0.1.1', '0.1.2', '0.1.3'));
+    w.assets.delete('buddy-m5-v0.1.3/pocket-buddy-m5-0.1.3.bin');
+    // The forge listed a small size, but the bytes are over the OTA slot.
+    w.assets.set(
+      'buddy-m5-v0.1.2/pocket-buddy-m5-0.1.2.bin',
+      new Uint8Array(MAX_FIRMWARE_BYTES + 1),
+    );
+    return Effect.gen(function* () {
+      expect((yield* latest()).version).toBe('0.1.1');
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+
+  it.effect('names the size and SHA-256 of the bytes, not the size the forge listed', () => {
+    const w = world(released('0.1.2'));
+    w.releases = [release('0.1.2', { assets: [{ name: 'pocket-buddy-m5-0.1.2.bin', size: 1 }] })];
+    return Effect.gen(function* () {
+      expect((yield* latest()).size).toBe(firmwareOf('0.1.2').length);
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+
+  it.effect.each([
+    ['no release has the asset', { releases: [release('0.2.0', { assets: [] })] }],
+    ['the planet is not registered', { ...released('0.1.2'), planets: ['pocket-comms'] }],
+    ['the planet has no origin', { ...released('0.1.2'), origin: undefined }],
+    [
+      'the origin has no forge',
+      {
+        ...released('0.1.2'),
+        finding: {
+          _tag: 'NoForge',
+          host: 'git.example.test',
+          reason: 'no-login',
+          message: undefined,
+        },
+      },
+    ],
+  ] as ReadonlyArray<readonly [string, Partial<World>]>)(
+    'finds no release firmware when %s',
+    ([, patch]) => {
+      const w = world(patch);
+      return Effect.gen(function* () {
+        expect((yield* latest().pipe(Effect.flip))._tag).toBe('FirmwareNotFoundError');
+        expect((yield* firmware('0.1.2').pipe(Effect.flip))._tag).toBe('FirmwareNotFoundError');
+      }).pipe(Effect.provide(layerOf(w)));
+    },
+  );
+
+  it.effect('knows no other board, and asks no forge for it', () => {
+    const w = world(released('0.1.2'));
+    return Effect.gen(function* () {
+      const error = yield* latestAs(GOOD, 'other-board').pipe(Effect.flip);
+      expect(error._tag).toBe('FirmwareNotFoundError');
+      const bytes = yield* firmwareAs(GOOD, '0.1.2', 'other-board').pipe(Effect.flip);
+      expect(bytes._tag).toBe('FirmwareNotFoundError');
+      expect(w.forgeCalls).toEqual([]);
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+
+  it.effect.each([undefined, '', 'bad-token'])(
+    'refuses the token %j before asking the forge',
+    (token) => {
+      const w = world(released('0.1.2'));
+      return Effect.gen(function* () {
+        expect((yield* latestAs(token).pipe(Effect.flip))._tag).toBe('BuddyTokenRefusedError');
+        expect((yield* firmwareAs(token, '0.1.2').pipe(Effect.flip))._tag).toBe(
+          'BuddyTokenRefusedError',
+        );
+        // Also for a board or a version that does not exist.
+        expect((yield* latestAs(token, 'other-board').pipe(Effect.flip))._tag).toBe(
+          'BuddyTokenRefusedError',
+        );
+        expect((yield* firmwareAs(token, 'nope').pipe(Effect.flip))._tag).toBe(
+          'BuddyTokenRefusedError',
+        );
+        expect(w.forgeCalls).toEqual([]);
+      }).pipe(Effect.provide(layerOf(w)));
+    },
+  );
+
+  it.effect.each([
+    new ForgeUnavailableError({ reason: 'Gitea did not answer in time.' }),
+    new ForgeNotReachableError({ reason: 'tea has no login for localhost.' }),
+    new ForgeNotReachableError({}),
+  ])('asks to try again later when the forge fails with %o', (forgeFailure) => {
+    const w = world({ ...released('0.1.2'), forgeFailure });
+    return Effect.gen(function* () {
+      expect((yield* latest().pipe(Effect.flip))._tag).toBe('TryAgainLaterError');
+      expect((yield* firmware('0.1.2').pipe(Effect.flip))._tag).toBe('TryAgainLaterError');
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+});
+
+describe('HomeListenerInbound.firmware (spec 071)', () => {
+  it.effect('answers the bytes of any version with a release firmware', () => {
+    const w = world(released('0.1.1', '0.1.2'));
+    return Effect.gen(function* () {
+      expect(yield* firmware('0.1.1')).toEqual(firmwareOf('0.1.1'));
+      expect(yield* firmware('0.1.2')).toEqual(firmwareOf('0.1.2'));
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+
+  it.effect('answers the bytes whose size and SHA-256 `latest` named, without the forge', () => {
+    const w = world(released('0.1.2'));
+    return Effect.gen(function* () {
+      const named = yield* latest();
+      w.forgeCalls.length = 0;
+      // A changed asset under the same version does not show until a restart.
+      w.assets.set('buddy-m5-v0.1.2/pocket-buddy-m5-0.1.2.bin', firmwareOf('changed'));
+      const bytes = yield* firmware(named.version);
+      expect(bytes.length).toBe(named.size);
+      expect(yield* sha256Of(bytes)).toBe(named.sha256);
+      expect(w.forgeCalls).toEqual([]);
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+
+  it.effect.each(['0.1', 'v0.1.2', '0.1.2-rc1', '01.1.2', 'latest', '', '9.9.9'])(
+    'finds no version %j',
+    (version) => {
+      const w = world(released('0.1.2'));
+      return Effect.gen(function* () {
+        expect((yield* firmware(version).pipe(Effect.flip))._tag).toBe('FirmwareNotFoundError');
+        expect(downloads(w)).toEqual([]);
+      }).pipe(Effect.provide(layerOf(w)));
+    },
+  );
+
+  it.effect('asks no forge for a version of another shape', () => {
+    const w = world(released('0.1.2'));
+    return Effect.gen(function* () {
+      yield* firmware('../0.1.2').pipe(Effect.flip);
+      expect(w.forgeCalls).toEqual([]);
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+
+  it.effect('serves a kept version while the forge does not answer', () => {
+    const w = world(released('0.1.1', '0.1.2'));
+    return Effect.gen(function* () {
+      yield* firmware('0.1.2');
+      w.forgeFailure = new ForgeUnavailableError({ reason: 'Gitea is down.' });
+      expect(yield* firmware('0.1.2')).toEqual(firmwareOf('0.1.2'));
+      expect((yield* latest().pipe(Effect.flip))._tag).toBe('TryAgainLaterError');
+      expect((yield* firmware('0.1.1').pipe(Effect.flip))._tag).toBe('TryAgainLaterError');
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+
+  it.effect('downloads one version once for requests at the same time', () => {
+    const w = world(released('0.1.2'));
+    return Effect.gen(function* () {
+      const all = yield* Effect.all([firmware('0.1.2'), firmware('0.1.2'), firmware('0.1.2')], {
+        concurrency: 'unbounded',
+      });
+      expect(all).toEqual([firmwareOf('0.1.2'), firmwareOf('0.1.2'), firmwareOf('0.1.2')]);
+      expect(downloads(w)).toHaveLength(1);
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+
+  it.effect('keeps at most 4 versions and drops the one it kept first', () => {
+    const w = world(released('0.1.1', '0.1.2', '0.1.3', '0.1.4', '0.1.5'));
+    return Effect.gen(function* () {
+      for (const version of ['0.1.1', '0.1.2', '0.1.3', '0.1.4', '0.1.5']) {
+        yield* firmware(version);
+      }
+      w.forgeCalls.length = 0;
+      for (const version of ['0.1.2', '0.1.3', '0.1.4', '0.1.5']) yield* firmware(version);
+      expect(w.forgeCalls).toEqual([]);
+      yield* firmware('0.1.1');
+      expect(downloads(w)).toEqual(['asset buddy-m5-v0.1.1/pocket-buddy-m5-0.1.1.bin']);
     }).pipe(Effect.provide(layerOf(w)));
   });
 });

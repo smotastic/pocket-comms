@@ -342,3 +342,12 @@ export class VoiceMessageTooLargeError extends Data.TaggedError('VoiceMessageToo
 export class TryAgainLaterError extends Data.TaggedError('TryAgainLaterError')<{
   readonly reason: string;
 }> {}
+
+/**
+ * There is no such release firmware (spec 071): the board is unknown, its planet has no Gitea,
+ * or no release has the firmware of this version.
+ */
+export class FirmwareNotFoundError extends Data.TaggedError('FirmwareNotFoundError')<{
+  readonly board: string;
+  readonly version?: string | undefined;
+}> {}
