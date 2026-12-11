@@ -1110,7 +1110,7 @@ describe('the releases of a Gitea repository (spec 071)', () => {
           expect(yield* asset('broken.bin').pipe(Effect.flip)).toBeInstanceOf(
             ForgeUnavailableError,
           );
-          // Gitea never sends the asset from another address; it is not followed.
+          // An answer that is no asset, such as a redirect the connection did not follow.
           expect(yield* asset('moved.bin').pipe(Effect.flip)).toBeInstanceOf(ForgeUnavailableError);
         }),
       );

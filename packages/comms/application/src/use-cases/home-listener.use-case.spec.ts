@@ -421,11 +421,16 @@ describe('HomeListenerInbound.latestFirmware (spec 071)', () => {
     }).pipe(Effect.provide(layerOf(w)));
   });
 
-  it.effect('names the size and SHA-256 of the bytes, not the size the forge listed', () => {
-    const w = world(released('0.1.2'));
-    w.releases = [release('0.1.2', { assets: [{ name: 'pocket-buddy-m5-0.1.2.bin', size: 1 }] })];
+  it.effect('asks again later for bytes that are not as long as the forge listed', () => {
+    const w = world(released('0.1.1', '0.1.2'));
+    // A download that was cut off, or an asset that changed after the list was read.
+    w.assets.set('buddy-m5-v0.1.2/pocket-buddy-m5-0.1.2.bin', firmwareOf('0.1.2').slice(0, 5));
     return Effect.gen(function* () {
-      expect((yield* latest()).size).toBe(firmwareOf('0.1.2').length);
+      expect((yield* latest().pipe(Effect.flip))._tag).toBe('TryAgainLaterError');
+      expect((yield* firmware('0.1.2').pipe(Effect.flip))._tag).toBe('TryAgainLaterError');
+      // Nothing of it was kept: the whole bytes are served once the forge gives them.
+      w.assets.set('buddy-m5-v0.1.2/pocket-buddy-m5-0.1.2.bin', firmwareOf('0.1.2'));
+      expect(yield* firmware('0.1.2')).toEqual(firmwareOf('0.1.2'));
     }).pipe(Effect.provide(layerOf(w)));
   });
 

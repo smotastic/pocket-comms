@@ -106,6 +106,22 @@ export const makeReleaseFirmware = Effect.gen(function* () {
           ).pipe(Effect.annotateLogs({ board: name, version: firmware.version }));
           return Option.none<Kept>();
         }
+        // A download that was cut off, or an asset that changed since the list was read.
+        if (bytes.value.length !== firmware.size) {
+          yield* Effect.logWarning(
+            'A release firmware is not as long as its forge listed; it is not kept.',
+          ).pipe(
+            Effect.annotateLogs({
+              board: name,
+              version: firmware.version,
+              listed: firmware.size,
+              bytes: bytes.value.length,
+            }),
+          );
+          return yield* new TryAgainLaterError({
+            reason: 'The release firmware was not downloaded whole.',
+          });
+        }
         const fresh: Kept = { bytes: bytes.value, sha256: yield* sha256Of(bytes.value) };
         kept.set(key, fresh);
         for (const oldest of kept.keys()) {
@@ -123,12 +139,16 @@ export const makeReleaseFirmware = Effect.gen(function* () {
       }),
     );
 
-  /** The forge does not answer: the pocket buddy asks again later. */
+  /** The forge does not answer: the reason goes to the log, and the pocket buddy asks later. */
+  const askLater = (reason: string) =>
+    Effect.logWarning('The forge did not answer for a release firmware.').pipe(
+      Effect.annotateLogs({ reason }),
+      Effect.andThen(Effect.fail(new TryAgainLaterError({ reason }))),
+    );
   const later = {
-    ForgeUnavailableError: ({ reason }: ForgeUnavailableError) =>
-      Effect.fail(new TryAgainLaterError({ reason })),
+    ForgeUnavailableError: ({ reason }: ForgeUnavailableError) => askLater(reason),
     ForgeNotReachableError: ({ reason }: ForgeNotReachableError) =>
-      Effect.fail(new TryAgainLaterError({ reason: reason ?? "The forge's CLI cannot be used." })),
+      askLater(reason ?? "The forge's CLI cannot be used."),
   };
 
   /** The newest release firmware of a board: its version, size and SHA-256. */

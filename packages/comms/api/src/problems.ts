@@ -563,12 +563,13 @@ export const problems = {
             : `The board ${error.board} has no release firmware of version ${error.version}.`,
       }),
     ),
-  firmwareTryAgain: (error: { readonly reason: string }) =>
+  // The reason names the forge's address and login, so it stays in the server's log.
+  firmwareTryAgain: () =>
     Effect.fail(
       serviceUnavailableProblem({
         slug: 'firmware-try-again',
         title: 'The release firmware cannot be read now',
-        detail: error.reason,
+        detail: 'Ask again later.',
       }),
     ),
   tryAgainLater: (error: { readonly reason: string }) =>

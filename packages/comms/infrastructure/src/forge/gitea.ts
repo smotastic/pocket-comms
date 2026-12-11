@@ -418,8 +418,8 @@ export const makeGitea = ({
       return found.slice(0, MAX_RELEASES);
     }).pipe(Effect.withSpan('Gitea.releases'));
 
-  // The asset comes from the repository's own download page, built here from the names: an
-  // address in one of Gitea's answers is never followed, so tea's login stays on its server.
+  // The asset comes from the repository's own download page, built here from the names, never
+  // from an address in one of Gitea's answers.
   const releaseAsset = (repository: ForgeRepository, tag: string, name: string, maxBytes: number) =>
     Effect.gen(function* () {
       const c = yield* connect(repository.host);

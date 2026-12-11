@@ -194,9 +194,10 @@ describe('release firmware on the home listener (spec 071)', () => {
       const response = await call(`/home/v1/firmware/m5-stopwatch/${path}`, GOOD);
       expect(response.status).toBe(503);
       expect(response.headers.get('retry-after')).toBe(String(RETRY_AFTER_SECONDS));
+      // The reason names the forge's address and login; it stays in the server's log.
       expect(await response.json()).toMatchObject({
         title: 'The release firmware cannot be read now',
-        detail: 'Gitea is down.',
+        detail: 'Ask again later.',
       });
     }
   });
@@ -209,7 +210,7 @@ describe('release firmware on the home listener (spec 071)', () => {
     },
   );
 
-  it('takes no firmware: a PUT or POST is not served', async () => {
+  it('takes no firmware: a POST or DELETE is not served', async () => {
     const call = serveWith({});
     for (const method of ['POST', 'DELETE']) {
       const response = await call('/home/v1/firmware/m5-stopwatch/0.1.3', {

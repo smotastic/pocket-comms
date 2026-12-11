@@ -126,6 +126,23 @@ describe('the tea connection', () => {
     }),
   );
 
+  it.effect('fails a download that tea ended with an error, though it began with 200', () =>
+    Effect.gen(function* () {
+      // A dropped connection: the status line and a part of the bytes are there already.
+      const tea = fakeTea(`printf 'HTTP/1.1 200 OK\\n' >&2; printf 'firm'; exit 1`);
+
+      const error = yield* teaConnection(LOGIN, { run: tea.run })
+        .download('/a/b/releases/download/v1/app-1.bin', '5 seconds')
+        .pipe(Effect.flip);
+
+      expect(error).toEqual(
+        new ForgeUnavailableError({
+          reason: 'tea did not finish a download from Gitea at http://localhost:3000.',
+        }),
+      );
+    }),
+  );
+
   it.effect('says when a download reaches no Gitea', () =>
     Effect.gen(function* () {
       const error = yield* teaConnection(LOGIN, { run: fakeTea('exit 1').run })
