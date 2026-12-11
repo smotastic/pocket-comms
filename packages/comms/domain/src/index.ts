@@ -526,3 +526,13 @@ export {
   validateBuddyTokenName,
   validateVoiceMessageId,
 } from './pocket-buddy.js';
+export {
+  firmwareBoardOf,
+  MAX_FIRMWARE_BYTES,
+  parseFirmwareVersion,
+  releaseFirmwares,
+  type FirmwareBoard,
+  type FirmwareVersion,
+  type ForgeRelease,
+  type ReleaseFirmware,
+} from './release-firmware.js';
