@@ -1,7 +1,9 @@
 import { describe, expect, it } from '@effect/vitest';
 import { InvalidInputError, type Agent, type ConversationEntry } from '@pocket-comms/comms-domain';
 import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
 import * as Layer from 'effect/Layer';
+import { TestClock } from 'effect/testing';
 import {
   AgentNotFoundError,
   MultiplexerRejectedError,
@@ -342,19 +344,94 @@ describe('AgentsInbound.answer', () => {
     texts: ReadonlyArray<string> = [],
   ) => AgentsInbound.use((inbound) => inbound.answer('kirk', call, answers, texts));
 
+  // An input waits for the screen to show it, so the clock moves on until the keys are pressed.
+  const settled = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(effect);
+      yield* TestClock.adjust('1 minute');
+      return yield* Fiber.join(fiber);
+    });
+
   const pressed = (state: FakeState['Service']) =>
     state.calls.filter((call) => call.method === 'sendKeys');
+  const keysOf = (state: FakeState['Service']) => pressed(state).map((call) => call.params);
 
   it.effect('presses the keys that answer and submit the dialog, and records the answer', () =>
     Effect.gen(function* () {
       const state = yield* waiting();
 
-      yield* answer([[3], [0, 2]]);
+      yield* settled(answer([[3], [0, 2]]));
 
-      expect(pressed(state)).toEqual([
-        { method: 'sendKeys', target: 'w1:p1', params: ['4', '1', '3', 'right', '1'] },
-      ]);
+      expect(keysOf(state)).toEqual([['4'], ['1'], ['3'], ['right'], ['1']]);
       expect(activityIn(state)).toMatchObject([{ type: 'answered', excerpt: 'Yellow; Cat, Fish' }]);
+    }).pipe(Effect.provide(layer())),
+  );
+
+  // Claude drops keys that reach it as one input, so the next key waits for the screen to show
+  // the one before it.
+  it.effect('presses each key only once the screen shows the one before it', () =>
+    Effect.gen(function* () {
+      const state = yield* waiting();
+      state.frozenScreens.add('w1:p1');
+
+      const fiber = yield* answer([[3], [0, 2]]).pipe(Effect.forkChild);
+      yield* TestClock.adjust('1 second');
+      expect(keysOf(state)).toEqual([['4']]);
+
+      state.frozenScreens.clear();
+      state.screens.set('w1:p1', `${dialog}\nmoved on`);
+      yield* TestClock.adjust('50 millis');
+      expect(keysOf(state)).toEqual([['4'], ['1']]);
+
+      yield* TestClock.adjust('1 second');
+      yield* Fiber.join(fiber);
+      expect(keysOf(state)).toEqual([['4'], ['1'], ['3'], ['right'], ['1']]);
+    }).pipe(Effect.provide(layer())),
+  );
+
+  // Something else may change the screen at once, such as a status line, so a pause always stays.
+  it.effect('leaves a pause after a key even when the screen changes at once', () =>
+    Effect.gen(function* () {
+      const state = yield* waiting();
+
+      const fiber = yield* answer([[3], [0, 2]]).pipe(Effect.forkChild);
+      yield* TestClock.adjust('49 millis');
+      expect(keysOf(state)).toEqual([['4']]);
+
+      yield* TestClock.adjust('1 second');
+      yield* Fiber.join(fiber);
+      expect(keysOf(state)).toHaveLength(5);
+    }).pipe(Effect.provide(layer())),
+  );
+
+  // A failed read is not a failed key: the dialog would stay half answered.
+  it.effect('goes on when the screen cannot be read after a key', () =>
+    Effect.gen(function* () {
+      const state = yield* waiting();
+      state.screenReadsFailAfterInput = true;
+
+      yield* settled(answer([[3], [0, 2]]));
+
+      expect(keysOf(state)).toEqual([['4'], ['1'], ['3'], ['right'], ['1']]);
+      expect(activityIn(state)).toMatchObject([{ type: 'answered' }]);
+    }).pipe(Effect.provide(layer())),
+  );
+
+  // A key may change nothing, such as the digit of the row the dialog already marks.
+  it.effect('goes on after two seconds when a key leaves the screen as it is', () =>
+    Effect.gen(function* () {
+      const state = yield* waiting();
+      state.frozenScreens.add('w1:p1');
+
+      const fiber = yield* answer([[3], [0, 2]]).pipe(Effect.forkChild);
+      yield* TestClock.adjust('1900 millis');
+      expect(keysOf(state)).toEqual([['4']]);
+      yield* TestClock.adjust('100 millis');
+      expect(keysOf(state)).toEqual([['4'], ['1']]);
+
+      yield* TestClock.adjust('8 seconds');
+      yield* Fiber.join(fiber);
+      expect(keysOf(state)).toHaveLength(5);
     }).pipe(Effect.provide(layer())),
   );
 
@@ -363,9 +440,9 @@ describe('AgentsInbound.answer', () => {
     Effect.gen(function* () {
       const state = yield* waiting({ status: 'done' });
 
-      yield* answer([[3], [0, 2]]);
+      yield* settled(answer([[3], [0, 2]]));
 
-      expect(pressed(state)).toHaveLength(1);
+      expect(pressed(state)).toHaveLength(5);
     }).pipe(Effect.provide(layer())),
   );
 
@@ -389,7 +466,7 @@ describe('AgentsInbound.answer', () => {
     Effect.gen(function* () {
       const state = yield* waiting(agent, entries, screen);
 
-      const error = yield* answer([[3], [0, 2]], call).pipe(Effect.flip);
+      const error = yield* settled(answer([[3], [0, 2]], call).pipe(Effect.flip));
 
       expect(error._tag).toBe('QuestionNotWaitingError');
       expect(pressed(state)).toEqual([]);
@@ -419,14 +496,22 @@ describe('AgentsInbound.answer', () => {
       Effect.gen(function* () {
         const state = yield* waiting({}, [asks], withRows);
 
-        yield* answer([[], [1]], 'toolu-q', ['Purple', 'Hamster']);
+        yield* settled(answer([[], [1]], 'toolu-q', ['Purple', 'Hamster']));
 
         expect(inputs(state)).toEqual([
           { method: 'sendKeys', target: 'w1:p1', params: ['5'] },
           { method: 'typeText', target: 'w1:p1', params: 'Purple' },
-          { method: 'sendKeys', target: 'w1:p1', params: ['enter', '2', 'down', 'down', 'down'] },
+          ...['enter', '2', 'down', 'down', 'down'].map((key) => ({
+            method: 'sendKeys',
+            target: 'w1:p1',
+            params: [key],
+          })),
           { method: 'typeText', target: 'w1:p1', params: 'Hamster' },
-          { method: 'sendKeys', target: 'w1:p1', params: ['tab', 'enter', '1'] },
+          ...['tab', 'enter', '1'].map((key) => ({
+            method: 'sendKeys',
+            target: 'w1:p1',
+            params: [key],
+          })),
         ]);
         expect(activityIn(state)).toMatchObject([
           { type: 'answered', excerpt: 'Purple; Dog, Hamster' },
@@ -438,7 +523,9 @@ describe('AgentsInbound.answer', () => {
       Effect.gen(function* () {
         const state = yield* waiting();
 
-        const error = yield* answer([[], [1]], 'toolu-q', ['Purple', '']).pipe(Effect.flip);
+        const error = yield* settled(
+          answer([[], [1]], 'toolu-q', ['Purple', '']).pipe(Effect.flip),
+        );
 
         expect(error._tag).toBe('QuestionNotWaitingError');
         expect(inputs(state)).toEqual([]);
@@ -450,11 +537,9 @@ describe('AgentsInbound.answer', () => {
       Effect.gen(function* () {
         const state = yield* waiting();
 
-        yield* answer([[3], [0, 2]], 'toolu-q', ['', '']);
+        yield* settled(answer([[3], [0, 2]], 'toolu-q', ['', '']));
 
-        expect(pressed(state)).toEqual([
-          { method: 'sendKeys', target: 'w1:p1', params: ['4', '1', '3', 'right', '1'] },
-        ]);
+        expect(keysOf(state)).toEqual([['4'], ['1'], ['3'], ['right'], ['1']]);
       }).pipe(Effect.provide(layer())),
     );
   });
@@ -475,7 +560,7 @@ describe('AgentsInbound.answer', () => {
       Effect.gen(function* () {
         const state = yield* waiting({}, [asks], withRows);
 
-        yield* chat();
+        yield* settled(chat());
 
         expect(pressed(state)).toEqual([{ method: 'sendKeys', target: 'w1:p1', params: ['6'] }]);
         expect(activityIn(state)).toMatchObject([{ type: 'chatted' }]);
@@ -510,7 +595,7 @@ describe('AgentsInbound.answer', () => {
     Effect.gen(function* () {
       const state = yield* waiting();
 
-      const error = yield* answer([[3, 1], [0]]).pipe(Effect.flip);
+      const error = yield* settled(answer([[3, 1], [0]]).pipe(Effect.flip));
 
       expect(error).toEqual(
         new InvalidInputError({
