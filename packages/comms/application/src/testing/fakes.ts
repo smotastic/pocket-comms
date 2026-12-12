@@ -185,6 +185,10 @@ export class FakeState extends Context.Service<
     agents: Array<Agent>;
     workspaces: Array<Workspace>;
     readonly screens: Map<string, string>;
+    /** Panes whose screen shows no input: typed text and keys leave it as it is. */
+    readonly frozenScreens: Set<string>;
+    /** Whether reading a screen fails once a pane took typed text or keys. */
+    screenReadsFailAfterInput: boolean;
     /** Session id to conversation. */
     readonly conversations: Map<
       string,
@@ -512,6 +516,11 @@ const herdr = (state: FakeState['Service']) => {
       }
       return result();
     });
+  // A program draws what it takes, so input changes the screen unless the pane's screen is frozen.
+  const show = (paneId: string, input: string) => {
+    if (state.frozenScreens.has(paneId)) return;
+    state.screens.set(paneId, `${state.screens.get(paneId) ?? ''}\n${input}`);
+  };
   return MultiplexerOutbound.of({
     get multiplexer() {
       return state.multiplexer;
@@ -522,7 +531,10 @@ const herdr = (state: FakeState['Service']) => {
       workspaces: [...state.workspaces],
     })).pipe(Effect.catchTag('MultiplexerRejectedError', Effect.die)),
     readScreen: (target) =>
-      command({ method: 'readScreen', target }, () => state.screens.get(target) ?? ''),
+      state.screenReadsFailAfterInput &&
+      state.calls.some((call) => call.method === 'sendKeys' || call.method === 'typeText')
+        ? Effect.fail(new MultiplexerUnavailableError({ reason: 'Herdr did not answer in time.' }))
+        : command({ method: 'readScreen', target }, () => state.screens.get(target) ?? ''),
     // An agent of `agents`, by pane id or name; none answers as Herdr does.
     readAgent: (target) =>
       command({ method: 'readAgent', target }, () =>
@@ -554,9 +566,9 @@ const herdr = (state: FakeState['Service']) => {
         ),
       ),
     typeText: (paneId, text) =>
-      command({ method: 'typeText', target: paneId, params: text }, () => undefined),
+      command({ method: 'typeText', target: paneId, params: text }, () => show(paneId, text)),
     sendKeys: (target, keys) =>
-      command({ method: 'sendKeys', target, params: keys }, () => undefined),
+      command({ method: 'sendKeys', target, params: keys }, () => show(target, keys.join(' '))),
     // A worktree opens as the workspace that already has its checkout, else as `w-<folder>`.
     openWorktree: (opening) =>
       command({ method: 'openWorktree', target: opening.path, params: opening }, () => {
@@ -1412,6 +1424,8 @@ export const fakeLayer = () => {
         agents: [],
         workspaces: [...fakeWorkspaces],
         screens: new Map(),
+        frozenScreens: new Set(),
+        screenReadsFailAfterInput: false,
         conversations: new Map(),
         subagentMetas: new Map(),
         rejects: new Map(),
