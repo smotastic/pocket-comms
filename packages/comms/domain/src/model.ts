@@ -13,6 +13,7 @@ export interface ModelOption {
 
 /** Claude's aliases, which always name its newest model of each family. */
 export const CLAUDE_MODELS: ReadonlyArray<ModelOption> = [
+  { id: 'fable', label: 'Fable' },
   { id: 'opus', label: 'Opus' },
   { id: 'sonnet', label: 'Sonnet' },
   { id: 'haiku', label: 'Haiku' },

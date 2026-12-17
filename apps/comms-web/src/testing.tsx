@@ -310,6 +310,7 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     modelSettings: {
       claude: {
         choices: [
+          { id: 'fable', label: 'Fable' },
           { id: 'opus', label: 'Opus' },
           { id: 'sonnet', label: 'Sonnet' },
           { id: 'haiku', label: 'Haiku' },
@@ -322,6 +323,7 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
       },
       missions: {
         choices: [
+          { id: 'fable', label: 'Fable' },
           { id: 'opus', label: 'Opus' },
           { id: 'sonnet', label: 'Sonnet' },
           { id: 'haiku', label: 'Haiku' },

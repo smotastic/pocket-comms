@@ -38,6 +38,7 @@ describe('ModelsInbound.settings', () => {
       state.modelDefaults = { claude: 'opus' };
       const settings = yield* ModelsInbound.use((inbound) => inbound.settings);
       expect(settings.claude.choices.map((choice) => choice.id)).toEqual([
+        'fable',
         'opus',
         'sonnet',
         'haiku',

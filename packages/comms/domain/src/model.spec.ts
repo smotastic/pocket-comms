@@ -40,6 +40,10 @@ describe('a model choice', () => {
     expect(Result.getOrThrow(parseModelChoice('model', '  ', CLAUDE_MODELS))).toBeUndefined();
   });
 
+  it('offers Fable among the Claude models', () => {
+    expect(Result.getOrThrow(parseModelChoice('model', 'fable', CLAUDE_MODELS))).toBe('fable');
+  });
+
   it('takes an offered model', () => {
     expect(Result.getOrThrow(parseModelChoice('model', 'sonnet', CLAUDE_MODELS))).toBe('sonnet');
   });
