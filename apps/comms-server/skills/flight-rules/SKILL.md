@@ -47,7 +47,9 @@ Everything else you decide yourself and say what you decided in the pull request
 
 ## 4. Always
 
-1. **CI is the referee, not trust.** Do not claim something works; the gates prove it.
+1. **CI is the referee, not trust.** Do not claim something works; the gates prove it. On a
+   planet whose profile says `"ci": "none"`, its verify command is the referee instead (ADR 0033
+   of pocket-comms).
 2. **Small, tested, shippable changes.** Test first; the default branch stays releasable.
 3. **Never bypass a guardrail.** Layer boundaries, contracts, gates and these rules are not
    suggestions. No `--no-verify`, no disabled checks, no casts to silence the compiler.

@@ -66,6 +66,9 @@ logins list`, `gh auth status --hostname <host>`, `glab auth status --hostname <
 
 - Wait for CI. When it is red, fix the cause test-first and push again; after three failed
   attempts, stop (flight rules, section 3).
+- **A planet without CI** (its profile says `"ci": "none"`, ADR 0033 of pocket-comms): there is
+  no CI to wait for. Run the profile's `verify` command on the branch instead; it is the gate.
+  Merge only once it passes; a failing verify gets the same three attempts, then stop.
 - In a full flight, right before the merge, set the spec's status to `Done` in the flight
   archive's checkout, push it with the ticked `tasks.md`, and remove the checkout (variables as
   `flight-spec` sets them up):

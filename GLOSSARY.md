@@ -222,7 +222,8 @@ _Avoid_: readiness check, agent readiness, health check
 
 **Planet profile**:
 What a planet declares about itself in the `json mission-control` block of its `AGENTS.md`: its
-verify command, an optional conventions check, an optional deploy recipe and its releases.
+verify command, an optional conventions check, an optional deploy recipe, its releases, and
+`"ci": "none"` when it has no CI (ADR 0033).
 _Avoid_: planet config, manifest
 
 **Flight archive**:
