@@ -1166,7 +1166,13 @@ export const makeMissions = Effect.gen(function* () {
           paneId: opened.paneId,
           name,
           kind: 'claude',
-          args: [...settings, ...modelArgs(yield* missionModel), '--resume', session],
+          // The mission's model, else today's missions default (spec 072).
+          args: [
+            ...settings,
+            ...modelArgs(mission.model ?? (yield* missionModel)),
+            '--resume',
+            session,
+          ],
         });
         return [
           updateMission(file, id, (each) => ({
@@ -1273,7 +1279,12 @@ export const makeMissions = Effect.gen(function* () {
    * asks whether to trust every new worktree; the server made this one, so it answers yes. Any
    * other dialog waits for the owner, and the task start keeps the prompt for them (spec 032).
    */
-  const startAgent = Effect.fnUntraced(function* (base: StartBase, paneId: string, prompt: string) {
+  const startAgent = Effect.fnUntraced(function* (
+    base: StartBase,
+    paneId: string,
+    prompt: string,
+    model: string | undefined,
+  ) {
     const snapshot = yield* multiplexer.snapshot.pipe(Effect.option);
     const taken = new Set(
       Option.isSome(snapshot)
@@ -1287,8 +1298,8 @@ export const makeMissions = Effect.gen(function* () {
       paneId,
       name,
       kind: 'claude',
-      // A mission's agent starts on the missions default of Settings (spec 048).
-      args: [...settings, ...modelArgs(yield* missionModel)],
+      // The mission's model, else the missions default of Settings (specs 048, 072).
+      args: [...settings, ...modelArgs(model)],
     });
     yield* keep({ ...start, delivery: 'pending' });
     const pane = started.paneId;
@@ -1384,7 +1395,9 @@ export const makeMissions = Effect.gen(function* () {
         branch: worktree.branch,
         issue: issue.number,
       };
-      const agent = yield* startAgent(base, opened.paneId, prompt);
+      // A mission without a model takes the missions default of its turn and keeps it (spec 072).
+      const model = mission.model ?? (yield* missionModel);
+      const agent = yield* startAgent(base, opened.paneId, prompt, model);
       yield* record(
         'mark the issue in progress',
         bot.markInProgress(mission.repository, issue.number),
@@ -1397,7 +1410,11 @@ export const makeMissions = Effect.gen(function* () {
           startComment(mission.lane, kept !== undefined),
         ),
       );
-      return { ...started, agent } satisfies Mission;
+      return {
+        ...started,
+        agent,
+        ...(model === undefined ? {} : { model }),
+      } satisfies Mission;
     }).pipe(
       Effect.catch((error) => {
         if (mission.deploy?.byOwner === true) {

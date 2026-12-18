@@ -211,6 +211,52 @@ describe('the mission queue', () => {
     }).pipe(Effect.provide(layer())),
   );
 
+  it.effect("starts on the mission's own model over the missions default (spec 072)", () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      state.modelDefaults = { missions: 'sonnet' };
+      const { send, advance, list } = yield* missions;
+
+      yield* send('app', 7, 'hop', { model: 'opus' });
+      yield* advance;
+
+      const start = state.calls.find((call) => call.method === 'startAgent');
+      expect(start?.params).toMatchObject({ args: [...SETTINGS, '--model', 'opus'] });
+      expect((yield* list).running?.model).toBe('opus');
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
+  it.effect('takes the missions default of its turn, and keeps it (spec 072)', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      state.modelDefaults = { missions: 'sonnet' };
+      const { send, advance, list } = yield* missions;
+
+      yield* send('app', 7, 'hop');
+      state.modelDefaults = { missions: 'haiku' };
+      yield* advance;
+
+      const start = state.calls.find((call) => call.method === 'startAgent');
+      expect(start?.params).toMatchObject({ args: [...SETTINGS, '--model', 'haiku'] });
+      expect((yield* list).running?.model).toBe('haiku');
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
+  it.effect('keeps no model when neither the mission nor Settings names one (spec 072)', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      const { send, advance, list } = yield* missions;
+
+      yield* send('app', 7, 'hop');
+      yield* advance;
+
+      expect((yield* list).running).toMatchObject({ state: 'working', model: undefined });
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
   it.effect('starts the oldest mission as the bot with the mission settings, one at a time', () =>
     Effect.gen(function* () {
       const state = yield* FakeState;
@@ -608,6 +654,30 @@ describe('a running mission', () => {
         expect(resumed?.params).toMatchObject({ args: [...SETTINGS, '--resume', 's1'] });
         expect((yield* service.list).running?.state).toBe('working');
       }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
+  it.effect("resumes a lost mission on its own model, not today's default (spec 072)", () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      state.modelDefaults = { missions: 'sonnet' };
+      const service = yield* missions;
+      yield* service.send('app', 7, 'hop', { model: 'opus' });
+      yield* service.advance;
+      const running = (yield* service.list).running;
+      if (running?.agent === undefined) return yield* Effect.die('The mission did not start.');
+      agentOf(state, running.agent);
+      yield* service.advance;
+      state.agents = [];
+      yield* service.advance;
+
+      yield* service.resume(running.id);
+
+      const resumed = state.calls.filter((call) => call.method === 'startAgent').at(-1);
+      expect(resumed?.params).toMatchObject({
+        args: [...SETTINGS, '--model', 'opus', '--resume', 's1'],
+      });
+    }).pipe(Effect.scoped, Effect.provide(layer())),
   );
 });
 
