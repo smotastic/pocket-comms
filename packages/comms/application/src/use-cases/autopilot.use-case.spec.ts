@@ -43,6 +43,7 @@ const fakeMissions = Layer.effect(
         }),
       list: unused,
       remove: () => unused,
+      changeModel: () => unused,
       abort: () => unused,
       resume: () => unused,
       deploy: () => unused,

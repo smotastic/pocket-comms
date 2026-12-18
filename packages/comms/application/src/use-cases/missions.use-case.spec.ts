@@ -5,7 +5,7 @@ import * as Fiber from 'effect/Fiber';
 import { TestClock } from 'effect/testing';
 import { MissionNotFoundError, MissionRefusedError } from '../errors.js';
 import { fakeAgent, fakeIssue, fakeLayer, FakeState } from '../testing/fakes.js';
-import type { Mission } from '@pocket-comms/comms-domain';
+import { InvalidInputError, type Mission } from '@pocket-comms/comms-domain';
 import { makeMissions } from './missions.use-case.js';
 
 const layer = () => fakeLayer();
@@ -97,6 +97,40 @@ describe('sending a mission', () => {
       expect(state.bot.calls[0]).toBe('setLane owner/app 7 full-flight');
     }).pipe(Effect.scoped, Effect.provide(layer())),
   );
+
+  it.effect('keeps the model it is sent with, and none for Default (spec 072)', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      const { send, list } = yield* missions;
+
+      const sent = yield* send('app', 7, 'hop', { model: 'opus' });
+      const plain = yield* send('app', 8, 'hop', { model: ' ' });
+
+      expect(sent.model).toBe('opus');
+      expect(plain.model).toBeUndefined();
+      expect(state.missions.missions.map((each) => each.model)).toEqual(['opus', undefined]);
+      expect((yield* list).queue.map((each) => each.model)).toEqual(['opus', undefined]);
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
+  it.effect('refuses a model the missions do not offer, and queues nothing (spec 072)', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      const { send } = yield* missions;
+
+      const error = yield* send('app', 7, 'hop', { model: 'gpt-9' }).pipe(Effect.flip);
+
+      expect(error).toEqual(
+        new InvalidInputError({
+          issues: [{ field: 'model', message: 'gpt-9 is not one of the models offered.' }],
+        }),
+      );
+      expect(state.missions.missions).toEqual([]);
+      expect(state.bot.calls).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
 });
 
 describe('Autopilot and the usage limit (spec 038)', () => {
@@ -177,6 +211,52 @@ describe('the mission queue', () => {
     }).pipe(Effect.provide(layer())),
   );
 
+  it.effect("starts on the mission's own model over the missions default (spec 072)", () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      state.modelDefaults = { missions: 'sonnet' };
+      const { send, advance, list } = yield* missions;
+
+      yield* send('app', 7, 'hop', { model: 'opus' });
+      yield* advance;
+
+      const start = state.calls.find((call) => call.method === 'startAgent');
+      expect(start?.params).toMatchObject({ args: [...SETTINGS, '--model', 'opus'] });
+      expect((yield* list).running?.model).toBe('opus');
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
+  it.effect('takes the missions default of its turn, and keeps it (spec 072)', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      state.modelDefaults = { missions: 'sonnet' };
+      const { send, advance, list } = yield* missions;
+
+      yield* send('app', 7, 'hop');
+      state.modelDefaults = { missions: 'haiku' };
+      yield* advance;
+
+      const start = state.calls.find((call) => call.method === 'startAgent');
+      expect(start?.params).toMatchObject({ args: [...SETTINGS, '--model', 'haiku'] });
+      expect((yield* list).running?.model).toBe('haiku');
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
+  it.effect('keeps no model when neither the mission nor Settings names one (spec 072)', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      const { send, advance, list } = yield* missions;
+
+      yield* send('app', 7, 'hop');
+      yield* advance;
+
+      expect((yield* list).running).toMatchObject({ state: 'working', model: undefined });
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
   it.effect('starts the oldest mission as the bot with the mission settings, one at a time', () =>
     Effect.gen(function* () {
       const state = yield* FakeState;
@@ -203,6 +283,31 @@ describe('the mission queue', () => {
           call.startsWith('comment owner/app 7 Mission started (hop)'),
         ),
       ).toBe(true);
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
+  it.effect('names the verify command as the merge gate on a planet without CI (spec 072)', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      state.giteaRepositories.set('owner/app', {
+        defaultBranch: 'master',
+        files: new Map([
+          [
+            'AGENTS.md',
+            '# app\n\n```json mission-control\n{"verify":"make check","ci":"none"}\n```\n',
+          ],
+        ]),
+        runs: [],
+      });
+      const { send, advance, list } = yield* missions;
+
+      yield* send('app', 7, 'hop');
+      yield* advance;
+
+      expect((yield* list).running?.state).toBe('working');
+      const prompt = state.calls.find((call) => call.method === 'prompt');
+      expect(String(prompt?.params)).toContain('This planet has no CI: run `make check`');
     }).pipe(Effect.scoped, Effect.provide(layer())),
   );
 
@@ -575,6 +680,30 @@ describe('a running mission', () => {
         expect((yield* service.list).running?.state).toBe('working');
       }).pipe(Effect.scoped, Effect.provide(layer())),
   );
+
+  it.effect("resumes a lost mission on its own model, not today's default (spec 072)", () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      state.modelDefaults = { missions: 'sonnet' };
+      const service = yield* missions;
+      yield* service.send('app', 7, 'hop', { model: 'opus' });
+      yield* service.advance;
+      const running = (yield* service.list).running;
+      if (running?.agent === undefined) return yield* Effect.die('The mission did not start.');
+      agentOf(state, running.agent);
+      yield* service.advance;
+      state.agents = [];
+      yield* service.advance;
+
+      yield* service.resume(running.id);
+
+      const resumed = state.calls.filter((call) => call.method === 'startAgent').at(-1);
+      expect(resumed?.params).toMatchObject({
+        args: [...SETTINGS, '--model', 'opus', '--resume', 's1'],
+      });
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
 });
 
 describe('the mission log', () => {
@@ -612,6 +741,44 @@ describe('the mission log', () => {
       const { queue, log } = yield* service.list;
       expect(queue).toEqual([]);
       expect(log).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
+  it.effect("changes a queued mission's model, and back to Default (spec 072)", () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      state.agents = [];
+      const service = yield* missions;
+      const sent = yield* service.send('app', 7, 'hop');
+
+      expect((yield* service.changeModel(sent.id, 'haiku')).model).toBe('haiku');
+      expect(state.missions.missions[0]?.model).toBe('haiku');
+      expect((yield* service.changeModel(sent.id, '')).model).toBeUndefined();
+      expect(state.missions.missions[0]?.model).toBeUndefined();
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
+  it.effect('refuses a model change once the mission started, unknown or not offered', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      const service = yield* missions;
+      const sent = yield* service.send('app', 7, 'hop', { model: 'opus' });
+
+      expect(yield* service.changeModel(sent.id, 'gpt-9').pipe(Effect.flip)).toEqual(
+        new InvalidInputError({
+          issues: [{ field: 'model', message: 'gpt-9 is not one of the models offered.' }],
+        }),
+      );
+      expect(yield* service.changeModel('nobody', 'haiku').pipe(Effect.flip)).toEqual(
+        new MissionNotFoundError({ id: 'nobody' }),
+      );
+      yield* service.advance;
+      expect(yield* service.changeModel(sent.id, 'haiku').pipe(Effect.flip)).toEqual(
+        new MissionRefusedError({ reason: 'The mission has started.' }),
+      );
+      expect(state.missions.missions[0]?.model).toBe('opus');
     }).pipe(Effect.scoped, Effect.provide(layer())),
   );
 });

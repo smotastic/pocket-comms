@@ -23,14 +23,18 @@ import { makeMissions } from '../use-cases/missions.use-case.js';
 export class MissionsInbound extends Context.Service<
   MissionsInbound,
   {
-    /** Sends an issue on a mission; `autopilot` marks one Autopilot sent (spec 038). */
+    /**
+     * Sends an issue on a mission; `autopilot` marks one Autopilot sent (spec 038), `model` is the
+     * model its agent starts on, one the missions offer (spec 072).
+     */
     readonly send: (
       planet: string,
       number: number,
       lane: Lane,
-      options?: { readonly autopilot?: boolean },
+      options?: { readonly autopilot?: boolean; readonly model?: string | undefined },
     ) => Effect.Effect<
       MissionDto,
+      | InvalidInputError
       | MissionRefusedError
       | PlanetNotFoundError
       | NoForgeError
@@ -42,6 +46,17 @@ export class MissionsInbound extends Context.Service<
     readonly list: Effect.Effect<MissionsDto>;
     /** Removes a queued mission; it leaves no trace in the mission log. */
     readonly remove: (id: string) => Effect.Effect<void, MissionNotFoundError | MissionsStoreError>;
+    /**
+     * Sets a queued mission's model (spec 072); an empty one is Default. Refused once the mission
+     * started, or for an owner's Deploy waiting in the mission queue.
+     */
+    readonly changeModel: (
+      id: string,
+      model: string,
+    ) => Effect.Effect<
+      MissionDto,
+      InvalidInputError | MissionNotFoundError | MissionRefusedError | MissionsStoreError
+    >;
     /** Stops the running mission, keeping its branch and worktree. */
     readonly abort: (id: string) => Effect.Effect<void, MissionNotFoundError | MissionsStoreError>;
     /** Starts Claude again with its conversation for a lost mission. */

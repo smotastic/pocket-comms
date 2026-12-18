@@ -27,6 +27,7 @@ export const ModelPicker = ({
   onChange,
   label = 'Model',
   error,
+  disabled = false,
 }: {
   readonly client: CommsClient;
   readonly kind: ModelKind;
@@ -34,6 +35,7 @@ export const ModelPicker = ({
   readonly onChange: (model: string) => void;
   readonly label?: string;
   readonly error?: string | undefined;
+  readonly disabled?: boolean;
 }) => {
   const settings = useQuery(modelSettingsQuery(client));
   const choice = settings.data?.[kind];
@@ -42,6 +44,7 @@ export const ModelPicker = ({
       label={label}
       value={value}
       onChange={onChange}
+      disabled={disabled}
       {...(error === undefined ? {} : { error })}
     >
       <option value="">{defaultLabel(choice)}</option>

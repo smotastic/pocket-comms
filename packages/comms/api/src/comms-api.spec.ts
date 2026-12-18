@@ -55,6 +55,7 @@ import {
   PlanetsInbound,
   MissionsInbound,
   AutopilotInbound,
+  MissionNotFoundError,
   MissionRefusedError,
   PlanetsStoreError,
   QuickRepliesInbound,
@@ -863,6 +864,21 @@ describe('the tasks API', () => {
     expect((await call('/api/v1/planets/nope/preflight')).status).toBe(404);
   });
 
+  it('keeps the merge gate of a planet without CI inside the server (spec 072)', async () => {
+    const preflight = {
+      result: 'go' as const,
+      checks: [],
+      autonomy: { chosen: 'missions' as const, effective: 'missions' as const },
+      deploy: { deploys: false, checks: [], apps: [] },
+      checkedAt: 5,
+    };
+    const call = servePlanets({
+      preflight: () => Effect.succeed({ ...preflight, withoutCi: { verify: 'make check' } }),
+    });
+
+    expect(await (await call('/api/v1/planets/app/preflight')).json()).toEqual(preflight);
+  });
+
   it("chooses a planet's autonomy level", async () => {
     const chosen: Array<string> = [];
     const call = servePlanets({
@@ -1005,6 +1021,86 @@ describe('the tasks API', () => {
     expect(await sent.json()).toEqual(mission);
     expect(refused.status).toBe(409);
     expect((await refused.json()).detail).toBe('#8 is closed.');
+  });
+
+  it('sends a mission with its model, and answers 422 for a model not offered (spec 072)', async () => {
+    const mission = {
+      id: '3f2a1c9e-8b7d-4e6f-9a0b-1c2d3e4f5a6b',
+      planet: 'app',
+      issue: { number: 7, title: 'Fix the header', url: 'http://gitea/7' },
+      lane: 'hop' as const,
+      state: 'queued' as const,
+      sentAt: 1,
+      model: 'opus',
+    };
+    const models: Array<string | undefined> = [];
+    const call = serveMissions({
+      send: (_planet, _number, _lane, options) => {
+        models.push(options?.model);
+        return options?.model === 'opus'
+          ? Effect.succeed(mission)
+          : Effect.fail(
+              new InvalidInputError({
+                issues: [{ field: 'model', message: 'gpt-9 is not one of the models offered.' }],
+              }),
+            );
+      },
+    });
+
+    const sent = await call(
+      '/api/v1/planets/app/issues/7/mission',
+      json({ lane: 'hop', model: 'opus' }),
+    );
+    const refused = await call(
+      '/api/v1/planets/app/issues/7/mission',
+      json({ lane: 'hop', model: 'gpt-9' }),
+    );
+
+    expect(sent.status).toBe(201);
+    expect(await sent.json()).toEqual(mission);
+    expect(refused.status).toBe(422);
+    expect(models).toEqual(['opus', 'gpt-9']);
+  });
+
+  it("changes a queued mission's model: 200, 404, 409 and 422 (spec 072)", async () => {
+    const id = '3f2a1c9e-8b7d-4e6f-9a0b-1c2d3e4f5a6b';
+    const mission = {
+      id,
+      planet: 'app',
+      issue: { number: 7, title: 'Fix the header', url: 'http://gitea/7' },
+      lane: 'hop' as const,
+      state: 'queued' as const,
+      sentAt: 1,
+      model: 'haiku',
+    };
+    const call = serveMissions({
+      changeModel: (ref, model) => {
+        if (ref !== id) return Effect.fail(new MissionNotFoundError({ id: ref }));
+        if (model === 'started') {
+          return Effect.fail(new MissionRefusedError({ reason: 'The mission has started.' }));
+        }
+        if (model === 'gpt-9') {
+          return Effect.fail(
+            new InvalidInputError({
+              issues: [{ field: 'model', message: 'gpt-9 is not one of the models offered.' }],
+            }),
+          );
+        }
+        return Effect.succeed({ ...mission, model });
+      },
+    });
+    const put = (to: string, model: string) =>
+      call(`/api/v1/missions/${to}/model`, { ...json({ model }), method: 'PUT' });
+
+    const changed = await put(id, 'haiku');
+    const started = await put(id, 'started');
+
+    expect(changed.status).toBe(200);
+    expect(await changed.json()).toEqual(mission);
+    expect(started.status).toBe(409);
+    expect((await started.json()).detail).toBe('The mission has started.');
+    expect((await put(id, 'gpt-9')).status).toBe(422);
+    expect((await put('0b9f4c2e-5d2a-4c1e-9a52-3f7c1f0d1e6a', 'haiku')).status).toBe(404);
   });
 
   it('names the failed master CI run of a mission that waits for the Deploy (spec 040)', async () => {

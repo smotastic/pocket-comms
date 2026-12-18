@@ -9,8 +9,10 @@ import {
   Text,
 } from '@smotastic/pocket-design';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import type { CommsClient, IssueView, Lane, MissionView } from './comms-client.js';
 import { issuesKey, missionsKey } from './comms-queries.js';
+import { ModelPicker } from './ModelPicker.js';
 
 const LANES: ReadonlyArray<{ readonly id: Lane; readonly label: string }> = [
   { id: 'hop', label: 'Hop' },
@@ -36,8 +38,11 @@ const SendForm = ({
 }) => {
   const queryClient = useQueryClient();
   const named = laneOfIssue(issue);
+  // The model the mission's agent starts on; empty is Default (spec 072).
+  const [model, setModel] = useState('');
   const send = useMutation({
-    mutationFn: (lane: Lane) => client.sendOnMission(planet, issue.number, lane),
+    mutationFn: (lane: Lane) =>
+      client.sendOnMission(planet, issue.number, lane, model === '' ? undefined : model),
     onSuccess: async (mission) => {
       await queryClient.invalidateQueries({ queryKey: missionsKey });
       await queryClient.invalidateQueries({ queryKey: issuesKey(planet) });
@@ -73,6 +78,7 @@ const SendForm = ({
           ? 'The issue names no lane: pick one.'
           : `The issue's label names the lane ${named === 'hop' ? 'hop' : 'full flight'}.`}
       </Text>
+      <ModelPicker client={client} kind="missions" value={model} onChange={setModel} />
       {send.isPending ? <Text size="sm">Sending…</Text> : null}
       {send.error === null ? null : <Alert>{send.error.message}</Alert>}
     </Form>

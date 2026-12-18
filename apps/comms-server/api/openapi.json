@@ -1678,6 +1678,20 @@
         "required": ["names"],
         "type": "object"
       },
+      "ChangeMissionModelRequest": {
+        "additionalProperties": false,
+        "description": "The model a queued mission's agent starts on (spec 072).",
+        "properties": {
+          "model": {
+            "description": "A model of `GET /models` for missions; empty is Default.",
+            "examples": ["haiku"],
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": ["model"],
+        "type": "object"
+      },
       "ChangeModelRequest": {
         "additionalProperties": false,
         "description": "The model the agent goes on with, one its kind offers.",
@@ -3739,6 +3753,18 @@
             "examples": ["hop"],
             "type": "string"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model its agent starts on, or started on (spec 072); a queued mission without one starts on the missions default when its turn comes.",
+            "examples": ["opus"]
+          },
           "outcome": {
             "anyOf": [
               {
@@ -4144,6 +4170,18 @@
             "enum": ["hop", "full-flight"],
             "examples": ["hop"],
             "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model its agent starts on, or started on (spec 072); a queued mission without one starts on the missions default when its turn comes.",
+            "examples": ["opus"]
           },
           "outcome": {
             "anyOf": [
@@ -5802,13 +5840,26 @@
       },
       "SendOnMissionRequest": {
         "additionalProperties": false,
-        "description": "The lane the mission takes (spec 035).",
+        "description": "The lane the mission takes (spec 035) and its model (spec 072).",
         "properties": {
           "lane": {
             "description": "The lane: hop, or full flight with a grilling first.",
             "enum": ["hop", "full-flight"],
             "examples": ["hop"],
             "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A model of `GET /models` for missions (spec 072); none or empty starts on the missions default when the mission's turn comes.",
+            "examples": ["opus"]
           }
         },
         "required": ["lane"],
@@ -11440,6 +11491,102 @@
         },
         "security": [],
         "summary": "Deploy a mission that waits for the owner",
+        "tags": ["Missions"]
+      }
+    },
+    "/api/v1/missions/{mission}/model": {
+      "put": {
+        "description": "Sets the model its agent starts on (spec 072); an empty model is Default, the missions default when its turn comes. A model not offered is 422; a mission that has started, or an owner's Deploy waiting in the mission queue, is 409 with why.",
+        "operationId": "missions.changeModel",
+        "parameters": [
+          {
+            "description": "The mission's id.",
+            "example": "3f2a1c9e-8b7d-4e6f-9a0b-1c2d3e4f5a6b",
+            "in": "path",
+            "name": "mission",
+            "required": true,
+            "schema": {
+              "description": "The mission's id.",
+              "examples": ["3f2a1c9e-8b7d-4e6f-9a0b-1c2d3e4f5a6b"],
+              "pattern": "^[0-9a-f-]{36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeMissionModelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mission_1"
+                }
+              }
+            },
+            "description": "One issue an agent carries out on its own."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblemEncoded"
+                }
+              }
+            },
+            "description": "The resource does not exist."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictProblemEncoded"
+                }
+              }
+            },
+            "description": "The request conflicts with the current state of the resource."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Change a queued mission's model",
         "tags": ["Missions"]
       }
     },

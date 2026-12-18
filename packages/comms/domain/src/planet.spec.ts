@@ -267,6 +267,51 @@ describe('preflight', () => {
   });
 });
 
+describe('preflight of a planet without CI (spec 072)', () => {
+  const withoutCi = (releases: ReadonlyArray<{ readonly tag: string }> = []) =>
+    read({
+      workflows: false,
+      runs: [],
+      profile: {
+        _tag: 'Profile',
+        profile: {
+          verify: 'make check',
+          conventions: undefined,
+          deploy: undefined,
+          releases: releases.map((release) => ({ ...release, paths: [] })),
+          migrations: [],
+          ci: 'none',
+        },
+      },
+    });
+
+  it('passes the CI checks when the profile says so, and keeps the verify command as the gate', () => {
+    const preflight = preflightOf(withoutCi());
+    const reason = 'The profile says the planet has no CI.';
+    expect(check(withoutCi(), 'ci-workflow')).toEqual({
+      check: 'ci-workflow',
+      passed: true,
+      reason,
+    });
+    expect(check(withoutCi(), 'ci-green')).toEqual({ check: 'ci-green', passed: true, reason });
+    expect(preflight.result).toBe('go');
+    expect(preflight.withoutCi).toEqual({ verify: 'make check' });
+  });
+
+  it('is no-go when a planet without CI names releases', () => {
+    expect(check(withoutCi([{ tag: 'app-v' }]), 'ci-workflow')).toEqual({
+      check: 'ci-workflow',
+      passed: false,
+      reason: 'A planet without CI cannot name releases.',
+    });
+    expect(preflightOf(withoutCi([{ tag: 'app-v' }])).result).toBe('no-go');
+  });
+
+  it('names no gate for a planet with CI', () => {
+    expect(preflightOf(read()).withoutCi).toBeUndefined();
+  });
+});
+
 describe('the effective autonomy level', () => {
   it('is the chosen level on go, and manual on no-go', () => {
     expect(effectiveAutonomy('missions', 'go', true)).toBe('missions');

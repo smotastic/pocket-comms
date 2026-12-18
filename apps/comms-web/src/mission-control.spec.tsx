@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { MissionView } from './comms-client.js';
+import { RequestError, type MissionView } from './comms-client.js';
 import { fakeClient, renderApp } from './testing.js';
 
 const DAY = 24 * 3_600_000;
@@ -406,6 +406,72 @@ describe('Mission Control (spec 035)', () => {
     await waitFor(() =>
       expect(fake.calls.missionRequests).toEqual(['resume r', 'abort r', 'remove q']),
     );
+  });
+
+  it("shows each mission's model, and changes a queued one's in its Details (spec 072)", async () => {
+    const fake = fakeClient({
+      missions: {
+        running: mission({ id: 'r', state: 'working', model: 'opus' }),
+        queue: [
+          mission({ id: 'q', issue: issue(8, 'Albums') }),
+          mission({ id: 'd', issue: issue(9, 'Photos'), model: 'fable' }),
+        ],
+        log: [
+          mission({
+            id: 'l',
+            issue: issue(6, 'Footer'),
+            state: 'merged',
+            finishedAt: Date.now(),
+            model: 'haiku',
+          }),
+        ],
+        newCount: 0,
+      },
+    });
+    fake.state.modelSettings = {
+      ...fake.state.modelSettings,
+      missions: { ...fake.state.modelSettings.missions, default: 'sonnet' },
+    };
+    renderApp({ client: fake.client, path: '/missions' });
+
+    const queue = await screen.findByRole('list', { name: 'Mission queue' });
+    expect(await within(queue).findByText('Default · Sonnet')).toBeDefined();
+    expect(within(queue).getByText('Fable')).toBeDefined();
+    expect(within(screen.getByRole('region', { name: 'Now' })).getByText('Opus')).toBeDefined();
+    expect(
+      within(screen.getByRole('list', { name: 'Mission log' })).getByText('Haiku'),
+    ).toBeDefined();
+
+    await userEvent.click(within(queue).getByRole('button', { name: 'Albums' }));
+    const sheet = screen.getByRole('dialog', { name: 'pocket-home #8' });
+    const model = within(sheet).getByRole('combobox', { name: 'Model' }) as HTMLSelectElement;
+    expect(model.value).toBe('');
+    await userEvent.selectOptions(model, 'haiku');
+    await waitFor(() => expect(fake.calls.missionRequests).toEqual(['model q haiku']));
+    await waitFor(() => expect(model.value).toBe('haiku'));
+
+    fake.state.missionModelFailure = new RequestError('The mission has started.', 409);
+    await userEvent.selectOptions(model, 'opus');
+    expect(await within(sheet).findByText('The mission has started.')).toBeDefined();
+    await waitFor(() => expect(model.value).toBe('haiku'));
+  });
+
+  it('offers no model change for a running mission (spec 072)', async () => {
+    const fake = fakeClient({
+      missions: {
+        running: mission({ id: 'r', state: 'working', model: 'opus' }),
+        queue: [],
+        log: [],
+        newCount: 0,
+      },
+    });
+    renderApp({ client: fake.client, path: '/missions' });
+
+    const running = await screen.findByRole('region', { name: 'Now' });
+    await userEvent.click(within(running).getByRole('button', { name: 'Details' }));
+    const sheet = screen.getByRole('dialog', { name: 'pocket-home #7' });
+    expect(within(sheet).queryByRole('combobox', { name: 'Model' })).toBeNull();
+    expect(within(sheet).getByText('Opus')).toBeDefined();
   });
 
   it('offers no Abort while a mission releases or deploys', async () => {

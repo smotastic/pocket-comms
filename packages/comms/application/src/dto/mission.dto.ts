@@ -27,6 +27,8 @@ export interface MissionDto {
   readonly ciRun?: string | undefined;
   /** The mission whose Deploy it ships with. */
   readonly deployWith?: string | undefined;
+  /** The model its agent starts or started on (spec 072); none is Default. */
+  readonly model?: string | undefined;
   /** Whether Autopilot sent it (spec 038). */
   readonly autopilot?: boolean | undefined;
   /** In the log: the deploy failure that pauses its planet now (issue 162). */

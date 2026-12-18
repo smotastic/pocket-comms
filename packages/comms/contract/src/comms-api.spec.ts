@@ -117,6 +117,7 @@ describe('CommsApi', () => {
       '/api/v1/missions/{mission}',
       '/api/v1/missions/{mission}/abort',
       '/api/v1/missions/{mission}/deploy',
+      '/api/v1/missions/{mission}/model',
       '/api/v1/missions/{mission}/resume',
       '/api/v1/models',
       '/api/v1/models/defaults',

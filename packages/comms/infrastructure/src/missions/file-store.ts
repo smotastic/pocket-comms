@@ -113,6 +113,7 @@ const StoredMission = Schema.Struct({
   resumedAt: optional(Schema.Number),
   autopilot: optional(Schema.Boolean),
   limitedUntil: optional(Schema.Number),
+  model: optional(Schema.String),
 });
 
 // The stored shape must keep up with the domain's: every state a mission can reach must load

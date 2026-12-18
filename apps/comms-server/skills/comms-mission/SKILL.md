@@ -93,6 +93,10 @@ esac
 
 A red gate gets three attempts to fix it (flight rules, section 3); then stop and ask the owner.
 
+**A planet without CI** (your first prompt says so; its profile says `"ci": "none"`, ADR 0033):
+there is no CI to read. Run the verify command your first prompt names on your branch, after your
+last push; it is the gate. Go on only when it passes, with the same three attempts.
+
 When it is green, report your `done` outcome first (below), then merge right after it, as a squash
 with the pull request's title. Pocket Comms closes your agent as soon as it sees the merge, so an
 outcome sent after the merge never arrives. A `done` report does not end the mission: only the

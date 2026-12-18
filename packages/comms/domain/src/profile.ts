@@ -28,6 +28,11 @@ export interface PlanetProfile {
   readonly releases: ReadonlyArray<Release>;
   /** The path patterns of the planet's database migrations. */
   readonly migrations: ReadonlyArray<string>;
+  /**
+   * `none` when the planet has no CI (spec 072, ADR 0033): its verify command is then the gate
+   * before a mission's merge. Absent when it has CI.
+   */
+  readonly ci?: 'none' | undefined;
 }
 
 export type PlanetProfileResult =
@@ -109,6 +114,8 @@ export const profileOf = (agentsMd: string | undefined): PlanetProfileResult => 
   }
   const releases = releasesOf(parsed['releases']);
   if (typeof releases === 'string') return invalid(releases);
+  const ci = parsed['ci'];
+  if (ci !== undefined && ci !== 'none') return invalid(notA('ci', '`none`'));
   return {
     _tag: 'Profile',
     profile: {
@@ -117,6 +124,7 @@ export const profileOf = (agentsMd: string | undefined): PlanetProfileResult => 
       deploy,
       releases,
       migrations,
+      ...(ci === 'none' ? { ci } : {}),
     },
   };
 };

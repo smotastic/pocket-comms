@@ -897,9 +897,24 @@ const MissionLane = Schema.Literals(LANE_VALUES).annotate({
 
 export const SendOnMissionRequest = Schema.Struct({
   lane: MissionLane,
+  model: optional(Schema.String.check(Schema.isMaxLength(200)), {
+    description:
+      "A model of `GET /models` for missions (spec 072); none or empty starts on the missions default when the mission's turn comes.",
+    examples: ['opus'],
+  }),
 }).annotate({
   identifier: 'SendOnMissionRequest',
-  description: 'The lane the mission takes (spec 035).',
+  description: 'The lane the mission takes (spec 035) and its model (spec 072).',
+});
+
+export const ChangeMissionModelRequest = Schema.Struct({
+  model: Schema.String.check(Schema.isMaxLength(200)).annotate({
+    description: 'A model of `GET /models` for missions; empty is Default.',
+    examples: ['haiku'],
+  }),
+}).annotate({
+  identifier: 'ChangeMissionModelRequest',
+  description: "The model a queued mission's agent starts on (spec 072).",
 });
 
 export const MissionParam = Schema.String.check(Schema.isPattern(/^[0-9a-f-]{36}$/u)).annotate({
@@ -1048,6 +1063,11 @@ export const Mission = Schema.Struct({
   autopilot: optional(Schema.Boolean, {
     description: 'Whether Autopilot sent it (spec 038).',
     examples: [true],
+  }),
+  model: optional(Schema.String, {
+    description:
+      'The model its agent starts on, or started on (spec 072); a queued mission without one starts on the missions default when its turn comes.',
+    examples: ['opus'],
   }),
   pausing: optional(Schema.Boolean, {
     description:
@@ -4106,6 +4126,23 @@ const missions = HttpApiGroup.make('missions')
         summary: 'Remove a queued mission',
         description:
           'Takes a queued mission out of the mission queue; it leaves no trace in the log.',
+      }),
+    ),
+    HttpApiEndpoint.put('changeModel', '/missions/:mission/model', {
+      params: missionParam,
+      payload: ChangeMissionModelRequest,
+      success: Mission,
+      error: [
+        Problems.NotFound,
+        Problems.Conflict,
+        Problems.Validation,
+        Problems.ServiceUnavailable,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Change a queued mission's model",
+        description:
+          "Sets the model its agent starts on (spec 072); an empty model is Default, the missions default when its turn comes. A model not offered is 422; a mission that has started, or an owner's Deploy waiting in the mission queue, is 409 with why.",
       }),
     ),
     HttpApiEndpoint.post('abort', '/missions/:mission/abort', {

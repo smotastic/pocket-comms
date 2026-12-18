@@ -250,6 +250,11 @@ export type PreflightResult = 'go' | 'no-go';
 export interface Preflight {
   readonly result: PreflightResult;
   readonly checks: ReadonlyArray<PreflightCheck>;
+  /**
+   * The gate before a mission's merge on a planet whose profile says it has no CI (spec 072, ADR
+   * 0033): its verify command. None for a planet with CI.
+   */
+  readonly withoutCi?: { readonly verify: string } | undefined;
   /** Whether the planet deploys its missions, and why (spec 036). */
   readonly deploy: {
     readonly deploys: boolean;
@@ -427,6 +432,8 @@ const verifyCommand = (profile: PlanetProfileResult): Omit<PreflightCheck, 'chec
       };
 };
 
+const NO_CI = 'The profile says the planet has no CI.';
+
 /** Preflight of a planet: every check with its reason, go only when every check passes. */
 export const preflightOf = (facts: PreflightFacts): Preflight => {
   if (facts._tag !== 'Read') {
@@ -452,6 +459,31 @@ export const preflightOf = (facts: PreflightFacts): Preflight => {
     };
   }
   const branch = facts.defaultBranch;
+  const profile = facts.profile._tag === 'Profile' ? facts.profile.profile : undefined;
+  const noCi = profile?.ci === 'none';
+  const ciChecks: ReadonlyArray<PreflightCheck> = noCi
+    ? [
+        profile.releases.length > 0
+          ? {
+              check: 'ci-workflow',
+              passed: false,
+              reason: 'A planet without CI cannot name releases.',
+            }
+          : { check: 'ci-workflow', passed: true, reason: NO_CI },
+        { check: 'ci-green', passed: true, reason: NO_CI },
+      ]
+    : [
+        {
+          check: 'ci-workflow',
+          ...(facts.workflows
+            ? { passed: true, reason: `${branch} has a CI workflow.` }
+            : {
+                passed: false,
+                reason: `${branch} has no workflow in .gitea/workflows or .github/workflows.`,
+              }),
+        },
+        { check: 'ci-green', ...ciGreen(branch, facts.runs) },
+      ];
   const checks: ReadonlyArray<PreflightCheck> = [
     { check: 'forge', passed: true, reason: onForge(facts.forge) },
     {
@@ -460,16 +492,7 @@ export const preflightOf = (facts: PreflightFacts): Preflight => {
         ? { passed: true, reason: `${branch} has an AGENTS.md.` }
         : { passed: false, reason: `${branch} has no AGENTS.md at its top level.` }),
     },
-    {
-      check: 'ci-workflow',
-      ...(facts.workflows
-        ? { passed: true, reason: `${branch} has a CI workflow.` }
-        : {
-            passed: false,
-            reason: `${branch} has no workflow in .gitea/workflows or .github/workflows.`,
-          }),
-    },
-    { check: 'ci-green', ...ciGreen(branch, facts.runs) },
+    ...ciChecks,
     { check: 'verify-command', ...verifyCommand(facts.profile) },
     { check: 'mission-bot', ...missionBot(facts.bot) },
     { check: 'last-deploy', ...lastDeploy(facts.lastDeploy) },
@@ -478,6 +501,7 @@ export const preflightOf = (facts: PreflightFacts): Preflight => {
     result: checks.every((each) => each.passed) ? 'go' : 'no-go',
     checks,
     deploy: deployChecksOf(facts.deploy),
+    ...(noCi && profile.verify !== undefined ? { withoutCi: { verify: profile.verify } } : {}),
   };
 };
 

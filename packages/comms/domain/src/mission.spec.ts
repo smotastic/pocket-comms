@@ -20,6 +20,7 @@ import {
   missionPrompt,
   missionQueue,
   missionStep,
+  modelChangeRefusal,
   newInLog,
   nextMission,
   pruneMissions,
@@ -99,6 +100,30 @@ describe('the mission queue', () => {
   it('starts the next one after a finished one', () => {
     expect(nextMission(file(newer, mission({ id: 'r', state: 'held', finishedAt: 3 })))?.id).toBe(
       'b',
+    );
+  });
+});
+
+describe("a queued mission's model (spec 072)", () => {
+  it('changes only while the mission waits in the mission queue for its agent', () => {
+    expect(modelChangeRefusal(mission())).toBeUndefined();
+    expect(modelChangeRefusal(mission({ state: 'working' }))).toBe('The mission has started.');
+    expect(modelChangeRefusal(mission({ state: 'merged', finishedAt: 2 }))).toBe(
+      'The mission has started.',
+    );
+  });
+
+  it("is not changed for an owner's Deploy, which starts no agent", () => {
+    const deploy: MissionDeploy = {
+      releases: [],
+      step: 0,
+      phase: 'ci',
+      since: 1,
+      target: 'abc',
+      byOwner: true,
+    };
+    expect(modelChangeRefusal(mission({ deploy }))).toBe(
+      'The mission waits to deploy; it starts no agent.',
     );
   });
 });
@@ -280,6 +305,21 @@ describe('the first prompt', () => {
     expect(prompt).toContain('Issue #7: Fix the header');
     expect(prompt).toContain('It overlaps.');
     expect(prompt).not.toContain('Continue from your branch');
+  });
+
+  it('names CI as the gate before the merge on a planet with CI', () => {
+    const prompt = missionPrompt(input);
+    expect(prompt).toContain('once CI is green');
+    expect(prompt).not.toContain('no CI');
+  });
+
+  it('names the verify command as the gate on a planet without CI (spec 072)', () => {
+    const prompt = missionPrompt({ ...input, withoutCi: { verify: 'make check' } });
+    expect(prompt).toContain(
+      'This planet has no CI: run `make check` on your branch and merge the pull request yourself only once it passes',
+    );
+    expect(prompt).toContain('three attempts');
+    expect(prompt).not.toContain('once CI is green');
   });
 
   it('names a full flight, and says to continue from the branch in a kept worktree', () => {
