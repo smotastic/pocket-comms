@@ -22,14 +22,34 @@ import {
 } from '@smotastic/pocket-design';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import type { CommsClient, MissionView } from './comms-client.js';
-import { autopilotQuery, missionsKey, missionsQuery } from './comms-queries.js';
+import type { CommsClient, MissionView, ModelChoiceView } from './comms-client.js';
+import { autopilotQuery, missionsKey, missionsQuery, modelSettingsQuery } from './comms-queries.js';
+import { defaultLabel, modelLabel, ModelPicker } from './ModelPicker.js';
 import { useNow } from './live.js';
 import { ago, since } from './since.js';
 import { AutopilotChip } from './AutopilotChip.js';
 import { STATE_NAMES } from './mission-states.js';
 
 export { STATE_NAMES } from './mission-states.js';
+
+/**
+ * Whether the owner may still change the mission's model (spec 072): it waits in the mission queue
+ * for its agent. An owner's Deploy in the mission queue started before, and starts no agent.
+ */
+const takesModel = (mission: MissionView): boolean =>
+  mission.state === 'queued' && mission.startedAt === undefined;
+
+/**
+ * The mission's model in words (spec 072): its model's label, or for a mission that still takes
+ * one the missions default it stands for. Undefined when there is nothing to say.
+ */
+export const modelWords = (
+  mission: MissionView,
+  choice: ModelChoiceView | undefined,
+): string | undefined => {
+  if (mission.model !== undefined) return modelLabel(choice, mission.model);
+  return takesModel(mission) ? defaultLabel(choice) : undefined;
+};
 
 /** What each release outcome is called on the screen (issue 144). */
 const RELEASE_OUTCOME_NAMES: Readonly<
@@ -192,10 +212,13 @@ const rowTime = (mission: MissionView): number =>
 /** One mission in one two-line row; a tap opens its sheet. */
 const MissionRow = ({
   mission,
+  model,
   now,
   onOpen,
 }: {
   readonly mission: MissionView;
+  /** Its model in words (spec 072). */
+  readonly model: string | undefined;
   readonly now: number;
   readonly onOpen: () => void;
 }) => (
@@ -206,6 +229,7 @@ const MissionRow = ({
     meta={[
       { text: shortName(mission) },
       { text: rowState(mission), tone: STATE_TONES[mission.state] },
+      ...(model === undefined ? [] : [{ text: model }]),
       ...(mission.isNew === true ? [{ text: 'new', tone: 'accent' as const }] : []),
     ]}
     tag={mission.autopilot === true ? <Tag>autopilot</Tag> : undefined}
@@ -260,17 +284,67 @@ const failureCause = (mission: MissionView): string | undefined => {
   return lines.length === 0 ? undefined : lines.slice(-2).join(' ');
 };
 
+/** A mission's model in words on its card (spec 072). */
+const ModelWords = ({ model }: { readonly model: string | undefined }) =>
+  model === undefined ? null : (
+    <Text as="span" size="sm" tone="muted">
+      {model}
+    </Text>
+  );
+
+/**
+ * The model of a mission that waits for its agent (spec 072): a new choice is saved at once; a
+ * failed save says why, and the select shows the saved model again.
+ */
+const MissionModel = ({
+  client,
+  mission,
+}: {
+  readonly client: CommsClient;
+  readonly mission: MissionView;
+}) => {
+  const queryClient = useQueryClient();
+  const [chosen, setChosen] = useState<string | undefined>(undefined);
+  const [failure, setFailure] = useState<string | undefined>(undefined);
+  return (
+    <Stack gap="xs">
+      <ModelPicker
+        client={client}
+        kind="missions"
+        value={chosen ?? mission.model ?? ''}
+        // One save at a time, so an earlier answer never shows over a later choice.
+        disabled={chosen !== undefined}
+        onChange={(model) => {
+          setChosen(model);
+          setFailure(undefined);
+          client
+            .changeMissionModel(mission.id, model)
+            .then(() => queryClient.invalidateQueries({ queryKey: missionsKey }))
+            .catch((error: unknown) =>
+              setFailure(error instanceof Error ? error.message : 'The model was not saved.'),
+            )
+            .finally(() => setChosen(undefined));
+        }}
+      />
+      {failure === undefined ? null : <Alert>{failure}</Alert>}
+    </Stack>
+  );
+};
+
 /** A mission that needs the owner: why it waits, its main action and Details. */
 const NeedsYouCard = ({
   client,
   mission,
   missions,
+  model,
   now,
   onOpen,
 }: {
   readonly client: CommsClient;
   readonly mission: MissionView;
   readonly missions: readonly MissionView[];
+  /** Its model in words (spec 072). */
+  readonly model: string | undefined;
   readonly now: number;
   readonly onOpen: () => void;
 }) => (
@@ -284,6 +358,7 @@ const NeedsYouCard = ({
         <Text as="span" size="sm" tone="muted">
           {since(rowTime(mission), now)}
         </Text>
+        <ModelWords model={model} />
       </Inline>
       <Text>{mission.issue.title}</Text>
       <Text size="sm" tone="muted">
@@ -326,10 +401,13 @@ const NeedsYouCard = ({
 /** The running mission: where it is, its step and how long it has run. */
 const RunningCard = ({
   mission,
+  model,
   now,
   onOpen,
 }: {
   readonly mission: MissionView;
+  /** Its model in words (spec 072). */
+  readonly model: string | undefined;
   readonly now: number;
   readonly onOpen: () => void;
 }) => (
@@ -343,6 +421,7 @@ const RunningCard = ({
         <Text as="span" size="sm" tone="muted">
           {since(mission.startedAt ?? mission.sentAt, now)}
         </Text>
+        <ModelWords model={model} />
       </Inline>
       <Text>{mission.issue.title}</Text>
       <Inline gap="xs">
@@ -364,12 +443,15 @@ const RunningCard = ({
 const MissionSheet = ({
   client,
   mission,
+  model,
   running,
   now,
   onClose,
 }: {
   readonly client: CommsClient;
   readonly mission: MissionView;
+  /** Its model in words (spec 072). */
+  readonly model: string | undefined;
   /** It is the running mission, which Abort stops. */
   readonly running: boolean;
   readonly now: number;
@@ -395,6 +477,7 @@ const MissionSheet = ({
         {needsOwner(mission) ? <Badge tone="danger">Needs you</Badge> : null}
         <Tag>{STATE_NAMES[mission.state]}</Tag>
         <Tag>{laneName(mission)}</Tag>
+        {model === undefined ? null : <Tag>{model}</Tag>}
         <AutopilotTag mission={mission} />
       </Inline>
       <Inline gap="xs">
@@ -424,6 +507,9 @@ const MissionSheet = ({
       {mission.outcome === undefined ? null : <Text size="sm">{mission.outcome}</Text>}
       {mission.reason === undefined ? null : <Text size="sm">{mission.reason}</Text>}
       <DeployFacts mission={mission} />
+      {takesModel(mission) ? (
+        <MissionModel key={mission.id} client={client} mission={mission} />
+      ) : null}
       <Inline gap="xs">
         {mission.state === 'queued' ? (
           <Action
@@ -484,6 +570,8 @@ export const MissionControl = ({
 }) => {
   const missions = useQuery(missionsQuery(client));
   const autopilot = useQuery(autopilotQuery(client));
+  const models = useQuery(modelSettingsQuery(client));
+  const words = (mission: MissionView) => modelWords(mission, models.data?.missions);
   const now = useNow();
   const marked = useRef(false);
   const [wholeLog, setWholeLog] = useState(false);
@@ -542,6 +630,7 @@ export const MissionControl = ({
                         client={client}
                         mission={mission}
                         missions={all}
+                        model={words(mission)}
                         now={now}
                         onOpen={() => onOpen(mission.id)}
                       />
@@ -561,6 +650,7 @@ export const MissionControl = ({
                   ) : (
                     <RunningCard
                       mission={data.running}
+                      model={words(data.running)}
                       now={now}
                       onOpen={() => onOpen(data.running?.id)}
                     />
@@ -571,6 +661,7 @@ export const MissionControl = ({
                         <MissionRow
                           key={mission.id}
                           mission={mission}
+                          model={words(mission)}
                           now={now}
                           onOpen={() => onOpen(mission.id)}
                         />
@@ -592,6 +683,7 @@ export const MissionControl = ({
                         <MissionRow
                           key={mission.id}
                           mission={mission}
+                          model={words(mission)}
                           now={now}
                           onOpen={() => onOpen(mission.id)}
                         />
@@ -615,6 +707,7 @@ export const MissionControl = ({
         <MissionSheet
           client={client}
           mission={open}
+          model={words(open)}
           running={open.id === data?.running?.id}
           now={now}
           onClose={() => onOpen(undefined)}

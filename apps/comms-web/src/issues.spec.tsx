@@ -520,4 +520,20 @@ describe('Send on a mission (spec 035)', () => {
     expect(await within(sheet).findByText('pocket-comms is at manual.')).toBeTruthy();
     expect(calls.sentMissions).toEqual(['pocket-comms #3 hop']);
   });
+
+  it('sends the model the owner picks, with Default first (spec 072)', async () => {
+    const models = fakeClient().state.modelSettings;
+    const { calls } = open(listed(issue({ number: 8 })), {
+      modelSettings: { ...models, missions: { ...models.missions, default: 'sonnet' } },
+    });
+
+    const sheet = await sendSheet(8);
+    const model = within(sheet).getByRole('combobox', { name: 'Model' }) as HTMLSelectElement;
+    expect(await within(model).findByRole('option', { name: 'Default · Sonnet' })).toBeTruthy();
+    expect(model.value).toBe('');
+    await userEvent.selectOptions(model, 'opus');
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Send as hop' }));
+
+    await waitFor(() => expect(calls.sentMissions).toEqual(['pocket-comms #8 hop opus']));
+  });
 });

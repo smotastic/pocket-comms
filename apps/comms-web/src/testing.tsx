@@ -168,6 +168,8 @@ export interface FakeState {
   missions: MissionsView;
   /** What the next send on a mission answers; without it the mission is queued. */
   missionFailure?: RequestError;
+  /** What the next model change of a queued mission answers (spec 072); without it, the change. */
+  missionModelFailure?: RequestError;
   /** Autopilot as the server holds it (spec 038). */
   autopilot: AutopilotView;
   /** The model defaults and models offered (spec 048). */
@@ -536,8 +538,10 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     allowApps: async (planet, apps) => {
       calls.missionRequests.push(`allow ${planet} ${apps.join(',')}`);
     },
-    sendOnMission: async (planet, number, lane) => {
-      calls.sentMissions.push(`${planet} #${number} ${lane}`);
+    sendOnMission: async (planet, number, lane, model) => {
+      calls.sentMissions.push(
+        `${planet} #${number} ${lane}${model === undefined ? '' : ` ${model}`}`,
+      );
       if (state.missionFailure !== undefined) throw state.missionFailure;
       return {
         id: '3f2a1c9e-8b7d-4e6f-9a0b-1c2d3e4f5a6b',
@@ -551,6 +555,23 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     missions: async () => state.missions,
     removeMission: async (id) => {
       calls.missionRequests.push(`remove ${id}`);
+    },
+    changeMissionModel: async (id, model) => {
+      calls.missionRequests.push(`model ${id} ${model}`);
+      const failure = state.missionModelFailure;
+      if (failure !== undefined) {
+        state.missionModelFailure = undefined;
+        throw failure;
+      }
+      const queued = state.missions.queue.find((each) => each.id === id);
+      if (queued === undefined) throw new RequestError('No such mission.', 404);
+      const { model: _old, ...rest } = queued;
+      const changed = model === '' ? rest : { ...rest, model };
+      state.missions = {
+        ...state.missions,
+        queue: state.missions.queue.map((each) => (each.id === id ? changed : each)),
+      };
+      return changed;
     },
     abortMission: async (id) => {
       calls.missionRequests.push(`abort ${id}`);

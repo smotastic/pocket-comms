@@ -229,11 +229,18 @@ export interface CommsClient {
   readonly resumePlanet: (planet: string) => Promise<void>;
   /** Sets the apps a planet's releases may deploy (spec 037). */
   readonly allowApps: (planet: string, apps: ReadonlyArray<string>) => Promise<void>;
-  /** Sends an open issue on a mission in `lane` (spec 035). */
-  readonly sendOnMission: (planet: string, number: number, lane: Lane) => Promise<MissionView>;
+  /** Sends an open issue on a mission in `lane` (spec 035), on `model` or Default (spec 072). */
+  readonly sendOnMission: (
+    planet: string,
+    number: number,
+    lane: Lane,
+    model?: string,
+  ) => Promise<MissionView>;
   /** Mission Control: the running mission, the mission queue and the mission log. */
   readonly missions: () => Promise<MissionsView>;
   readonly removeMission: (id: string) => Promise<void>;
+  /** Sets a queued mission's model; an empty one is Default (spec 072). */
+  readonly changeMissionModel: (id: string, model: string) => Promise<MissionView>;
   readonly abortMission: (id: string) => Promise<void>;
   readonly resumeMission: (id: string) => Promise<void>;
   /** The owner's Deploy of a mission that waits for it (spec 036). */
@@ -561,13 +568,18 @@ export const makeCommsClient = (baseUrl: string): CommsClient => {
       run((api) => api.planets.allowApps({ params: { planet }, payload: { apps } })).then(
         () => undefined,
       ),
-    sendOnMission: (planet, number, lane) =>
+    sendOnMission: (planet, number, lane, model) =>
       run((api) =>
-        api.issues.sendOnMission({ params: { planet, number: String(number) }, payload: { lane } }),
+        api.issues.sendOnMission({
+          params: { planet, number: String(number) },
+          payload: model === undefined ? { lane } : { lane, model },
+        }),
       ),
     missions: () => run((api) => api.missions.list()),
     removeMission: (id) =>
       run((api) => api.missions.remove({ params: { mission: id } })).then(() => undefined),
+    changeMissionModel: (id, model) =>
+      run((api) => api.missions.changeModel({ params: { mission: id }, payload: { model } })),
     abortMission: (id) =>
       run((api) => api.missions.abort({ params: { mission: id } })).then(() => undefined),
     resumeMission: (id) =>
