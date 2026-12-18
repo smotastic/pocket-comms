@@ -20,6 +20,15 @@ export const missionsHandlers = HttpApiBuilder.group(
       .handle('remove', ({ params }) =>
         missionsInbound.remove(params.mission).pipe(Effect.catchTags(kept)),
       )
+      .handle('changeModel', ({ params, payload }) =>
+        missionsInbound.changeModel(params.mission, payload.model).pipe(
+          Effect.catchTags({
+            ...kept,
+            InvalidInputError: problems.invalidInput,
+            MissionRefusedError: problems.missionModelRefused,
+          }),
+        ),
+      )
       .handle('abort', ({ params }) =>
         missionsInbound.abort(params.mission).pipe(Effect.catchTags(kept)),
       )

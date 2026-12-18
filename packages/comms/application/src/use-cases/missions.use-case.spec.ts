@@ -718,6 +718,44 @@ describe('the mission log', () => {
       expect(log).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(layer())),
   );
+
+  it.effect("changes a queued mission's model, and back to Default (spec 072)", () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      state.agents = [];
+      const service = yield* missions;
+      const sent = yield* service.send('app', 7, 'hop');
+
+      expect((yield* service.changeModel(sent.id, 'haiku')).model).toBe('haiku');
+      expect(state.missions.missions[0]?.model).toBe('haiku');
+      expect((yield* service.changeModel(sent.id, '')).model).toBeUndefined();
+      expect(state.missions.missions[0]?.model).toBeUndefined();
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
+  it.effect('refuses a model change once the mission started, unknown or not offered', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      const service = yield* missions;
+      const sent = yield* service.send('app', 7, 'hop', { model: 'opus' });
+
+      expect(yield* service.changeModel(sent.id, 'gpt-9').pipe(Effect.flip)).toEqual(
+        new InvalidInputError({
+          issues: [{ field: 'model', message: 'gpt-9 is not one of the models offered.' }],
+        }),
+      );
+      expect(yield* service.changeModel('nobody', 'haiku').pipe(Effect.flip)).toEqual(
+        new MissionNotFoundError({ id: 'nobody' }),
+      );
+      yield* service.advance;
+      expect(yield* service.changeModel(sent.id, 'haiku').pipe(Effect.flip)).toEqual(
+        new MissionRefusedError({ reason: 'The mission has started.' }),
+      );
+      expect(state.missions.missions[0]?.model).toBe('opus');
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
 });
 
 describe('releasing and deploying a merged mission (spec 036)', () => {

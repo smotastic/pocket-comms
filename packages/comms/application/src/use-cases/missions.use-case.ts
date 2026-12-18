@@ -28,6 +28,7 @@ import {
   missionPrompt,
   missionQueue,
   missionStep,
+  modelChangeRefusal,
   newInLog,
   nextMission,
   pruneMissions,
@@ -1066,6 +1067,24 @@ export const makeMissions = Effect.gen(function* () {
       : Effect.succeed(mission);
   };
 
+  /** Sets a queued mission's model, or Default with an empty one (spec 072). */
+  const changeModel = Effect.fn('Missions.changeModel')(function* (id: string, model: string) {
+    const chosen = yield* Effect.fromResult(parseModelChoice('model', model, CLAUDE_MODELS));
+    const changed = yield* change((file) =>
+      missionWith(file, id, () => true).pipe(
+        Effect.flatMap((mission) => {
+          const refusal = modelChangeRefusal(mission);
+          if (refusal !== undefined)
+            return Effect.fail(new MissionRefusedError({ reason: refusal }));
+          const { model: _old, ...rest } = mission;
+          const next: Mission = chosen === undefined ? rest : { ...rest, model: chosen };
+          return Effect.succeed([updateMission(file, id, () => next), next] as const);
+        }),
+      ),
+    );
+    return viewOf(yield* store.load, changed);
+  });
+
   const remove = Effect.fn('Missions.remove')(function* (id: string) {
     yield* change((file, now) =>
       missionWith(file, id, (mission) => mission.state === 'queued').pipe(
@@ -1615,5 +1634,17 @@ export const makeMissions = Effect.gen(function* () {
     Effect.forkScoped,
   );
 
-  return { send, list, remove, abort, resume, seen, outcome, deploy, resumePlanet, advance };
+  return {
+    send,
+    list,
+    remove,
+    changeModel,
+    abort,
+    resume,
+    seen,
+    outcome,
+    deploy,
+    resumePlanet,
+    advance,
+  };
 });

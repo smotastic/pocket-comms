@@ -907,6 +907,16 @@ export const SendOnMissionRequest = Schema.Struct({
   description: 'The lane the mission takes (spec 035) and its model (spec 072).',
 });
 
+export const ChangeMissionModelRequest = Schema.Struct({
+  model: Schema.String.check(Schema.isMaxLength(200)).annotate({
+    description: 'A model of `GET /models` for missions; empty is Default.',
+    examples: ['haiku'],
+  }),
+}).annotate({
+  identifier: 'ChangeMissionModelRequest',
+  description: "The model a queued mission's agent starts on (spec 072).",
+});
+
 export const MissionParam = Schema.String.check(Schema.isPattern(/^[0-9a-f-]{36}$/u)).annotate({
   description: "The mission's id.",
   examples: ['3f2a1c9e-8b7d-4e6f-9a0b-1c2d3e4f5a6b'],
@@ -4116,6 +4126,23 @@ const missions = HttpApiGroup.make('missions')
         summary: 'Remove a queued mission',
         description:
           'Takes a queued mission out of the mission queue; it leaves no trace in the log.',
+      }),
+    ),
+    HttpApiEndpoint.put('changeModel', '/missions/:mission/model', {
+      params: missionParam,
+      payload: ChangeMissionModelRequest,
+      success: Mission,
+      error: [
+        Problems.NotFound,
+        Problems.Conflict,
+        Problems.Validation,
+        Problems.ServiceUnavailable,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Change a queued mission's model",
+        description:
+          "Sets the model its agent starts on (spec 072); an empty model is Default, the missions default when its turn comes. A model not offered is 422; a mission that has started, or an owner's Deploy waiting in the mission queue, is 409 with why.",
       }),
     ),
     HttpApiEndpoint.post('abort', '/missions/:mission/abort', {

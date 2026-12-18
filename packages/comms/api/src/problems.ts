@@ -228,6 +228,14 @@ export const problems = {
         detail: error.reason,
       }),
     ),
+  missionModelRefused: (error: { readonly reason: string }) =>
+    Effect.fail(
+      conflictProblem({
+        slug: 'mission-model-refused',
+        title: "The mission's model cannot be changed",
+        detail: error.reason,
+      }),
+    ),
   missionNotFound: (error: { readonly id: string }) =>
     Effect.fail(
       notFoundProblem({

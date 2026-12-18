@@ -352,6 +352,16 @@ export const missionStep = (mission: Mission, facts: MissionFacts): MissionStep 
   return state === mission.state ? { _tag: 'Stay' } : { _tag: 'Move', state };
 };
 
+/**
+ * Why the owner may not change a mission's model now (spec 072): only a mission that waits in the
+ * mission queue for its agent takes a new one. None when the change is allowed.
+ */
+export const modelChangeRefusal = (mission: Mission): string | undefined => {
+  if (mission.state !== 'queued') return 'The mission has started.';
+  if (mission.deploy !== undefined) return 'The mission waits to deploy; it starts no agent.';
+  return undefined;
+};
+
 /** The mission with `id` changed by `change`; the others as they are. */
 export const updateMission = (
   file: MissionsFile,

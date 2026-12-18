@@ -309,6 +309,7 @@ export {
   missionPrompt,
   missionQueue,
   missionStep,
+  modelChangeRefusal,
   newInLog,
   nextMission,
   pruneMissions,
