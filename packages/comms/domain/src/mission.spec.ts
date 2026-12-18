@@ -307,6 +307,21 @@ describe('the first prompt', () => {
     expect(prompt).not.toContain('Continue from your branch');
   });
 
+  it('names CI as the gate before the merge on a planet with CI', () => {
+    const prompt = missionPrompt(input);
+    expect(prompt).toContain('once CI is green');
+    expect(prompt).not.toContain('no CI');
+  });
+
+  it('names the verify command as the gate on a planet without CI (spec 072)', () => {
+    const prompt = missionPrompt({ ...input, withoutCi: { verify: 'make check' } });
+    expect(prompt).toContain(
+      'This planet has no CI: run `make check` on your branch and merge the pull request yourself only once it passes',
+    );
+    expect(prompt).toContain('three attempts');
+    expect(prompt).not.toContain('once CI is green');
+  });
+
   it('names a full flight, and says to continue from the branch in a kept worktree', () => {
     const prompt = missionPrompt({ ...input, lane: 'full-flight', continued: true });
     expect(prompt).toContain('This is a full flight: flight-grill');

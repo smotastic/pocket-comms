@@ -32,6 +32,8 @@ export interface PreflightDto {
   };
   /** When the checks were computed, in epoch milliseconds. */
   readonly checkedAt: number;
+  /** The verify command that gates a mission's merge on a planet without CI (spec 072). */
+  readonly withoutCi?: { readonly verify: string } | undefined;
 }
 
 /** What the owner asks for: a task in a planet, on a new branch, optionally with an agent. */

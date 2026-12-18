@@ -378,15 +378,23 @@ const LANE_STEPS: Record<Lane, string> = {
     'This is a full flight: flight-grill, flight-spec, flight-plan, flight-tasks, flight-verify, flight-implement and flight-ship.',
 };
 
+/** The gate before the merge: CI, or on a planet without CI its verify command (spec 072). */
+const mergeLine = (withoutCi: { readonly verify: string } | undefined): string =>
+  withoutCi === undefined
+    ? "- Merge the pull request yourself once CI is green, as the mission bot (comms-mission skill), unless the flight rules' stops say to ask first."
+    : `- This planet has no CI: run \`${withoutCi.verify}\` on your branch and merge the pull request yourself only once it passes, as the mission bot (comms-mission skill), unless the flight rules' stops say to ask first. A failing verify gets three attempts to fix; then ask the owner.`;
+
 /**
  * The first prompt of a mission's agent: the flight rules, its lane, the issue with its text, and
- * what being on a mission means. `continued` when it starts in the worktree of an earlier mission.
+ * what being on a mission means. `continued` when it starts in the worktree of an earlier mission;
+ * `withoutCi` names the verify command of a planet without CI (spec 072).
  */
 export const missionPrompt = (input: {
   readonly lane: Lane;
   readonly issue: Pick<Issue, 'number' | 'title' | 'body'> & { readonly url: string };
   readonly repository: RepositoryName;
   readonly continued: boolean;
+  readonly withoutCi?: { readonly verify: string } | undefined;
 }): string =>
   [
     `You are on a mission for Pocket Comms: carry out issue #${input.issue.number} of ${input.repository.owner}/${input.repository.name} on your own.`,
@@ -397,7 +405,7 @@ export const missionPrompt = (input: {
     'On a mission:',
     '- Ask the owner with your question tool, as always, and also post every question, and in a full flight the confirmed grilling summary, as a comment on the issue (comms-mission skill).',
     '- Attach your pull request to this conversation with the comms-attach-pull-request skill.',
-    "- Merge the pull request yourself once CI is green, as the mission bot (comms-mission skill), unless the flight rules' stops say to ask first.",
+    mergeLine(input.withoutCi),
     '- Never deploy.',
     '- Report your outcome in one paragraph with the comms-mission skill: done right before the merge call, or failed when you cannot go on.',
     ...(input.continued

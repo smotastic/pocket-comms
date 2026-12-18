@@ -864,6 +864,21 @@ describe('the tasks API', () => {
     expect((await call('/api/v1/planets/nope/preflight')).status).toBe(404);
   });
 
+  it('keeps the merge gate of a planet without CI inside the server (spec 072)', async () => {
+    const preflight = {
+      result: 'go' as const,
+      checks: [],
+      autonomy: { chosen: 'missions' as const, effective: 'missions' as const },
+      deploy: { deploys: false, checks: [], apps: [] },
+      checkedAt: 5,
+    };
+    const call = servePlanets({
+      preflight: () => Effect.succeed({ ...preflight, withoutCi: { verify: 'make check' } }),
+    });
+
+    expect(await (await call('/api/v1/planets/app/preflight')).json()).toEqual(preflight);
+  });
+
   it("chooses a planet's autonomy level", async () => {
     const chosen: Array<string> = [];
     const call = servePlanets({

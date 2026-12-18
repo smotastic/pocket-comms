@@ -1407,6 +1407,7 @@ export const makeMissions = Effect.gen(function* () {
         issue: { ...issue, url: issue.url },
         repository: mission.repository,
         continued: kept !== undefined,
+        withoutCi: preflight.withoutCi,
       });
       const base = {
         folder: worktree.path,

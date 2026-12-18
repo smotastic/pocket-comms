@@ -286,6 +286,31 @@ describe('the mission queue', () => {
     }).pipe(Effect.scoped, Effect.provide(layer())),
   );
 
+  it.effect('names the verify command as the merge gate on a planet without CI (spec 072)', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      state.giteaRepositories.set('owner/app', {
+        defaultBranch: 'master',
+        files: new Map([
+          [
+            'AGENTS.md',
+            '# app\n\n```json mission-control\n{"verify":"make check","ci":"none"}\n```\n',
+          ],
+        ]),
+        runs: [],
+      });
+      const { send, advance, list } = yield* missions;
+
+      yield* send('app', 7, 'hop');
+      yield* advance;
+
+      expect((yield* list).running?.state).toBe('working');
+      const prompt = state.calls.find((call) => call.method === 'prompt');
+      expect(String(prompt?.params)).toContain('This planet has no CI: run `make check`');
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
   it.effect('holds the next mission when its planet went no-go, and starts the one after', () =>
     Effect.gen(function* () {
       const state = yield* FakeState;

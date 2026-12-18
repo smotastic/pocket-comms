@@ -262,6 +262,7 @@ export const makePlanets = Effect.gen(function* () {
       },
       deploy: computed.preflight.deploy,
       checkedAt: computed.at,
+      withoutCi: computed.preflight.withoutCi,
     } satisfies PreflightDto;
   });
 
