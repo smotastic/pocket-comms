@@ -1,4 +1,6 @@
 import {
+  CLAUDE_MODELS,
+  parseModelChoice,
   modelArgs,
   agentNameFor,
   awaitingDeploy,
@@ -119,6 +121,7 @@ const viewOf = (
   ciRun: mission.ciRun,
   deployWith: mission.deployWith,
   autopilot: mission.autopilot,
+  model: mission.model,
   isNew: isNewInLog(file, mission) ? true : undefined,
   pausing: pausing.has(mission.id) ? true : undefined,
 });
@@ -977,8 +980,10 @@ export const makeMissions = Effect.gen(function* () {
     planetName: string,
     number: number,
     lane: Lane,
-    options: { readonly autopilot?: boolean } = {},
+    options: { readonly autopilot?: boolean; readonly model?: string | undefined } = {},
   ) {
+    // A model the missions do not offer is refused before anything is written (spec 072).
+    const model = yield* Effect.fromResult(parseModelChoice('model', options.model, CLAUDE_MODELS));
     const { planet, repository, noForge } = yield* issuePlanet(planetName);
     if (Option.isNone(repository))
       return yield* new NoForgeError({ planet: planet.name, reason: noForge });
@@ -1021,6 +1026,7 @@ export const makeMissions = Effect.gen(function* () {
         state: 'queued',
         sentAt: now,
         ...(options.autopilot === true ? { autopilot: true } : {}),
+        ...(model === undefined ? {} : { model }),
       };
       return Effect.succeed([{ ...file, missions: [...file.missions, sent] }, sent] as const);
     });

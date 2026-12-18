@@ -23,14 +23,18 @@ import { makeMissions } from '../use-cases/missions.use-case.js';
 export class MissionsInbound extends Context.Service<
   MissionsInbound,
   {
-    /** Sends an issue on a mission; `autopilot` marks one Autopilot sent (spec 038). */
+    /**
+     * Sends an issue on a mission; `autopilot` marks one Autopilot sent (spec 038), `model` is the
+     * model its agent starts on, one the missions offer (spec 072).
+     */
     readonly send: (
       planet: string,
       number: number,
       lane: Lane,
-      options?: { readonly autopilot?: boolean },
+      options?: { readonly autopilot?: boolean; readonly model?: string | undefined },
     ) => Effect.Effect<
       MissionDto,
+      | InvalidInputError
       | MissionRefusedError
       | PlanetNotFoundError
       | NoForgeError

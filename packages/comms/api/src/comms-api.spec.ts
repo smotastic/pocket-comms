@@ -1007,6 +1007,45 @@ describe('the tasks API', () => {
     expect((await refused.json()).detail).toBe('#8 is closed.');
   });
 
+  it('sends a mission with its model, and answers 422 for a model not offered (spec 072)', async () => {
+    const mission = {
+      id: '3f2a1c9e-8b7d-4e6f-9a0b-1c2d3e4f5a6b',
+      planet: 'app',
+      issue: { number: 7, title: 'Fix the header', url: 'http://gitea/7' },
+      lane: 'hop' as const,
+      state: 'queued' as const,
+      sentAt: 1,
+      model: 'opus',
+    };
+    const models: Array<string | undefined> = [];
+    const call = serveMissions({
+      send: (_planet, _number, _lane, options) => {
+        models.push(options?.model);
+        return options?.model === 'opus'
+          ? Effect.succeed(mission)
+          : Effect.fail(
+              new InvalidInputError({
+                issues: [{ field: 'model', message: 'gpt-9 is not one of the models offered.' }],
+              }),
+            );
+      },
+    });
+
+    const sent = await call(
+      '/api/v1/planets/app/issues/7/mission',
+      json({ lane: 'hop', model: 'opus' }),
+    );
+    const refused = await call(
+      '/api/v1/planets/app/issues/7/mission',
+      json({ lane: 'hop', model: 'gpt-9' }),
+    );
+
+    expect(sent.status).toBe(201);
+    expect(await sent.json()).toEqual(mission);
+    expect(refused.status).toBe(422);
+    expect(models).toEqual(['opus', 'gpt-9']);
+  });
+
   it('names the failed master CI run of a mission that waits for the Deploy (spec 040)', async () => {
     const waiting = {
       id: '3f2a1c9e-8b7d-4e6f-9a0b-1c2d3e4f5a6b',

@@ -897,9 +897,14 @@ const MissionLane = Schema.Literals(LANE_VALUES).annotate({
 
 export const SendOnMissionRequest = Schema.Struct({
   lane: MissionLane,
+  model: optional(Schema.String.check(Schema.isMaxLength(200)), {
+    description:
+      "A model of `GET /models` for missions (spec 072); none or empty starts on the missions default when the mission's turn comes.",
+    examples: ['opus'],
+  }),
 }).annotate({
   identifier: 'SendOnMissionRequest',
-  description: 'The lane the mission takes (spec 035).',
+  description: 'The lane the mission takes (spec 035) and its model (spec 072).',
 });
 
 export const MissionParam = Schema.String.check(Schema.isPattern(/^[0-9a-f-]{36}$/u)).annotate({
@@ -1048,6 +1053,11 @@ export const Mission = Schema.Struct({
   autopilot: optional(Schema.Boolean, {
     description: 'Whether Autopilot sent it (spec 038).',
     examples: [true],
+  }),
+  model: optional(Schema.String, {
+    description:
+      'The model its agent starts on, or started on (spec 072); a queued mission without one starts on the missions default when its turn comes.',
+    examples: ['opus'],
   }),
   pausing: optional(Schema.Boolean, {
     description:

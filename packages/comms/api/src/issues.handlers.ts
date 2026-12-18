@@ -46,17 +46,20 @@ export const issuesHandlers = HttpApiBuilder.group(
           ),
       )
       .handle('sendOnMission', ({ params, payload }) =>
-        missionsInbound.send(params.planet, Number(params.number), payload.lane).pipe(
-          Effect.catchTags({
-            MissionRefusedError: problems.missionRefused,
-            PlanetNotFoundError: problems.planetNotFound,
-            NoForgeError: problems.noForge,
-            ForgeNotReachableError: problems.forgeNotReachable,
-            ForgeUnavailableError: problems.forgeUnavailable,
-            IssueNotFoundError: problems.issueNotFound,
-            MissionsStoreError: problems.missionsUnavailable,
-          }),
-        ),
+        missionsInbound
+          .send(params.planet, Number(params.number), payload.lane, { model: payload.model })
+          .pipe(
+            Effect.catchTags({
+              InvalidInputError: problems.invalidInput,
+              MissionRefusedError: problems.missionRefused,
+              PlanetNotFoundError: problems.planetNotFound,
+              NoForgeError: problems.noForge,
+              ForgeNotReachableError: problems.forgeNotReachable,
+              ForgeUnavailableError: problems.forgeUnavailable,
+              IssueNotFoundError: problems.issueNotFound,
+              MissionsStoreError: problems.missionsUnavailable,
+            }),
+          ),
       )
       .handle('close', ({ params }) =>
         issuesInbound.close({ planet: params.planet, number: Number(params.number) }).pipe(

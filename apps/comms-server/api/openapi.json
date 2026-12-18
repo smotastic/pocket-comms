@@ -3739,6 +3739,18 @@
             "examples": ["hop"],
             "type": "string"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model its agent starts on, or started on (spec 072); a queued mission without one starts on the missions default when its turn comes.",
+            "examples": ["opus"]
+          },
           "outcome": {
             "anyOf": [
               {
@@ -4144,6 +4156,18 @@
             "enum": ["hop", "full-flight"],
             "examples": ["hop"],
             "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model its agent starts on, or started on (spec 072); a queued mission without one starts on the missions default when its turn comes.",
+            "examples": ["opus"]
           },
           "outcome": {
             "anyOf": [
@@ -5802,13 +5826,26 @@
       },
       "SendOnMissionRequest": {
         "additionalProperties": false,
-        "description": "The lane the mission takes (spec 035).",
+        "description": "The lane the mission takes (spec 035) and its model (spec 072).",
         "properties": {
           "lane": {
             "description": "The lane: hop, or full flight with a grilling first.",
             "enum": ["hop", "full-flight"],
             "examples": ["hop"],
             "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A model of `GET /models` for missions (spec 072); none or empty starts on the missions default when the mission's turn comes.",
+            "examples": ["opus"]
           }
         },
         "required": ["lane"],

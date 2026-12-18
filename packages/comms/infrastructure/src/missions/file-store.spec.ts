@@ -162,6 +162,8 @@ const file: MissionsFile = {
       sentAt: 10,
       finishedAt: 11,
       deployWith: 'm4',
+      // Spec 072: the model its agent started on.
+      model: 'opus',
     },
   ],
 };

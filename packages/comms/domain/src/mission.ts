@@ -218,6 +218,11 @@ export interface Mission {
   readonly autopilot?: boolean | undefined;
   /** When Claude's reached usage limit resets, while it waits on it (spec 038). */
   readonly limitedUntil?: number | undefined;
+  /**
+   * The model its agent starts on (spec 072): the owner's choice, or once it started the model it
+   * started on. None while queued means the missions default when its turn comes.
+   */
+  readonly model?: string | undefined;
 }
 
 /** The missions file: every mission, and when the owner last opened the mission log. */

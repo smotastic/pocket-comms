@@ -5,7 +5,7 @@ import * as Fiber from 'effect/Fiber';
 import { TestClock } from 'effect/testing';
 import { MissionNotFoundError, MissionRefusedError } from '../errors.js';
 import { fakeAgent, fakeIssue, fakeLayer, FakeState } from '../testing/fakes.js';
-import type { Mission } from '@pocket-comms/comms-domain';
+import { InvalidInputError, type Mission } from '@pocket-comms/comms-domain';
 import { makeMissions } from './missions.use-case.js';
 
 const layer = () => fakeLayer();
@@ -95,6 +95,40 @@ describe('sending a mission', () => {
 
       expect(sent).toMatchObject({ planet: 'app', lane: 'full-flight', issue: { number: 7 } });
       expect(state.bot.calls[0]).toBe('setLane owner/app 7 full-flight');
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
+  it.effect('keeps the model it is sent with, and none for Default (spec 072)', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      const { send, list } = yield* missions;
+
+      const sent = yield* send('app', 7, 'hop', { model: 'opus' });
+      const plain = yield* send('app', 8, 'hop', { model: ' ' });
+
+      expect(sent.model).toBe('opus');
+      expect(plain.model).toBeUndefined();
+      expect(state.missions.missions.map((each) => each.model)).toEqual(['opus', undefined]);
+      expect((yield* list).queue.map((each) => each.model)).toEqual(['opus', undefined]);
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
+  it.effect('refuses a model the missions do not offer, and queues nothing (spec 072)', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      const { send } = yield* missions;
+
+      const error = yield* send('app', 7, 'hop', { model: 'gpt-9' }).pipe(Effect.flip);
+
+      expect(error).toEqual(
+        new InvalidInputError({
+          issues: [{ field: 'model', message: 'gpt-9 is not one of the models offered.' }],
+        }),
+      );
+      expect(state.missions.missions).toEqual([]);
+      expect(state.bot.calls).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(layer())),
   );
 });
