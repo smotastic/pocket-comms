@@ -7,7 +7,9 @@ import type {
   InstanceSettingsChangeDto,
   InstanceSettingsDto,
   MadeBuddyTokenDto,
+  MadeToolTokenDto,
   MissionBotTokensDto,
+  ToolTokensDto,
 } from '../dto/instance-settings.dto.js';
 import type { InstanceSettingsStoreError, RestartUnavailableError } from '../errors.js';
 import { makeInstanceSettings } from '../use-cases/instance-settings.use-case.js';
@@ -41,6 +43,15 @@ export class InstanceSettingsInbound extends Context.Service<
     readonly revokeBuddyToken: (
       name: string,
     ) => Effect.Effect<BuddyTokensDto, InvalidInputError | InstanceSettingsStoreError>;
+    /** The tool tokens by name; never a token. */
+    readonly toolTokens: Effect.Effect<ToolTokensDto>;
+    /** Makes a tool token with a new name and answers it this once. */
+    readonly makeToolToken: (
+      name: string,
+    ) => Effect.Effect<MadeToolTokenDto, InvalidInputError | InstanceSettingsStoreError>;
+    readonly revokeToolToken: (
+      name: string,
+    ) => Effect.Effect<ToolTokensDto, InvalidInputError | InstanceSettingsStoreError>;
   }
 >()('comms/application/InstanceSettingsInbound') {
   static readonly layer = Layer.effect(InstanceSettingsInbound, makeInstanceSettings);

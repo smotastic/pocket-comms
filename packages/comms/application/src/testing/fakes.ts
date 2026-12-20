@@ -283,6 +283,8 @@ export class FakeState extends Context.Service<
     giteaMarkFailure: string | undefined;
     /** The names of the images the fake Gitea refuses to attach. */
     readonly giteaRefusedImages: Set<string>;
+    /** The repository descriptions on every forge, by `<owner>/<name>` (spec 073). */
+    readonly descriptions: Map<string, string>;
     /** Every Gitea request, as `<method> <owner>/<name> [<number>]`. */
     /**
      * The pull requests of every Gitea repository, by `<owner>/<name>#<number>`, with their diff;
@@ -988,6 +990,10 @@ const gitea = (state: FakeState['Service']) => {
           ),
         ),
       ),
+    repositoryDescription: ({ owner, name }) =>
+      request(`repositoryDescription ${owner}/${name}`, () =>
+        Effect.succeed(Option.fromNullishOr(state.descriptions.get(`${owner}/${name}`))),
+      ),
     fileText: ({ owner, name }, ref, path) =>
       request(`fileText ${owner}/${name} ${ref} ${path}`, () => {
         const repository = state.giteaRepositories.get(`${owner}/${name}`);
@@ -1468,6 +1474,7 @@ export const fakeLayer = () => {
         giteaRepositories: new Map(),
         giteaMarkFailure: undefined,
         giteaRefusedImages: new Set(),
+        descriptions: new Map(),
         giteaCalls: [],
         pullRequests: new Map(),
         attachedLists: {},

@@ -88,6 +88,28 @@ describe('GitHub through gh', () => {
     }),
   );
 
+  it.effect("reads a repository's description, and none when it is empty or unreadable", () =>
+    Effect.gen(function* () {
+      const { github } = fakeGithub((_method, path) => {
+        if (path === 'repos/octo/app') {
+          return { status: 200, body: { default_branch: 'main', description: 'An app' } };
+        }
+        if (path === 'repos/octo/bare') {
+          return { status: 200, body: { default_branch: 'main', description: null } };
+        }
+        return { status: 404, body: { message: 'Not Found' } };
+      });
+
+      expect(yield* github.repositoryDescription(REPOSITORY)).toEqual(Option.some('An app'));
+      expect(yield* github.repositoryDescription({ ...REPOSITORY, name: 'bare' })).toEqual(
+        Option.none(),
+      );
+      expect(yield* github.repositoryDescription({ ...REPOSITORY, name: 'gone' })).toEqual(
+        Option.none(),
+      );
+    }),
+  );
+
   it.effect('says a file is too long for preflight', () =>
     Effect.gen(function* () {
       const { github } = fakeGithub(() => ({ tooLarge: true }));

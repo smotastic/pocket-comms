@@ -92,6 +92,13 @@ export class ForgeOutbound extends Context.Service<
     readonly defaultBranch: (
       repository: ForgeRepository,
     ) => Effect.Effect<Option.Option<string>, Failure>;
+    /**
+     * The repository's description on the forge, trimmed; none when it is empty or the forge has
+     * no such repository for the token.
+     */
+    readonly repositoryDescription: (
+      repository: ForgeRepository,
+    ) => Effect.Effect<Option.Option<string>, Failure>;
     /** The text of the file at `path` on `ref`; none when there is no such file. */
     readonly fileText: (
       repository: ForgeRepository,

@@ -4,10 +4,12 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
+import { MCP_PATH } from './mcp.js';
 import { forbidden } from './problems.js';
 
 // The owner's access on every route (ADR 0029): the allowed Tailscale login, a login cookie or the
-// local access token. `/login` turns a login link into a cookie and is its own check.
+// local access token. `/login` turns a login link into a cookie and is its own check, and `/mcp`
+// checks its tool token (spec 073, ADR 0034).
 
 // `tailscale serve` adds the caller's login as this header and drops one the caller sent.
 const LOGIN_HEADER = 'tailscale-user-login';
@@ -38,7 +40,9 @@ const forbiddenResponse = () =>
 const LOGIN_REFUSED = `<!doctype html><meta charset="utf-8"><title>Pocket Comms</title>
 <p>This login link is used, expired or unknown. Run <code>pocket-comms open</code> on this machine for a new one.</p>`;
 
-/** The check on every route but `/login`: a request without access gets a `403` problem. */
+/**
+ * The check on every route but `/login` and `/mcp`: a request without access gets a `403` problem.
+ */
 export const accessGuard = Layer.unwrap(
   AccessInbound.use((access) =>
     Effect.succeed(
@@ -48,6 +52,8 @@ export const accessGuard = Layer.unwrap(
             const request = yield* HttpServerRequest.HttpServerRequest;
             const path = new URL(request.url, 'http://x').pathname;
             if (request.method === 'GET' && path === '/login') return yield* httpEffect;
+            // The MCP server checks its own tool token (spec 073); the owner's access opens nothing there.
+            if (path === MCP_PATH) return yield* httpEffect;
             const decision = yield* access.decide(requestOf(request));
             return decision === 'refused' ? forbiddenResponse() : yield* httpEffect;
           }),

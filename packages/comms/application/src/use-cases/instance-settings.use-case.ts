@@ -7,6 +7,7 @@ import {
   isSecretSettingKey,
   validateBuddyTokenName,
   validateForgeHost,
+  validateToolTokenName,
   validateSetting,
   type PlainSettingKey,
   type SecretSettingKey,
@@ -21,6 +22,7 @@ import type {
   InstanceSettingsDto,
   MissionBotTokenDto,
   MissionBotTokensDto,
+  ToolTokensDto,
 } from '../dto/instance-settings.dto.js';
 import { RestartUnavailableError } from '../errors.js';
 import {
@@ -49,8 +51,8 @@ type FieldIssue = InvalidInputError['issues'][number];
 
 const issue = (field: string, message: string): FieldIssue => ({ field, message });
 
-/** A new buddy token: 32 random bytes, base64url. */
-const newBuddyToken = () => {
+/** A new buddy token or tool token: 32 random bytes, base64url. */
+const newToken = () => {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return btoa(String.fromCharCode(...bytes))
     .replace(/\+/gu, '-')
@@ -217,7 +219,7 @@ export const makeInstanceSettings = Effect.gen(function* () {
           issues: [issue('name', 'This name is in use: revoke its token first.')],
         });
       }
-      const token = newBuddyToken();
+      const token = newToken();
       yield* instanceSettingsOutbound.save({ buddyTokens: { [name]: Redacted.make(token) } });
       return { name, token };
     }).pipe(Effect.withSpan('InstanceSettings.makeBuddyToken'));
@@ -229,6 +231,40 @@ export const makeInstanceSettings = Effect.gen(function* () {
       return buddyTokensOf(stored);
     }).pipe(Effect.withSpan('InstanceSettings.revokeBuddyToken'));
 
+  /** The tool tokens by name: each set or not readable; never a token. */
+  const toolTokensOf = (stored: StoredInstanceSettings): ToolTokensDto => ({
+    names: [
+      ...Object.keys(stored.toolTokens).map((name) => ({ name, status: 'set' as const })),
+      ...stored.unreadableToolTokens.map((name) => ({ name, status: 'unreadable' as const })),
+    ].sort((a, b) => a.name.localeCompare(b.name)),
+  });
+
+  const toolTokens = instanceSettingsOutbound.current.pipe(
+    Effect.map(toolTokensOf),
+    Effect.withSpan('InstanceSettings.toolTokens'),
+  );
+
+  const makeToolToken = (rawName: string) =>
+    Effect.gen(function* () {
+      const name = yield* Effect.fromResult(validateToolTokenName(rawName));
+      const current = yield* instanceSettingsOutbound.current;
+      if (name in current.toolTokens || current.unreadableToolTokens.includes(name)) {
+        return yield* new InvalidInputError({
+          issues: [issue('name', 'This name is in use: revoke its token first.')],
+        });
+      }
+      const token = newToken();
+      yield* instanceSettingsOutbound.save({ toolTokens: { [name]: Redacted.make(token) } });
+      return { name, token };
+    }).pipe(Effect.withSpan('InstanceSettings.makeToolToken'));
+
+  const revokeToolToken = (rawName: string) =>
+    Effect.gen(function* () {
+      const name = yield* Effect.fromResult(validateToolTokenName(rawName));
+      const stored = yield* instanceSettingsOutbound.save({ toolTokens: { [name]: null } });
+      return toolTokensOf(stored);
+    }).pipe(Effect.withSpan('InstanceSettings.revokeToolToken'));
+
   return {
     read,
     change,
@@ -239,5 +275,8 @@ export const makeInstanceSettings = Effect.gen(function* () {
     buddyTokens,
     makeBuddyToken,
     revokeBuddyToken,
+    toolTokens,
+    makeToolToken,
+    revokeToolToken,
   };
 });

@@ -270,6 +270,11 @@ export const buddyTokensKey = ['buddy-tokens'] as const;
 export const buddyTokensQuery = (client: CommsClient) =>
   queryOptions({ queryKey: buddyTokensKey, queryFn: () => client.buddyTokens() });
 
+export const toolTokensKey = ['tool-tokens'] as const;
+
+export const toolTokensQuery = (client: CommsClient) =>
+  queryOptions({ queryKey: toolTokensKey, queryFn: () => client.toolTokens() });
+
 export const homeListenerQuery = (client: CommsClient) =>
   queryOptions({ queryKey: ['home-listener'] as const, queryFn: () => client.homeListener() });
 

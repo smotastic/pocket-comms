@@ -131,6 +131,8 @@ const layerOf = (w: World) =>
           unreadableBotTokens: [],
           buddyTokens: w.buddyTokens,
           unreadableBuddyTokens: [],
+          toolTokens: {},
+          unreadableToolTokens: [],
           problem: undefined,
         })),
         changes: Stream.empty,

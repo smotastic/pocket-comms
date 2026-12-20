@@ -18,11 +18,12 @@
     "@pocket-comms/comms-contract": "workspace:*",
     "@pocket-comms/comms-domain": "workspace:*",
     "@pocket-comms/contracts-problem-details": "workspace:*",
+    "@smotastic/pocket-agent": "catalog:",
     "@smotastic/pocket-push": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
-    "@smotastic/pocket-agent": "catalog:"
+    "@modelcontextprotocol/sdk": "catalog:"
   }
 }

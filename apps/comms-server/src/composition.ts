@@ -27,6 +27,7 @@ import {
   InstanceSettingsInbound,
   HomeListenerInbound,
   AccessInbound,
+  AgentToolsInbound,
   logbookStoresLayer,
 } from '@pocket-comms/comms-application';
 import {
@@ -406,6 +407,8 @@ export const server = ({ webDist, version, ...adapters }: ServerOptions) =>
       UsageInbound.layer,
       InstanceSettingsInbound.layer,
       AccessInbound.layer,
+      // The tools of the MCP server at `/mcp` (spec 073).
+      AgentToolsInbound.layer,
     ]),
     // The home listener (spec 070) shares these use cases; `main.ts` serves it beside the app.
     Layer.provideMerge(HomeListenerInbound.layer),

@@ -303,6 +303,16 @@ _Avoid_: OTA image, update file, binary
 The named secret a pocket buddy sends to the home listener; made and revoked in Settings.
 _Avoid_: device token, API key, pairing code
 
+**MCP server**:
+The tools Pocket Comms offers an outside agent's server, such as pocket-bridge, at `/mcp` over the
+Model Context Protocol: `list_planets` and `create_issue` (spec 073, ADR 0034).
+_Avoid_: tool API, agent endpoint, plugin
+
+**Tool token**:
+The named secret an outside agent's server sends to the MCP server; made and revoked in Settings.
+It opens no other route.
+_Avoid_: MCP token, API key, bridge token
+
 ### The memory core
 
 **Memory core**:

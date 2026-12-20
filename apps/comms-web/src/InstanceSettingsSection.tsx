@@ -17,6 +17,8 @@ import {
   type CommsClient,
   type BuddyTokensView,
   type MadeBuddyTokenView,
+  type MadeToolTokenView,
+  type ToolTokensView,
   type MissionBotTokensView,
   type InstanceSettingsChangeView,
   type InstanceSettingsView,
@@ -30,6 +32,8 @@ import {
   instanceSettingsQuery,
   missionBotTokensKey,
   missionBotTokensQuery,
+  toolTokensKey,
+  toolTokensQuery,
 } from './comms-queries.js';
 
 // The instance's settings on the Settings screen (ADR 0028): one section per group. A plain
@@ -391,6 +395,99 @@ const PocketBuddies = ({ client }: { readonly client: CommsClient }) => {
   );
 };
 
+/** A tool token by its name: its status and Revoke. */
+const ToolTokenRow = ({
+  client,
+  entry,
+}: {
+  readonly client: CommsClient;
+  readonly entry: ToolTokensView['names'][number];
+}) => {
+  const queryClient = useQueryClient();
+  const revoke = useMutation({
+    mutationFn: () => client.revokeToolToken(entry.name),
+    onSuccess: (answer) => queryClient.setQueryData(toolTokensKey, answer),
+  });
+  return (
+    <Stack gap="xs">
+      <Text>{`Tool token ${entry.name}: ${entry.status === 'set' ? 'Set' : STATUS_TEXT.unreadable}`}</Text>
+      <Inline gap="xs">
+        <Button
+          size="sm"
+          variant="ghost"
+          pending={revoke.isPending}
+          pendingLabel="Revoking"
+          onClick={() => revoke.mutate()}
+        >
+          {`Revoke the tool token ${entry.name}`}
+        </Button>
+      </Inline>
+      {revoke.error === null ? null : <Alert>{reasonOf(revoke.error)}</Alert>}
+    </Stack>
+  );
+};
+
+/**
+ * The tool tokens: an outside agent's server, such as pocket-bridge, sends one as bearer to the
+ * MCP server at /mcp. A new token is shown this once.
+ */
+const ToolTokens = ({ client }: { readonly client: CommsClient }) => {
+  const queryClient = useQueryClient();
+  const tokens = useQuery(toolTokensQuery(client));
+  const [name, setName] = useState('');
+  const [made, setMade] = useState<MadeToolTokenView | undefined>(undefined);
+  const make = useMutation({
+    mutationFn: (next: string) => client.makeToolToken(next),
+    onSuccess: (answer) => {
+      setMade(answer);
+      setName('');
+      void queryClient.invalidateQueries({ queryKey: toolTokensKey });
+    },
+  });
+  return (
+    <Stack gap="sm">
+      <SectionHeader title="Tool tokens" />
+      <Text tone="muted" size="sm">
+        {
+          "Tool tokens let an outside agent's server, such as pocket-bridge, use the tools of Pocket Comms at /mcp."
+        }
+      </Text>
+      {tokens.error === null ? null : <Alert>{tokens.error.message}</Alert>}
+      {(tokens.data?.names ?? []).map((entry) => (
+        <ToolTokenRow key={entry.name} client={client} entry={entry} />
+      ))}
+      <Form
+        aria-label="Make a tool token"
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          make.mutate(name);
+        }}
+        actions={
+          <Button type="submit" size="sm" pending={make.isPending} pendingLabel="Making">
+            Make a tool token
+          </Button>
+        }
+      >
+        <Input
+          label="Name of the new tool token"
+          autoComplete="off"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+      </Form>
+      {make.error === null ? null : <Alert>{reasonOf(make.error)}</Alert>}
+      {made === undefined ? null : (
+        <Stack gap="xs">
+          <Alert tone="info">
+            Copy this token to the server that calls Pocket Comms now. It is not shown again.
+          </Alert>
+          <Input label={`Tool token ${made.name}, shown once`} readOnly value={made.token} />
+        </Stack>
+      )}
+    </Stack>
+  );
+};
+
 /** What a save of plain settings says: whether one of them waits for a restart. */
 const savedLabel = (change: Change, settings: ReadonlyArray<InstanceSettingView>) => {
   const keys = Object.keys(change.variables?.values ?? {});
@@ -572,6 +669,7 @@ const Loaded = ({
       );
     })}
     <PocketBuddies client={client} />
+    <ToolTokens client={client} />
   </>
 );
 

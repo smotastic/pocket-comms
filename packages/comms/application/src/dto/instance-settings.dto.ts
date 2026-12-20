@@ -48,6 +48,23 @@ export interface MadeBuddyTokenDto {
   readonly token: string;
 }
 
+/** A tool token by its name and status; never the token. */
+export interface ToolTokenDto {
+  readonly name: string;
+  readonly status: 'set' | 'unreadable';
+}
+
+/** Every tool token, sorted by name. */
+export interface ToolTokensDto {
+  readonly names: ReadonlyArray<ToolTokenDto>;
+}
+
+/** A new tool token, shown this once. */
+export interface MadeToolTokenDto {
+  readonly name: string;
+  readonly token: string;
+}
+
 /** A change the owner sends: a value sets a setting, `null` removes it. */
 export interface InstanceSettingsChangeDto {
   readonly values?: Readonly<Record<string, string | null>> | undefined;

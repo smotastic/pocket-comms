@@ -189,6 +189,7 @@ export const makeForge = ({
     refresh: detection.refresh,
     pullRequestOf,
     defaultBranch: routed('defaultBranch'),
+    repositoryDescription: routed('repositoryDescription'),
     fileText: routed('fileText'),
     entryNames: routed('entryNames'),
     pushRuns: routed('pushRuns'),

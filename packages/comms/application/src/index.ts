@@ -267,9 +267,13 @@ export type {
   BuddyTokenDto,
   BuddyTokensDto,
   MadeBuddyTokenDto,
+  ToolTokenDto,
+  ToolTokensDto,
+  MadeToolTokenDto,
 } from './dto/instance-settings.dto.js';
 export { LocalAccessOutbound } from './ports/local-access.outbound.port.js';
 export { HomeListenerInbound } from './ports/home-listener.inbound.port.js';
+export { AgentToolsInbound } from './ports/agent-tools.inbound.port.js';
 export { DeliveredVoiceMessagesOutbound } from './ports/delivered-voice-messages.outbound.port.js';
 export type {
   FirmwareLatestDto,

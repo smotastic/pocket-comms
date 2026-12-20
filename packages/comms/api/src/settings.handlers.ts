@@ -62,6 +62,23 @@ export const settingsHandlers = HttpApiBuilder.group(
           }),
         ),
       )
+      .handle('toolTokens', () => instanceSettings.toolTokens)
+      .handle('makeToolToken', ({ payload }) =>
+        instanceSettings.makeToolToken(payload.name).pipe(
+          Effect.catchTags({
+            InvalidInputError: problems.invalidInput,
+            InstanceSettingsStoreError: problems.instanceSettingsUnavailable,
+          }),
+        ),
+      )
+      .handle('revokeToolToken', ({ params }) =>
+        instanceSettings.revokeToolToken(params.name).pipe(
+          Effect.catchTags({
+            InvalidInputError: problems.invalidInput,
+            InstanceSettingsStoreError: problems.instanceSettingsUnavailable,
+          }),
+        ),
+      )
       .handle('restart', () =>
         instanceSettings.restart.pipe(
           Effect.catchTags({ RestartUnavailableError: problems.restartUnavailable }),

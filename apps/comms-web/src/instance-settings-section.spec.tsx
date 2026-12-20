@@ -181,6 +181,39 @@ describe("Settings' instance settings", () => {
     await waitFor(() => expect(screen.queryByText('Buddy token m5-stopwatch: Set')).toBeNull());
   });
 
+  it('makes a tool token shown once, then revokes one', async () => {
+    const fake = open();
+    const user = userEvent.setup();
+
+    expect(await screen.findByText('Tool token pocket-bridge: Set')).toBeDefined();
+
+    await user.type(screen.getByLabelText('Name of the new tool token'), 'other-agent');
+    await user.click(screen.getByRole('button', { name: 'Make a tool token' }));
+    await waitFor(() => expect(fake.calls.madeToolTokens).toEqual(['other-agent']));
+    expect(
+      ((await screen.findByLabelText('Tool token other-agent, shown once')) as HTMLInputElement)
+        .value,
+    ).toBe('new-tool-secret');
+    expect(
+      screen.getByText(
+        'Copy this token to the server that calls Pocket Comms now. It is not shown again.',
+      ),
+    ).toBeDefined();
+    expect(await screen.findByText('Tool token other-agent: Set')).toBeDefined();
+
+    await user.click(screen.getByRole('button', { name: 'Revoke the tool token pocket-bridge' }));
+    await waitFor(() => expect(fake.calls.revokedToolTokens).toEqual(['pocket-bridge']));
+    await waitFor(() => expect(screen.queryByText('Tool token pocket-bridge: Set')).toBeNull());
+  });
+
+  it('lists an unreadable tool token', async () => {
+    const fake = fakeClient();
+    fake.state.toolTokens = { names: [{ name: 'old', status: 'unreadable' }] };
+    renderApp({ client: fake.client, path: '/settings' });
+    expect(await screen.findByText(/^Tool token old: /u)).toBeDefined();
+    expect(screen.queryByText('Tool token old: Set')).toBeNull();
+  });
+
   it('says the home listener is off without its port', async () => {
     const fake = fakeClient();
     fake.state.homeListener = { on: false };

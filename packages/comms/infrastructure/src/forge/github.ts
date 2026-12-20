@@ -69,6 +69,9 @@ const decodeIssues = Schema.decodeUnknownEffect(Schema.Array(GithubIssue));
 const decodeRepository = Schema.decodeUnknownEffect(
   Schema.Struct({ default_branch: Schema.String }),
 );
+const decodeDescription = Schema.decodeUnknownEffect(
+  Schema.Struct({ description: Schema.optional(Schema.NullOr(Schema.String)) }),
+);
 const GithubEntry = Schema.Struct({ name: Schema.String });
 const decodeEntries = Schema.decodeUnknownEffect(
   Schema.Union([Schema.Array(GithubEntry), GithubEntry]),
@@ -247,6 +250,17 @@ export const makeGithub = ({
       const decoded = yield* decodeRepository(answer).pipe(Effect.mapError(unknownShape));
       return Option.some(decoded.default_branch);
     }).pipe(Effect.withSpan('GitHub.defaultBranch'));
+
+  /** The repository's description on the forge; none when it is empty or cannot be read. */
+  const repositoryDescription = (repository: ForgeRepository) =>
+    Effect.gen(function* () {
+      const c = yield* connect(repository.host);
+      const answer = yield* get(c, repositoryPath(repository));
+      if (answer === undefined) return Option.none<string>();
+      const decoded = yield* decodeDescription(answer).pipe(Effect.mapError(unknownShape));
+      const description = decoded.description?.trim() ?? '';
+      return description === '' ? Option.none<string>() : Option.some(description);
+    }).pipe(Effect.withSpan('GitHub.repositoryDescription'));
 
   const fileText = (repository: ForgeRepository, ref: string, path: string) =>
     Effect.gen(function* () {
@@ -550,6 +564,7 @@ export const makeGithub = ({
 
   return {
     defaultBranch,
+    repositoryDescription,
     fileText,
     entryNames,
     pushRuns,

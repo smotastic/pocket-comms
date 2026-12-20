@@ -797,7 +797,12 @@ describe('the Gitea adapter, the reads of preflight (spec 034)', () => {
   const route: Route = (url) => {
     switch (url.pathname) {
       case '/api/v1/repos/owner/app':
-        return { status: 200, body: { default_branch: 'master', name: 'app' } };
+        return {
+          status: 200,
+          body: { default_branch: 'master', name: 'app', description: ' A planet app ' },
+        };
+      case '/api/v1/repos/owner/bare':
+        return { status: 200, body: { default_branch: 'master', name: 'bare', description: '' } };
       case '/api/v1/repos/owner/app/raw/package.json':
         return url.searchParams.get('ref') === 'master'
           ? { status: 200, body: '{"scripts":{"verify":"pocket-ci verify"}}' }
@@ -883,6 +888,25 @@ describe('the Gitea adapter, the reads of preflight (spec 034)', () => {
         return { status: 404, body: { message: 'Not found' } };
     }
   };
+
+  it.effect("reads a repository's description, and none when it is empty or unreadable", () =>
+    Effect.gen(function* () {
+      const { url } = yield* fakeGitea(route);
+      yield* withGitea(url, (gitea) =>
+        Effect.gen(function* () {
+          expect(yield* gitea.repositoryDescription(repository)).toEqual(
+            Option.some('A planet app'),
+          );
+          expect(yield* gitea.repositoryDescription({ ...repository, name: 'bare' })).toEqual(
+            Option.none(),
+          );
+          expect(yield* gitea.repositoryDescription({ ...repository, name: 'gone' })).toEqual(
+            Option.none(),
+          );
+        }),
+      );
+    }).pipe(Effect.scoped),
+  );
 
   it.effect("names a repository's default branch, and none for a repository it cannot read", () =>
     Effect.gen(function* () {

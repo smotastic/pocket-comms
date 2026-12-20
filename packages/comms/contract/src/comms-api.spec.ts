@@ -144,6 +144,8 @@ describe('CommsApi', () => {
       '/api/v1/settings/mission-bot-tokens',
       '/api/v1/settings/mission-bot-tokens/{host}',
       '/api/v1/settings/restart',
+      '/api/v1/settings/tool-tokens',
+      '/api/v1/settings/tool-tokens/{name}',
       '/api/v1/speech',
       '/api/v1/speech/transcriptions',
       '/api/v1/tasks',

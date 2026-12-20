@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from '@effect/vitest';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import {
+  AgentToolsInbound,
+  ForgeOutbound,
+  PlanetsOutbound,
+  RepositoriesOutbound,
   ActivityInbound,
   LogbookInbound,
   LogbookStoreError,
@@ -93,6 +99,7 @@ import { PushKeys, PushStoreError, PushSubscriptions } from '@smotastic/pocket-p
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
+import * as Redacted from 'effect/Redacted';
 import * as Stream from 'effect/Stream';
 import { HttpRouter, HttpServer } from 'effect/http';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -158,6 +165,8 @@ const accessLayer = AccessInbound.layer.pipe(
           unreadableBotTokens: [],
           buddyTokens: {},
           unreadableBuddyTokens: [],
+          toolTokens: {},
+          unreadableToolTokens: [],
           problem: undefined,
         }),
         changes: Stream.empty,
@@ -218,6 +227,7 @@ const serve = (
   instanceSettings: Partial<InstanceSettingsInbound['Service']> = {},
   currentWork: Partial<CurrentWorkInbound['Service']> = {},
   homeListener: Partial<HomeListenerInbound['Service']> = {},
+  agentTools: Partial<AgentToolsInbound['Service']> = {},
 ) => {
   const app = HttpRouter.toWebHandler(
     commsServerLayer({
@@ -253,6 +263,11 @@ const serve = (
           Layer.mock(InstanceSettingsInbound, instanceSettings),
           Layer.mock(CurrentWorkInbound, currentWork),
           Layer.mock(HomeListenerInbound, homeListener),
+          Layer.succeed(AgentToolsInbound, {
+            tools: [],
+            authorize: () => Effect.succeed(false),
+            ...agentTools,
+          }),
           accessLayer,
         ),
       ),
@@ -3529,6 +3544,54 @@ describe('the settings endpoints', () => {
     expect(revoked).toEqual(['m5']);
   });
 
+  it('lists, makes and revokes tool tokens; a made token is answered once', async () => {
+    const made: Array<string> = [];
+    const revoked: Array<string> = [];
+    const call = withSettings({
+      toolTokens: Effect.succeed({ names: [{ name: 'bridge', status: 'set' as const }] }),
+      makeToolToken: (name) =>
+        Effect.sync(() => {
+          made.push(name);
+          return { name, token: 'tool-secret' };
+        }),
+      revokeToolToken: (name) =>
+        Effect.sync(() => {
+          revoked.push(name);
+          return { names: [] };
+        }),
+    });
+    const listed = await call('/api/v1/settings/tool-tokens');
+    expect(listed.status).toBe(200);
+    expect(await listed.json()).toEqual({ names: [{ name: 'bridge', status: 'set' }] });
+    const posted = await call('/api/v1/settings/tool-tokens', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'pocket-bridge' }),
+    });
+    expect(posted.status).toBe(201);
+    expect(await posted.json()).toEqual({ name: 'pocket-bridge', token: 'tool-secret' });
+    expect(made).toEqual(['pocket-bridge']);
+    const deleted = await call('/api/v1/settings/tool-tokens/bridge', { method: 'DELETE' });
+    expect(deleted.status).toBe(200);
+    expect(revoked).toEqual(['bridge']);
+  });
+
+  it('names a tool token name that fails its check', async () => {
+    const call = withSettings({
+      makeToolToken: () =>
+        Effect.fail(
+          new InvalidInputError({ issues: [{ field: 'name', message: 'This name is in use.' }] }),
+        ),
+    });
+    const response = await call('/api/v1/settings/tool-tokens', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'bridge' }),
+    });
+    expect(response.status).toBe(422);
+    expect(JSON.stringify(await response.json())).toContain('name');
+  });
+
   it("answers the home listener's port and fingerprint (spec 070)", async () => {
     const call = serve(
       {},
@@ -3652,6 +3715,266 @@ describe('the settings endpoints', () => {
   it('needs the allowed login', async () => {
     const response = await withSettings({ read: Effect.succeed(view) })('/api/v1/settings', {
       login: null,
+    });
+    expect(response.status).toBe(403);
+  });
+});
+
+describe('the MCP server (spec 073)', () => {
+  const TOOL_TOKEN = 'tool-token-for-the-api-tests-000000';
+  const created: Array<{ readonly title: string; readonly body: string }> = [];
+  const toolTokens = new Map([['pocket-bridge', Redacted.make(TOOL_TOKEN)]]);
+
+  /** The fake ports of the real agent tools: the planets `app` (on Gitea) and `notes` (no forge). */
+  const ports = Layer.mergeAll(
+    Layer.mock(PlanetsOutbound, {
+      load: Effect.succeed(
+        Option.some({
+          planets: [
+            { name: 'app', autonomy: 'manual' as const },
+            { name: 'notes', autonomy: 'manual' as const },
+          ],
+        }),
+      ),
+    }),
+    Layer.mock(RepositoriesOutbound, {
+      named: (names) =>
+        Effect.succeed(
+          ['app', 'notes']
+            .filter((name) => names.includes(name))
+            .map((name) => ({ name, path: `/work/${name}` })),
+        ),
+      list: Effect.succeed([
+        { name: 'app', path: '/work/app' },
+        { name: 'notes', path: '/work/notes' },
+      ]),
+      originUrl: (planet) =>
+        Effect.succeed(planet.name === 'app' ? Option.some('gitea:owner/app.git') : Option.none()),
+    }),
+    Layer.mock(ForgeOutbound, {
+      repositoryOf: () =>
+        Effect.succeed({
+          _tag: 'Found' as const,
+          repository: {
+            forge: 'gitea' as const,
+            host: 'gitea',
+            owner: 'owner',
+            name: 'app',
+            url: 'http://gitea.test/owner/app',
+          },
+          user: 'smotastic',
+        }),
+      repositoryDescription: () => Effect.succeed(Option.some('Phone web app')),
+      createIssue: (_repository, issue) =>
+        Effect.sync(() => {
+          created.push(issue);
+          return {
+            number: created.length,
+            url: `http://gitea.test/owner/app/issues/${created.length}`,
+          };
+        }),
+    }),
+    Layer.succeed(InstanceSettingsOutbound, {
+      home: '/home/me',
+      current: Effect.sync(() => ({
+        values: {},
+        secrets: {},
+        unreadable: [],
+        botTokens: {},
+        unreadableBotTokens: [],
+        buddyTokens: {},
+        unreadableBuddyTokens: [],
+        toolTokens: Object.fromEntries(toolTokens),
+        unreadableToolTokens: [],
+        problem: undefined,
+      })),
+      changes: Stream.empty,
+      save: () => Effect.die('not used'),
+    }),
+  );
+
+  /** The real agent tools on the fake ports. */
+  const serveMcp = () =>
+    Effect.runSync(
+      AgentToolsInbound.pipe(Effect.provide(AgentToolsInbound.layer.pipe(Layer.provide(ports)))),
+    );
+
+  const callWith = () => {
+    const agentTools = serveMcp();
+    return serve(
+      {},
+      undefined,
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      agentTools,
+    );
+  };
+
+  const connect = async (call: ReturnType<typeof callWith>, token: string) => {
+    const client = new Client({ name: 'pocket-bridge-test', version: '1.0.0' });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL('http://mini.tail5e6d.ts.net/mcp'), {
+        fetch: (input, init) =>
+          call(new URL(input instanceof URL ? input.href : String(input)).pathname, {
+            ...init,
+            login: null,
+            host: 'mini.tail5e6d.ts.net',
+          }),
+        requestInit: { headers: { authorization: `Bearer ${token}` } },
+      }),
+    );
+    return client;
+  };
+
+  const tools = (headers: Record<string, string>) => ({
+    method: 'POST',
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-06-18',
+        capabilities: {},
+        clientInfo: { name: 'test', version: '1.0.0' },
+      },
+    }),
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      ...headers,
+    },
+  });
+
+  it('lists both tools and creates an issue on a test planet with a tool token', async () => {
+    created.length = 0;
+    const call = callWith();
+    const client = await connect(call, TOOL_TOKEN);
+
+    const listed = await client.listTools();
+    expect(listed.tools.map((tool) => tool.name)).toEqual(['list_planets', 'create_issue']);
+
+    const planets = await client.callTool({ name: 'list_planets', arguments: {} });
+    expect(planets.structuredContent).toEqual({
+      planets: [{ name: 'app', description: 'Phone web app' }],
+    });
+
+    const issue = await client.callTool({
+      name: 'create_issue',
+      arguments: { planet: 'app', title: 'Capture ideas by voice', body: 'From pocket-bridge.' },
+    });
+    expect(issue.isError).not.toBe(true);
+    expect(issue.structuredContent).toEqual({
+      number: 1,
+      url: 'http://gitea.test/owner/app/issues/1',
+    });
+    expect(created).toEqual([{ title: 'Capture ideas by voice', body: 'From pocket-bridge.' }]);
+
+    const refused = await client.callTool({
+      name: 'create_issue',
+      arguments: { planet: 'notes', title: 'An idea', body: '' },
+    });
+    expect(refused.isError).toBe(true);
+    expect(created).toHaveLength(1);
+    await client.close();
+  });
+
+  it('refuses a request without a tool token, or with a wrong or revoked one', async () => {
+    const call = callWith();
+    for (const authorization of [undefined, 'Bearer wrong-token', 'Bearer access-token']) {
+      const response = await call('/mcp', {
+        ...tools(authorization === undefined ? {} : { authorization }),
+        login: null,
+        host: 'mini.tail5e6d.ts.net',
+      });
+      expect(response.status).toBe(401);
+    }
+    toolTokens.delete('pocket-bridge');
+    const revoked = await call('/mcp', {
+      ...tools({ authorization: `Bearer ${TOOL_TOKEN}` }),
+      login: null,
+      host: 'mini.tail5e6d.ts.net',
+    });
+    expect(revoked.status).toBe(401);
+    toolTokens.set('pocket-bridge', Redacted.make(TOOL_TOKEN));
+  });
+
+  it("does not open /mcp with the owner's access", async () => {
+    const call = callWith();
+    const tailnet = await call('/mcp', tools({}));
+    expect(tailnet.status).toBe(401);
+    const local = await call('/mcp', {
+      ...tools({ authorization: 'Bearer access-token' }),
+      login: null,
+      host: '127.0.0.1:4410',
+    });
+    expect(local.status).toBe(401);
+  });
+
+  it('answers no other method on /mcp without a tool token, also with the web app', async () => {
+    const web = mkdtempSync(join(tmpdir(), 'comms-web-'));
+    writeFileSync(join(web, 'index.html'), '<!doctype html><title>app</title>');
+    const agentTools = serveMcp();
+    const call = serve(
+      {},
+      web,
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      agentTools,
+    );
+    for (const method of ['GET', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
+      const response = await call('/mcp', { method, login: null, host: 'mini.tail5e6d.ts.net' });
+      expect([401, 405]).toContain(response.status);
+    }
+  });
+
+  it('opens no other route with a tool token', async () => {
+    const call = callWith();
+    const response = await call('/api/v1/planets', {
+      headers: { authorization: `Bearer ${TOOL_TOKEN}` },
+      login: null,
+      host: 'mini.tail5e6d.ts.net',
     });
     expect(response.status).toBe(403);
   });

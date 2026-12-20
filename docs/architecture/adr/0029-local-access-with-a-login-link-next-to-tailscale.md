@@ -1,6 +1,6 @@
 # ADR 0029 — Local access with a login link, next to Tailscale
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by ADR 0034: `/mcp` takes only tool tokens)
 - **Date:** 2026-12-07
 - **Related:** ADR 0025; ADR 0028; spec 058 (`pocket-comms/058-settings-in-the-app` in the flight
   archive)

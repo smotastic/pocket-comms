@@ -48,6 +48,8 @@ describe('the instance settings file store', () => {
         unreadableBotTokens: [],
         buddyTokens: {},
         unreadableBuddyTokens: [],
+        toolTokens: {},
+        unreadableToolTokens: [],
         problem: undefined,
       });
       expect(statSync(path).mode & 0o777).toBe(0o700);
@@ -343,6 +345,51 @@ describe('the buddy tokens (spec 070)', () => {
         buddyTokens: { 'Bad Name': Redacted.make('a') },
       });
       expect(saved.buddyTokens).toEqual({});
+    }),
+  );
+});
+
+describe('the tool tokens', () => {
+  it.effect('keeps a token per name, sealed, and revokes one saved as null', () =>
+    Effect.gen(function* () {
+      const path = folder();
+      const settings = yield* store(path);
+      yield* settings.save({
+        toolTokens: { 'pocket-bridge': Redacted.make('tool-secret'), old: Redacted.make('b') },
+      });
+      const saved = yield* settings.save({ toolTokens: { old: null } });
+      expect(Object.keys(saved.toolTokens)).toEqual(['pocket-bridge']);
+      expect(saved.buddyTokens).toEqual({});
+      expect(saved.botTokens).toEqual({});
+
+      const again = yield* (yield* store(path)).current;
+      expect(secretOf(again.toolTokens['pocket-bridge'])).toBe('tool-secret');
+      for (const text of filesOf(path)) expect(text).not.toContain('tool-secret');
+      expect(readFileSync(join(path, 'secrets.json'), 'utf-8')).toContain(
+        'toolToken@pocket-bridge',
+      );
+    }),
+  );
+
+  it.effect('marks a token unreadable when the settings key is lost', () =>
+    Effect.gen(function* () {
+      const path = folder();
+      yield* (yield* store(path)).save({ toolTokens: { bridge: Redacted.make('a') } });
+      rmSync(join(path, 'settings.key'));
+      expect(yield* (yield* store(path)).current).toMatchObject({
+        toolTokens: {},
+        unreadableToolTokens: ['bridge'],
+      });
+    }),
+  );
+
+  it.effect('ignores a change with a bad name', () =>
+    Effect.gen(function* () {
+      const path = folder();
+      const saved = yield* (yield* store(path)).save({
+        toolTokens: { 'Bad Name': Redacted.make('a') },
+      });
+      expect(saved.toolTokens).toEqual({});
     }),
   );
 });

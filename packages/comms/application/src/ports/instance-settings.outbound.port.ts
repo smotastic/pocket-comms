@@ -21,6 +21,10 @@ export interface StoredInstanceSettings {
   readonly buddyTokens: Readonly<Record<string, Redacted.Redacted<string>>>;
   /** The names of the buddy tokens that are kept but do not decrypt. */
   readonly unreadableBuddyTokens: ReadonlyArray<string>;
+  /** The tool tokens that decrypt, by name: an outside agent's server sends one to /mcp. */
+  readonly toolTokens: Readonly<Record<string, Redacted.Redacted<string>>>;
+  /** The names of the tool tokens that are kept but do not decrypt. */
+  readonly unreadableToolTokens: ReadonlyArray<string>;
   /** Why the settings file does not read, when it does not; its settings then use the defaults. */
   readonly problem: string | undefined;
 }
@@ -33,6 +37,8 @@ export interface InstanceSettingsChange {
   readonly botTokens?: Readonly<Record<string, Redacted.Redacted<string> | null>>;
   /** Buddy tokens by name, already validated: a token sets one, `null` revokes it (spec 070). */
   readonly buddyTokens?: Readonly<Record<string, Redacted.Redacted<string> | null>>;
+  /** Tool tokens by name, already validated: a token sets one, `null` revokes it. */
+  readonly toolTokens?: Readonly<Record<string, Redacted.Redacted<string> | null>>;
 }
 
 /** The instance's settings, kept across restarts; adapters follow `changes` to apply them live. */

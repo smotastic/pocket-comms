@@ -79,6 +79,9 @@ const GitlabIssue = Schema.Struct({
 const decodeIssue = Schema.decodeUnknownEffect(GitlabIssue);
 const decodeIssues = Schema.decodeUnknownEffect(Schema.Array(GitlabIssue));
 const decodeProject = Schema.decodeUnknownEffect(Schema.Struct({ default_branch: NullableString }));
+const decodeDescription = Schema.decodeUnknownEffect(
+  Schema.Struct({ description: NullableString }),
+);
 const decodeTree = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ name: Schema.String })));
 const decodeFile = Schema.decodeUnknownEffect(Schema.Struct({ file_name: Schema.String }));
 const decodePipelines = Schema.decodeUnknownEffect(
@@ -259,6 +262,17 @@ export const makeGitlab = ({
       // An empty project has no default branch yet.
       return Option.fromNullishOr(decoded.default_branch);
     }).pipe(Effect.withSpan('GitLab.defaultBranch'));
+
+  /** The repository's description on the forge; none when it is empty or cannot be read. */
+  const repositoryDescription = (repository: ForgeRepository) =>
+    Effect.gen(function* () {
+      const c = yield* connect(repository.host);
+      const answer = yield* get(c, projectPath(repository));
+      if (answer === undefined) return Option.none<string>();
+      const decoded = yield* decodeDescription(answer).pipe(Effect.mapError(unknownShape));
+      const description = decoded.description?.trim() ?? '';
+      return description === '' ? Option.none<string>() : Option.some(description);
+    }).pipe(Effect.withSpan('GitLab.repositoryDescription'));
 
   const fileText = (repository: ForgeRepository, ref: string, path: string) =>
     Effect.gen(function* () {
@@ -567,6 +581,7 @@ export const makeGitlab = ({
 
   return {
     defaultBranch,
+    repositoryDescription,
     fileText,
     entryNames,
     pushRuns,

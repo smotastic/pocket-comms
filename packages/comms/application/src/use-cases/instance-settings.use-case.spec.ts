@@ -27,6 +27,8 @@ const setup = (
     unreadableBotTokens: [],
     buddyTokens: {},
     unreadableBuddyTokens: [],
+    toolTokens: {},
+    unreadableToolTokens: [],
     problem: undefined,
     ...initial,
   };
@@ -59,7 +61,20 @@ const setup = (
           if (value === null) delete buddyTokens[name];
           else buddyTokens[name] = value;
         }
-        stored = { ...stored, values, secrets, botTokens, buddyTokens, problem: undefined };
+        const toolTokens: Record<string, Redacted.Redacted<string>> = { ...stored.toolTokens };
+        for (const [name, value] of Object.entries(change.toolTokens ?? {})) {
+          if (value === null) delete toolTokens[name];
+          else toolTokens[name] = value;
+        }
+        stored = {
+          ...stored,
+          values,
+          secrets,
+          botTokens,
+          buddyTokens,
+          toolTokens,
+          problem: undefined,
+        };
         return stored;
       }),
   });
@@ -276,6 +291,64 @@ describe('InstanceSettingsInbound', () => {
       return Effect.gen(function* () {
         const listed = yield* (yield* InstanceSettingsInbound).revokeBuddyToken('m5');
         expect(saved[0]?.buddyTokens).toEqual({ m5: null });
+        expect(listed.names).toEqual([]);
+      }).pipe(Effect.provide(layer));
+    });
+  });
+
+  describe('tool tokens', () => {
+    it.effect('makes a token, shows it once and keeps it only sealed by its name', () => {
+      const { layer, saved } = setup({ unreadableToolTokens: ['old'] });
+      return Effect.gen(function* () {
+        const inbound = yield* InstanceSettingsInbound;
+        const made = yield* inbound.makeToolToken(' pocket-bridge ');
+        expect(made.name).toBe('pocket-bridge');
+        expect(made.token).toMatch(/^[A-Za-z0-9_-]{43}$/u);
+        const kept = saved[0]?.toolTokens?.['pocket-bridge'];
+        expect(kept === null || kept === undefined ? undefined : Redacted.value(kept)).toBe(
+          made.token,
+        );
+        expect(saved[0]?.buddyTokens).toBeUndefined();
+        const listed = yield* inbound.toolTokens;
+        expect(listed).toEqual({
+          names: [
+            { name: 'old', status: 'unreadable' },
+            { name: 'pocket-bridge', status: 'set' },
+          ],
+        });
+        expect(JSON.stringify(listed)).not.toContain(made.token);
+      }).pipe(Effect.provide(layer));
+    });
+
+    it.effect('makes a new token each time', () => {
+      const { layer } = setup();
+      return Effect.gen(function* () {
+        const inbound = yield* InstanceSettingsInbound;
+        const a = yield* inbound.makeToolToken('a');
+        const b = yield* inbound.makeToolToken('b');
+        expect(a.token).not.toBe(b.token);
+      }).pipe(Effect.provide(layer));
+    });
+
+    it.effect('refuses a bad name or a name in use, and keeps nothing', () => {
+      const { layer, saved } = setup({ toolTokens: { bridge: Redacted.make('x') } });
+      return Effect.gen(function* () {
+        const inbound = yield* InstanceSettingsInbound;
+        const bad = yield* inbound.makeToolToken('Bad Name').pipe(Effect.flip);
+        const taken = yield* inbound.makeToolToken('bridge').pipe(Effect.flip);
+        expect(bad._tag === 'InvalidInputError' ? bad.issues[0]?.field : bad._tag).toBe('name');
+        expect(taken._tag === 'InvalidInputError' ? taken.issues[0]?.message : taken._tag).toMatch(
+          /in use/u,
+        );
+        expect(saved).toEqual([]);
+      }).pipe(Effect.provide(layer));
+    });
+
+    it.effect('revokes a token by its name', () => {
+      const { layer, saved } = setup({ toolTokens: { bridge: Redacted.make('x') } });
+      return Effect.gen(function* () {
+        const listed = yield* (yield* InstanceSettingsInbound).revokeToolToken('bridge');
+        expect(saved[0]?.toolTokens).toEqual({ bridge: null });
         expect(listed.names).toEqual([]);
       }).pipe(Effect.provide(layer));
     });

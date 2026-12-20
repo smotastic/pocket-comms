@@ -30,6 +30,7 @@ import { speechHandlers } from './speech.handlers.js';
 import { taskStartsHandlers } from './task-starts.handlers.js';
 import { alertsHandlers, todosHandlers } from './todos.handlers.js';
 import { memoryHandlers } from './memory.handlers.js';
+import { mcpLayer } from './mcp.js';
 import { webAppLayer } from './web-app.js';
 
 export interface CommsServerOptions<E, R> {
@@ -78,7 +79,8 @@ export const commsApiLayer = () =>
 
 /**
  * Every route of the server behind the access guard (ADR 0029), and `/login`: the API, its document and browser UI at
- * `/docs`, the health routes and, when built, the web app.
+ * `/docs`, the health routes and, when built, the web app; and the MCP server at `/mcp` behind its
+ * tool token (spec 073).
  */
 export const commsServerLayer = <E, R>({
   readiness,
@@ -93,6 +95,7 @@ export const commsServerLayer = <E, R>({
     imageSweepLayer,
     pushWatchLayer,
     webDist === undefined ? Layer.empty : webAppLayer(webDist),
+    mcpLayer(version),
     accessGuard,
     bodyLimit,
   );

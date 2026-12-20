@@ -49,6 +49,7 @@ import {
   type InstanceSettingsView,
   type MissionBotTokensView,
   type BuddyTokensView,
+  type ToolTokensView,
   type HomeListenerView,
   type InstanceSettingsChangeView,
   type MemoryCoreSettingsView,
@@ -183,6 +184,7 @@ export interface FakeState {
   instanceSettings: InstanceSettingsView;
   missionBotTokens: MissionBotTokensView;
   buddyTokens: BuddyTokensView;
+  toolTokens: ToolTokensView;
   homeListener: HomeListenerView;
   changeInstanceSettingsFailure?: RequestError;
   changeModelFailure?: RequestError;
@@ -259,6 +261,7 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
       status: { state: 'none' },
     },
     buddyTokens: { names: [{ name: 'm5-stopwatch', status: 'set' }] },
+    toolTokens: { names: [{ name: 'pocket-bridge', status: 'set' }] },
     homeListener: { on: true, port: 4431, fingerprint: 'AB:CD:EF' },
     missionBotTokens: {
       hosts: [
@@ -419,6 +422,8 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     removedBotTokens: [] as Array<string>,
     madeBuddyTokens: [] as Array<string>,
     revokedBuddyTokens: [] as Array<string>,
+    madeToolTokens: [] as Array<string>,
+    revokedToolTokens: [] as Array<string>,
     changedModels: [] as Array<[string, string]>,
     usageSince: [] as Array<number>,
   };
@@ -819,6 +824,23 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
         names: state.buddyTokens.names.filter((entry) => entry.name !== name),
       };
       return state.buddyTokens;
+    },
+    toolTokens: async () => state.toolTokens,
+    makeToolToken: async (name) => {
+      calls.madeToolTokens.push(name);
+      state.toolTokens = {
+        names: [...state.toolTokens.names, { name, status: 'set' as const }].sort((a, b) =>
+          a.name.localeCompare(b.name),
+        ),
+      };
+      return { name, token: 'new-tool-secret' };
+    },
+    revokeToolToken: async (name) => {
+      calls.revokedToolTokens.push(name);
+      state.toolTokens = {
+        names: state.toolTokens.names.filter((entry) => entry.name !== name),
+      };
+      return state.toolTokens;
     },
     memoryCoreSettings: async () => state.memoryCoreSettings,
     saveMemoryCoreSettings: async (setting) => {

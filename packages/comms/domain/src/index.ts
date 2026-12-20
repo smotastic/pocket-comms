@@ -527,6 +527,7 @@ export {
   validateBuddyTokenName,
   validateVoiceMessageId,
 } from './pocket-buddy.js';
+export { TOOL_TOKEN_PREFIX, toolTokenNameOf, validateToolTokenName } from './tool-token.js';
 export {
   firmwareBoardOf,
   MAX_FIRMWARE_BYTES,

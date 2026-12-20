@@ -47,6 +47,8 @@ import {
   type MissionBotTokensView as MissionBotTokensSchema,
   type BuddyTokensView as BuddyTokensSchema,
   type MadeBuddyToken,
+  type ToolTokensView as ToolTokensSchema,
+  type MadeToolToken,
   type HomeListenerView as HomeListenerSchema,
   type MemoryCoreSettings,
   type ModelSettings,
@@ -132,6 +134,10 @@ export type MissionBotTokensView = typeof MissionBotTokensSchema.Type;
 export type BuddyTokensView = typeof BuddyTokensSchema.Type;
 /** A new buddy token, shown once. */
 export type MadeBuddyTokenView = typeof MadeBuddyToken.Type;
+/** The tool tokens by name; never a token. */
+export type ToolTokensView = typeof ToolTokensSchema.Type;
+/** A new tool token, shown once. */
+export type MadeToolTokenView = typeof MadeToolToken.Type;
 /** The home listener: on or off, its port and certificate fingerprint. */
 export type HomeListenerView = typeof HomeListenerSchema.Type;
 export type ModelChoiceView = ModelSettingsView['claude'];
@@ -318,6 +324,10 @@ export interface CommsClient {
   readonly buddyTokens: () => Promise<BuddyTokensView>;
   readonly makeBuddyToken: (name: string) => Promise<MadeBuddyTokenView>;
   readonly revokeBuddyToken: (name: string) => Promise<BuddyTokensView>;
+  /** The tool tokens an outside agent's server sends to /mcp, each only by its status. */
+  readonly toolTokens: () => Promise<ToolTokensView>;
+  readonly makeToolToken: (name: string) => Promise<MadeToolTokenView>;
+  readonly revokeToolToken: (name: string) => Promise<ToolTokensView>;
   /** Sends `/model <model>` to an idle or done agent; an `agent-busy` problem says why not. */
   readonly changeModel: (ref: string, model: string) => Promise<void>;
   /** The agent's model and usage over its conversation. */
@@ -660,6 +670,9 @@ export const makeCommsClient = (baseUrl: string): CommsClient => {
     buddyTokens: () => run((api) => api.settings.buddyTokens()),
     makeBuddyToken: (name) => run((api) => api.settings.makeBuddyToken({ payload: { name } })),
     revokeBuddyToken: (name) => run((api) => api.settings.revokeBuddyToken({ params: { name } })),
+    toolTokens: () => run((api) => api.settings.toolTokens()),
+    makeToolToken: (name) => run((api) => api.settings.makeToolToken({ payload: { name } })),
+    revokeToolToken: (name) => run((api) => api.settings.revokeToolToken({ params: { name } })),
     changeModel: (ref, model) =>
       run((api) => api.models.change({ ...agent(ref), payload: { model } })).then(() => undefined),
     agentUsage: (ref) => run((api) => api.usage.agent(agent(ref))),

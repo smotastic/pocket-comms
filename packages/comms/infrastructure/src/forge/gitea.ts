@@ -175,6 +175,9 @@ const decodeLabel = Schema.decodeUnknownEffect(GiteaLabel);
 const decodeRepository = Schema.decodeUnknownEffect(
   Schema.Struct({ default_branch: Schema.String }),
 );
+const decodeDescription = Schema.decodeUnknownEffect(
+  Schema.Struct({ description: Schema.optional(Schema.NullOr(Schema.String)) }),
+);
 const GiteaEntry = Schema.Struct({ name: Schema.String });
 const decodeEntries = Schema.decodeUnknownEffect(
   Schema.Union([Schema.Array(GiteaEntry), GiteaEntry]),
@@ -316,6 +319,17 @@ export const makeGitea = ({
       const decoded = yield* decodeRepository(answer).pipe(Effect.mapError(unknownShape));
       return Option.some(decoded.default_branch);
     }).pipe(Effect.withSpan('Gitea.defaultBranch'));
+
+  /** The repository's description on the forge; none when it is empty or cannot be read. */
+  const repositoryDescription = (repository: ForgeRepository) =>
+    Effect.gen(function* () {
+      const c = yield* connect(repository.host);
+      const answer = yield* get(c, repositoryPath(repository));
+      if (answer === undefined) return Option.none<string>();
+      const decoded = yield* decodeDescription(answer).pipe(Effect.mapError(unknownShape));
+      const description = decoded.description?.trim() ?? '';
+      return description === '' ? Option.none<string>() : Option.some(description);
+    }).pipe(Effect.withSpan('Gitea.repositoryDescription'));
 
   const fileText = (repository: ForgeRepository, ref: string, path: string) =>
     Effect.gen(function* () {
@@ -733,6 +747,7 @@ export const makeGitea = ({
 
   return {
     defaultBranch,
+    repositoryDescription,
     fileText,
     entryNames,
     pushRuns,

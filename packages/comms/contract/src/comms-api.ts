@@ -4402,6 +4402,54 @@ export const MadeBuddyToken = Schema.Struct({
   }),
 }).annotate({ identifier: 'MadeBuddyToken', description: 'A new buddy token, shown once.' });
 
+// --- The tool tokens of outside agents' servers ---
+
+const ToolTokenNameParam = Schema.String.check(Schema.isMaxLength(40)).annotate({
+  description: 'The name of a tool token, such as `pocket-bridge`.',
+  examples: ['pocket-bridge'],
+});
+
+export const ToolTokenView = Schema.Struct({
+  name: Schema.String.annotate({
+    description: 'The name the owner gave the token.',
+    examples: ['pocket-bridge'],
+  }),
+  status: Schema.Literals(['set', 'unreadable']).annotate({
+    description: '`set`, or `unreadable` when it does not decrypt.',
+    examples: ['set'],
+  }),
+}).annotate({ identifier: 'ToolTokenView', description: 'A tool token; never the token.' });
+
+export const ToolTokensView = Schema.Struct({
+  names: Schema.Array(ToolTokenView).annotate({
+    description: 'Every tool token, sorted by name.',
+    examples: [[{ name: 'pocket-bridge', status: 'set' }]],
+  }),
+}).annotate({
+  identifier: 'ToolTokensView',
+  description:
+    "The tool tokens an outside agent's server, such as pocket-bridge, can send to the MCP server at /mcp.",
+});
+
+export const ToolTokenRequest = Schema.Struct({
+  name: Schema.String.check(Schema.isMaxLength(100)).annotate({
+    description: 'The name of the new token: 1 to 40 lowercase letters, digits or dashes.',
+    examples: ['pocket-bridge'],
+  }),
+}).annotate({ identifier: 'ToolTokenRequest', description: 'A new tool token by its name.' });
+
+export const MadeToolToken = Schema.Struct({
+  name: Schema.String.annotate({
+    description: 'The name of the token.',
+    examples: ['pocket-bridge'],
+  }),
+  token: Schema.String.annotate({
+    description:
+      "The token, shown this once; the outside agent's server sends it as a bearer token to /mcp.",
+    examples: ['…'],
+  }),
+}).annotate({ identifier: 'MadeToolToken', description: 'A new tool token, shown once.' });
+
 export const HomeListenerView = Schema.Struct({
   on: Schema.Boolean.annotate({
     description: 'Whether the home listener port is set; the server opens it after a restart.',
@@ -4544,6 +4592,37 @@ const settings = HttpApiGroup.make('settings')
         summary: 'Revoke a buddy token',
         description:
           'Removes the token, so the home listener refuses it at once, and answers the list. `422` when the name fails its check. `503` when the settings folder cannot be written.',
+      }),
+    ),
+    HttpApiEndpoint.get('toolTokens', '/settings/tool-tokens', {
+      success: ToolTokensView,
+      error: Problems.ServiceUnavailable,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'List the tool tokens',
+        description: 'Each tool token by its name and status; never a token.',
+      }),
+    ),
+    HttpApiEndpoint.post('makeToolToken', '/settings/tool-tokens', {
+      payload: ToolTokenRequest,
+      success: MadeToolToken.pipe(HttpApiSchema.status(201)),
+      error: [Problems.Validation, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Make a tool token',
+        description:
+          "Makes a token for an outside agent's server, keeps it sealed in the settings folder and answers it this once. `422` when the name fails its check or is in use. `503` when the settings folder cannot be written.",
+      }),
+    ),
+    HttpApiEndpoint.delete('revokeToolToken', '/settings/tool-tokens/:name', {
+      params: { name: ToolTokenNameParam },
+      success: ToolTokensView,
+      error: [Problems.Validation, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Revoke a tool token',
+        description:
+          'Removes the token, so the MCP server refuses it at once, and answers the list. `422` when the name fails its check. `503` when the settings folder cannot be written.',
       }),
     ),
     HttpApiEndpoint.post('restart', '/settings/restart', {

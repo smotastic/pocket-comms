@@ -114,6 +114,26 @@ describe('GitLab through glab', () => {
     }),
   );
 
+  it.effect("reads a project's description, and none when it is empty or unreadable", () =>
+    Effect.gen(function* () {
+      const { gitlab } = fakeGitlab((_method, path) =>
+        path === PROJECT
+          ? { status: 200, body: { default_branch: 'main', description: 'An app' } }
+          : { status: 404 },
+      );
+
+      expect(yield* gitlab.repositoryDescription(REPOSITORY)).toEqual(Option.some('An app'));
+      expect(yield* gitlab.repositoryDescription({ ...REPOSITORY, name: 'gone' })).toEqual(
+        Option.none(),
+      );
+      const { gitlab: bare } = fakeGitlab(() => ({
+        status: 200,
+        body: { default_branch: null, description: null },
+      }));
+      expect(yield* bare.repositoryDescription(REPOSITORY)).toEqual(Option.none());
+    }),
+  );
+
   it.effect('has no default branch for an empty project', () =>
     Effect.gen(function* () {
       const { gitlab } = fakeGitlab(() => ({ status: 200, body: { default_branch: null } }));
