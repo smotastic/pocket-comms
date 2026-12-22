@@ -326,6 +326,9 @@ export const Conversation = ({
   const failure = prompt.error ?? keys.error ?? typed.error;
   // The keys wait for a send too, so an Enter can never overtake the text it should submit.
   const sending = prompt.isPending || typed.isPending;
+  // hc holds a prompt until the terminal is quiet, up to a minute after the last key pressed there
+  // (also the keys of an answer), so a prompt that still waits says why the field stays locked.
+  const promptWaits = useSlow(prompt.isPending);
   const sendPrompt = (send: Send, imageIds: ReadonlyArray<string>) => {
     keys.reset();
     typed.reset();
@@ -496,6 +499,14 @@ export const Conversation = ({
       footer={
         <Stack gap="xs">
           {failure === null ? null : <Alert>{failure.message}</Alert>}
+          {promptWaits ? (
+            <div role="status">
+              <Text tone="muted">
+                Waiting until the agent's terminal is free. The message goes in by itself, within
+                about a minute.
+              </Text>
+            </div>
+          ) : null}
           {images.notice === undefined ? null : <Alert>{images.notice}</Alert>}
           {voice.notice === undefined ? null : (
             <Alert tone={voiceNotice(voice.notice).tone}>{voiceNotice(voice.notice).text}</Alert>
@@ -670,4 +681,21 @@ export const Conversation = ({
       )}
     </DockedPage>
   );
+};
+
+// How long a send runs before the conversation says that it still waits.
+const SLOW_SEND_MS = 3000;
+
+/** Whether `pending` has been true for `SLOW_SEND_MS` without a break. */
+const useSlow = (pending: boolean) => {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!pending) {
+      setSlow(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlow(true), SLOW_SEND_MS);
+    return () => clearTimeout(timer);
+  }, [pending]);
+  return slow;
 };

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { TerminalScreen } from '@smotastic/pocket-design';
 import { axeViolations } from '@smotastic/pocket-design/testing';
 import { RequestError, type AgentView, type ConversationView } from './comms-client.js';
@@ -155,6 +155,29 @@ describe('the conversation', () => {
 
     await waitFor(() => expect(fake.calls.prompts).toEqual([['kirk', 'Run the tests']]));
     await waitFor(() => expect((box as HTMLTextAreaElement).value).toBe(''));
+  });
+
+  it('says why a prompt still waits after a few seconds, until it arrives', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const fake = open(fakeAgent({ status: 'idle' }));
+      let release: () => void = () => undefined;
+      fake.state.promptGate = new Promise((resolve) => (release = resolve));
+      const box = await screen.findByRole('textbox', { name: 'Message' });
+
+      await userEvent.type(box, 'Hello{Enter}');
+      expect(screen.queryByText(/terminal is free/)).toBeNull();
+
+      act(() => void vi.advanceTimersByTime(3000));
+      expect(
+        (await screen.findByText(/terminal is free/)).closest('[role="status"]'),
+      ).not.toBeNull();
+
+      act(() => release());
+      await waitFor(() => expect(screen.queryByText(/terminal is free/)).toBeNull());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps the draft and says why when a prompt fails', async () => {
