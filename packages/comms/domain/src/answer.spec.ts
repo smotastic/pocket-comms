@@ -1,6 +1,13 @@
 import { describe, expect, it } from '@effect/vitest';
 import * as Result from 'effect/Result';
-import { answerExcerpt, answerSteps, chatKeys, showsDialogRows, showsQuestion } from './answer.js';
+import {
+  answerExcerpt,
+  answerSteps,
+  chatKeys,
+  dialogLook,
+  showsDialogRows,
+  showsQuestion,
+} from './answer.js';
 import { InvalidInputError } from './errors.js';
 import type { Question } from './conversation.js';
 
@@ -457,6 +464,171 @@ describe('showsDialogRows', () => {
 
   it('refuses a numbered Chat about this for a question with previews', () => {
     expect(showsDialogRows(singleDialog.join('\n'), [withPreviews])).toBe(false);
+  });
+});
+
+// As Claude Code v2.1.355 draws and answers them.
+describe('the Ask dialog', () => {
+  const three = single('Pick a colour?', 'Red', 'Green', 'Blue');
+  const sizes = multiple('Pick sizes?', 'Small', 'Large');
+  const rule = '────────────────────────';
+  const footer = '  ↑/↓ to navigate · enter to select · esc to cancel';
+  const colourRows = [
+    '  ❯ 1. Red',
+    '       Choose red.',
+    '    2. Green',
+    '    3. Blue',
+    '    4. Type something else',
+  ];
+  const sizeRows = [
+    '  ❯ 1. [ ] Small',
+    '           Choose small.',
+    '    2. [ ] Large',
+    '    3. [ ] Type something else',
+    '       Submit',
+  ];
+  const drawn = (...lines: ReadonlyArray<string>) => [rule, ...lines, '', footer].join('\n');
+  const colourDialog = drawn('  Ask · Colour', '', '  Pick a colour?', ...colourRows);
+  const sizeDialog = drawn('  Ask · Size', '', '  Pick sizes?', ...sizeRows);
+  const bothDialog = drawn('  Ask  Colour   Size   Submit', '  Pick a colour?', ...colourRows);
+
+  it.each<[string, string, ReadonlyArray<Question>]>([
+    ['a lone single choice', colourDialog, [three]],
+    ['a lone multiple choice', sizeDialog, [sizes]],
+    ['the first of two questions', bothDialog, [three, sizes]],
+  ])('finds %s with its rows', (_, screen, questions) => {
+    expect(showsQuestion(screen, questions)).toBe(true);
+    expect(dialogLook(screen, questions)).toBe('ask');
+    expect(showsDialogRows(screen, questions)).toBe(true);
+  });
+
+  it('reads through the colours of the screen', () => {
+    const screen = drawn(
+      '  \u001b[1mAsk\u001b[0m\u001b[2m · \u001b[0mColour',
+      '  Pick a colour?',
+      ...colourRows,
+    );
+
+    expect(showsQuestion(screen, [three])).toBe(true);
+    expect(dialogLook(screen, [three])).toBe('ask');
+  });
+
+  it('finds a question behind its bar', () => {
+    const question = single('Can you push the tag?\n\n! git push origin v1', 'Yes', 'No');
+    const screen = drawn(
+      '  Ask · Release tag',
+      '',
+      '  │ Can you push the',
+      '  │ tag?',
+      '  │',
+      '  │ ! git push origin v1',
+      '  ❯ 1. Yes',
+      '    2. No',
+      '    3. Type something else',
+    );
+
+    expect(showsQuestion(screen, [question])).toBe(true);
+  });
+
+  it('finds a question taller than the screen by its end and its rows', () => {
+    const question = single('Is this right?\n\n1. One photo.\n\nDONE WHEN: tests.', 'Yes', 'No');
+    const screen = [
+      '  │ 1. One photo.',
+      '  │',
+      '  │ DONE WHEN: tests.',
+      '  ❯ 1. Yes',
+      '    2. No',
+      '    3. Type something else',
+      ' ↑ 21 more lines',
+      footer,
+    ].join('\n');
+
+    expect(showsQuestion(screen, [question])).toBe(true);
+    expect(dialogLook(screen, [question])).toBe('ask');
+  });
+
+  it('refuses a dialog with an answered tab', () => {
+    const screen = drawn('  Ask  Colour ✔   Size   Submit', '  Pick a colour?', ...colourRows);
+
+    expect(showsQuestion(screen, [three, sizes])).toBe(false);
+  });
+
+  it('refuses a lone multiple choice with a checked option, which has no tab to show it', () => {
+    expect(showsQuestion(sizeDialog.replace('1. [ ]', '1. [✔]'), [sizes])).toBe(false);
+  });
+
+  it('takes a checked line of the question itself as its text', () => {
+    const question = single('Progress:\n1. [✔] Build\nGo on?', 'Yes');
+    const screen = drawn(
+      '  Ask · Progress',
+      '  Progress:',
+      '  1. [✔] Build',
+      '  Go on?',
+      '  ❯ 1. Yes',
+      '    2. Type something else',
+    );
+
+    expect(showsQuestion(screen, [question])).toBe(true);
+  });
+
+  it('knows a lone multiple choice whose heading is off the screen by its own-answer row', () => {
+    const screen = ['  Pick sizes?', ...sizeRows, ' ↑ 21 more lines', footer].join('\n');
+
+    expect(dialogLook(screen, [sizes])).toBe('ask');
+  });
+
+  it('refuses the review of the answers', () => {
+    const screen = drawn(
+      '  Ask  Colour ✔   Size ✔   Submit',
+      '  Colour:  Green',
+      '  Size:    Small',
+      '  ❯ 1. Submit answers',
+      '    2. Cancel',
+    );
+
+    expect(showsQuestion(screen, [three, sizes])).toBe(false);
+  });
+
+  it('refuses rows at other digits than the question puts them', () => {
+    expect(showsDialogRows(colourDialog, [color])).toBe(false);
+  });
+
+  it('tells the dialog with Chat about this apart', () => {
+    const screen = [' ☐ Colour', 'Pick a colour?', '❯ 1. Red', '  4. Type something.'].join('\n');
+
+    expect(dialogLook(screen, [three])).toBe('chat');
+  });
+
+  it('submits a lone multiple choice with Enter on Submit, without a review', () => {
+    expect(answerSteps([sizes], [[0, 1]], [], 'ask')).toEqual(
+      Result.succeed([{ keys: ['1', '2', 'right', 'enter'] }]),
+    );
+  });
+
+  it('submits a lone multiple choice with an own answer without a review', () => {
+    expect(answerSteps([sizes], [[1]], ['Medium'], 'ask')).toEqual(
+      Result.succeed([
+        { keys: ['2', 'down', 'down'] },
+        { text: 'Medium' },
+        { keys: ['tab', 'enter'] },
+      ]),
+    );
+  });
+
+  it('types an own answer to a lone single choice', () => {
+    expect(answerSteps([three], [[]], ['Purple'], 'ask')).toEqual(
+      Result.succeed([{ keys: ['4'] }, { text: 'Purple' }, { keys: ['enter'] }]),
+    );
+  });
+
+  it('submits the review of several questions', () => {
+    expect(answerSteps([three, sizes], [[1], [0]], [], 'ask')).toEqual(
+      Result.succeed([{ keys: ['2', '1', 'right', '1'] }]),
+    );
+  });
+
+  it('ends the questions with Escape, as it has no Chat about this', () => {
+    expect(chatKeys([three, sizes], 'ask')).toEqual(Result.succeed(['esc']));
   });
 });
 

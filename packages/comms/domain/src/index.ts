@@ -75,8 +75,10 @@ export {
   answerExcerpt,
   answerSteps,
   chatKeys,
+  dialogLook,
   showsDialogRows,
   showsQuestion,
+  type DialogLook,
   type DialogStep,
 } from './answer.js';
 export {
