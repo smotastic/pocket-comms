@@ -16,6 +16,14 @@ import type { Question } from './conversation.js';
 // move down to the row, the text fills and checks it, Tab moves on to the tab's Submit row and
 // Enter leaves the tab. Chat about this ends the call at once; below options with previews it
 // has no digit and is reached by moving down past them.
+//
+// Claude Code v2.1.355 draws the dialog anew, as "Ask", and takes the same keys but for these: a
+// lone multiple choice has no review, so Enter on its Submit row submits it; there is no Chat about
+// this, and Escape ends the call in its place; options never show previews. A session keeps the
+// dialog of the version that started it, so both are answered.
+
+/** Which dialog Claude shows: the one with Chat about this, or the newer Ask dialog without it. */
+export type DialogLook = 'chat' | 'ask';
 
 /** The digits of the dialog's rows, in order: four options, Type something and Chat about this. */
 const DIGITS: ReadonlyArray<DialogKey> = ['1', '2', '3', '4', '5', '6'];
@@ -99,11 +107,13 @@ const digitOf = (row: number): DialogKey => DIGITS[row] ?? '1';
 /**
  * The steps that answer a fresh dialog with the chosen options' indexes, one list per question,
  * and each question's own answer (`texts`, one per question, empty for none), and submit it.
+ * `look` is the dialog on the screen (`dialogLook`).
  */
 export const answerSteps = (
   questions: ReadonlyArray<Question>,
   answers: ReadonlyArray<ReadonlyArray<number>>,
   texts: ReadonlyArray<string> = [],
+  look: DialogLook = 'chat',
 ): Result.Result<ReadonlyArray<DialogStep>, InvalidInputError> => {
   if (answers.length !== questions.length) {
     return invalid(
@@ -115,6 +125,7 @@ export const answerSteps = (
   if (texts.length !== 0 && texts.length !== questions.length) {
     return invalid('Give one own answer per question, empty for none.');
   }
+  const lone = questions.length === 1;
   const { steps, press, type } = stepList();
   for (const [index, question] of questions.entries()) {
     const chosen = answers[index] ?? [];
@@ -125,8 +136,10 @@ export const answerSteps = (
     const options = optionsOf(question).length;
     press(...chosen.map(digitOf));
     if (question.multiple === true) {
-      if (own.success === undefined) press('right');
-      else {
+      if (own.success === undefined) {
+        press('right');
+        if (lone && look === 'ask') press('enter');
+      } else {
         press(...Array.from({ length: options }, (): DialogKey => 'down'));
         type(own.success);
         press('tab', 'enter');
@@ -137,17 +150,19 @@ export const answerSteps = (
       press('enter');
     } else if (question.previews === true) press('enter');
   }
-  const submitsAtOnce = questions.length === 1 && questions[0]?.multiple !== true;
+  const submitsAtOnce = lone && (look === 'ask' || questions[0]?.multiple !== true);
   if (!submitsAtOnce) press('1');
   return Result.succeed(steps);
 };
 
 /**
  * The keys that choose Chat about this in a fresh dialog: below the first question's options, by
- * its digit, or past options with previews and Enter.
+ * its digit, or past options with previews and Enter. The Ask dialog has no such row: Escape ends
+ * the call there, and Claude waits for the owner's message all the same.
  */
 export const chatKeys = (
   questions: ReadonlyArray<Question>,
+  look: DialogLook = 'chat',
 ): Result.Result<ReadonlyArray<DialogKey>, InvalidInputError> => {
   const first = questions[0];
   if (first === undefined) return invalid('Answer the question.');
@@ -156,6 +171,7 @@ export const chatKeys = (
   if (options > MAX_OPTIONS) {
     return invalid(`"${first.text}" has more options than the app can choose.`);
   }
+  if (look === 'ask') return Result.succeed(['esc']);
   return Result.succeed(
     first.previews === true
       ? [...Array.from({ length: options }, (): DialogKey => 'down'), 'enter']
@@ -163,7 +179,10 @@ export const chatKeys = (
   );
 };
 
-const TAB_ROW = /^\s*(?:←\s+)?[☐☒]/u;
+// The Ask dialog heads a lone question `Ask · Header`, several `Ask  Header ✔   Header   Submit`.
+const ASK_ROW = /^\s*Ask(?:\s+·\s|\s{2,}\S)/u;
+const TAB_ROW = new RegExp(`^\\s*(?:←\\s+)?[☐☒]|${ASK_ROW.source}`, 'u');
+const CHECKED_OPTION = /^\s*(?:❯\s*)?\d+\.\s+\[✔\]/u;
 // Claude draws a bar before a question's lines and boxes around previews; neither is its text.
 const withoutSpace = (text: string) => text.replace(/[\s\u2500-\u257f]+/gu, '');
 // Herdr reads the screen with its escape sequences: colours (CSI) and links (OSC).
@@ -202,8 +221,11 @@ const showsStartOf = (dialog: ReadonlyArray<string>, question: Question): boolea
   return start !== '' && withoutSpace(question.text).startsWith(start);
 };
 
+const isAnswered = (tabRow: string) =>
+  tabRow.includes('☒') || (ASK_ROW.test(tabRow) && tabRow.includes('✔'));
+
 /**
- * Whether the screen ends in the dialog of these questions, still fresh: no tab answered, not the
+ * Whether the screen ends in the dialog of these questions, still fresh: nothing answered, not the
  * review, and the first question shown, its start when Claude cuts it short, or its end when it does
  * not fit on the screen. The dialog wraps its text, so spaces and box drawing do not count.
  */
@@ -212,10 +234,13 @@ export const showsQuestion = (screen: string, questions: ReadonlyArray<Question>
   if (first === undefined) return false;
   const lines = screen.replace(ESCAPES, '').split('\n');
   const tabRow = lastIndexOf(lines, TAB_ROW);
+  const dialog = tabRow === -1 ? lines : lines.slice(tabRow);
+  // The question may hold a checked line of its own, so only the options count.
+  const rows = dialog.slice(Math.max(0, lastIndexOf(dialog, FIRST_OPTION)));
+  if (rows.some((line) => CHECKED_OPTION.test(line))) return false;
   if (tabRow === -1) return showsEndOf(lines, questions);
-  const dialog = lines.slice(tabRow);
   return (
-    !(lines[tabRow] ?? '').includes('☒') &&
+    !isAnswered(lines[tabRow] ?? '') &&
     !dialog.join('\n').includes('Review your answers') &&
     (withoutSpace(dialog.join('\n')).includes(withoutSpace(first.text)) ||
       showsStartOf(dialog, first))
@@ -228,19 +253,41 @@ const rowPattern = (digit: number | undefined, label: string) =>
     'u',
   );
 
+// The lines from the dialog's tabs on, or the whole screen when its top is cut off.
+const dialogLines = (screen: string): ReadonlyArray<string> => {
+  const lines = screen.replace(ESCAPES, '').split('\n');
+  const tabRow = lastIndexOf(lines, TAB_ROW);
+  return tabRow === -1 ? lines : lines.slice(tabRow);
+};
+
+/**
+ * Which dialog the screen shows for these questions, by its heading or, when a tall question pushes
+ * that off the screen, by its row for an own answer.
+ */
+export const dialogLook = (screen: string, questions: ReadonlyArray<Question>): DialogLook => {
+  const dialog = dialogLines(screen);
+  const first = questions[0];
+  const ownRow = rowPattern(
+    first === undefined ? undefined : optionsOf(first).length + 1,
+    'Type something else',
+  );
+  return ASK_ROW.test(dialog[0] ?? '') || dialog.some((line) => ownRow.test(line)) ? 'ask' : 'chat';
+};
+
 /**
  * Whether the dialog on the screen shows the rows below the first question's options where the
  * call puts them: `N+1. Type something` and `N+2. Chat about this`, or, below options with previews, Chat
- * about this without a digit and no Type something.
+ * about this without a digit and no Type something. The Ask dialog has only `N+1. Type something else`.
  */
 export const showsDialogRows = (screen: string, questions: ReadonlyArray<Question>): boolean => {
   const question = questions[0];
   if (question === undefined) return false;
-  const lines = screen.replace(ESCAPES, '').split('\n');
-  const tabRow = lastIndexOf(lines, TAB_ROW);
-  const dialog = tabRow === -1 ? lines : lines.slice(tabRow);
+  const dialog = dialogLines(screen);
   const shows = (pattern: RegExp) => dialog.some((line) => pattern.test(line));
   const options = optionsOf(question).length;
+  if (dialogLook(screen, questions) === 'ask') {
+    return shows(rowPattern(options + 1, 'Type something else'));
+  }
   return question.previews === true
     ? shows(rowPattern(undefined, 'Chat about this')) &&
         !shows(rowPattern(undefined, '(?:\\d+\\.\\s+)?(?:\\[.\\]\\s+)?Type something'))

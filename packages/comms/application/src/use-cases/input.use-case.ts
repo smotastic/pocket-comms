@@ -3,6 +3,7 @@ import {
   answerExcerpt,
   answerSteps,
   chatKeys,
+  dialogLook,
   parseKeys,
   parsePrompt,
   parseTyped,
@@ -147,22 +148,20 @@ export const makeInput = Effect.gen(function* () {
       return yield* notWaiting('This question was answered or moved on.');
     }
     const questions = latest.questions;
-    // Read only once the request fits the call, so a refused request reads no screen.
-    const checkScreen = (needsRows: boolean) =>
-      herdrOutbound
-        .readScreen(agent.paneId)
-        .pipe(
-          Effect.flatMap((screen) =>
-            !showsQuestion(screen, questions)
-              ? notWaiting("The agent's screen does not show this question.")
-              : needsRows && !showsDialogRows(screen, questions)
-                ? notWaiting(
-                    "The agent's screen does not show Type something and Chat about this where expected.",
-                  )
-                : Effect.void,
-          ),
-        );
-    return { agent, subject: activitySubject(agent, workspace), questions, checkScreen };
+    const screen = yield* herdrOutbound.readScreen(agent.paneId);
+    if (!showsQuestion(screen, questions)) {
+      return yield* notWaiting("The agent's screen does not show this question.");
+    }
+    const requireRows = showsDialogRows(screen, questions)
+      ? Effect.void
+      : notWaiting("The agent's screen does not show the rows below the options where expected.");
+    return {
+      agent,
+      subject: activitySubject(agent, workspace),
+      questions,
+      look: dialogLook(screen, questions),
+      requireRows,
+    };
   });
 
   const answer = Effect.fn('Input.answer')(function* (
@@ -171,21 +170,22 @@ export const makeInput = Effect.gen(function* () {
     answers: ReadonlyArray<ReadonlyArray<number>>,
     texts: ReadonlyArray<string> = [],
   ) {
-    const { agent, subject, questions, checkScreen } = yield* pendingCall(ref, call);
-    const steps = yield* Effect.fromResult(answerSteps(questions, answers, texts));
+    const { agent, subject, questions, look, requireRows } = yield* pendingCall(ref, call);
+    const steps = yield* Effect.fromResult(answerSteps(questions, answers, texts, look));
     // An own answer goes to a row the call only implies, so the screen must show it there.
-    yield* checkScreen(steps.some((step) => 'text' in step));
+    if (steps.some((step) => 'text' in step)) yield* requireRows;
     yield* enter(agent.paneId, steps);
     yield* record([
       { type: 'answered', excerpt: answerExcerpt(questions, answers, texts), agent: subject },
     ]);
   });
 
-  // Chat about this ends the call unanswered; Claude then waits for the owner's message.
+  // Chat about this, or Escape where the dialog has no such row, ends the call unanswered; Claude
+  // then waits for the owner's message.
   const chat = Effect.fn('Input.chat')(function* (ref: string, call: string) {
-    const { agent, subject, questions, checkScreen } = yield* pendingCall(ref, call);
-    const keys = yield* Effect.fromResult(chatKeys(questions));
-    yield* checkScreen(true);
+    const { agent, subject, questions, look, requireRows } = yield* pendingCall(ref, call);
+    const keys = yield* Effect.fromResult(chatKeys(questions, look));
+    yield* requireRows;
     yield* enter(agent.paneId, [{ keys }]);
     yield* record([{ type: 'chatted', agent: subject }]);
   });

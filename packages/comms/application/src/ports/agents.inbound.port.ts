@@ -86,8 +86,8 @@ export class AgentsInbound extends Context.Service<
       Lookup | InvalidInputError | QuestionNotWaitingError | MultiplexerRejectedError
     >;
     /**
-     * Chooses Chat about this in the dialog of the waiting question call `call`: Claude stops
-     * the questions unanswered and waits for the owner's message.
+     * Chooses Chat about this in the dialog of the waiting question call `call`, or presses Escape
+     * where the dialog has no such row: Claude stops the questions unanswered and waits for the owner's message.
      */
     readonly chat: (
       ref: string,

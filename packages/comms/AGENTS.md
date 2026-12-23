@@ -123,7 +123,11 @@ The older files still name a planet `project`, the word from before spec 034.
   Enter; a multiple choice: Down N times, the text, Tab, Enter) between the keys, and `chatKeys`
   chooses Chat about this (its digit, or Down past options with previews, which have no Type
   something, and Enter). Both press nothing unless `showsDialogRows` finds the first question's
-  rows where the call puts them. When Claude Code changes its dialog, probe it live and change
+  rows where the call puts them. Claude Code v2.1.355 draws an "Ask" dialog instead (`dialogLook`
+  tells the two apart; running sessions keep the old one, so both stay): the own-answer row is
+  `N+1. Type something else`, a lone multiple choice submits with Enter on its Submit row and has
+  no review, options never show previews, and there is no Chat about this, so `chatKeys` presses
+  `esc`, which ends the call and leaves Claude waiting for the owner's message. When Claude Code changes its dialog, probe it live and change
   `answerSteps`, `chatKeys` and their tests together; never widen the keys API for it (`5`, `6`
   and `tab` are server-only dialog keys). The dialog ignores keys that reach it together as
   one input, so `sendKeys` sends each key in a request of its own, a pause (`keyGap`) apart.

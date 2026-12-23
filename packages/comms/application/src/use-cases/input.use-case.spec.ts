@@ -591,6 +591,43 @@ describe('AgentsInbound.answer', () => {
     );
   });
 
+  // As Claude Code v2.1.355 draws a lone question: no review, and no Chat about this.
+  describe('in the Ask dialog', () => {
+    const lone = { ...asks, questions: asks.questions.slice(1) } satisfies ConversationEntry;
+    const askDialog = [
+      '  Ask · Pets',
+      '  Which pets?',
+      '  ❯ 1. [ ] Cat',
+      '    2. [ ] Dog',
+      '    3. [ ] Fish',
+      '    4. [ ] Type something else',
+      '       Submit',
+      '  ↑/↓ to navigate · space to toggle · esc to cancel',
+    ].join('\n');
+
+    it.effect('submits a lone multiple choice with an own answer without a review', () =>
+      Effect.gen(function* () {
+        const state = yield* waiting({}, [lone], askDialog);
+
+        yield* settled(answer([[1]], 'toolu-q', ['Hamster']));
+
+        expect(keysOf(state)).toEqual([['2'], ['down'], ['down'], ['down'], ['tab'], ['enter']]);
+        expect(activityIn(state)).toMatchObject([{ type: 'answered', excerpt: 'Dog, Hamster' }]);
+      }).pipe(Effect.provide(layer())),
+    );
+
+    it.effect('ends the questions with Escape to chat about them', () =>
+      Effect.gen(function* () {
+        const state = yield* waiting({}, [lone], askDialog);
+
+        yield* settled(AgentsInbound.use((inbound) => inbound.chat('kirk', 'toolu-q')));
+
+        expect(keysOf(state)).toEqual([['esc']]);
+        expect(activityIn(state)).toMatchObject([{ type: 'chatted' }]);
+      }).pipe(Effect.provide(layer())),
+    );
+  });
+
   it.effect('refuses answers that do not fit the call and presses nothing', () =>
     Effect.gen(function* () {
       const state = yield* waiting();

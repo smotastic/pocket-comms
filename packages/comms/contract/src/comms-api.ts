@@ -473,7 +473,7 @@ export const AnswerRequest = Schema.Struct({
       .check(Schema.isMaxLength(4))
       .annotate({
         description:
-          "The owner's own answer for each question, typed into Claude's Type something row; empty for none.",
+          "The owner's own answer for each question, typed into the dialog's row for it; empty for none.",
         examples: [['', 'Medium']],
       }),
     {
@@ -1963,7 +1963,7 @@ const group = HttpApiGroup.make('agents')
       OpenApi.annotations({
         summary: 'Chat about a question',
         description:
-          "Chooses Chat about this in the agent's waiting question dialog: Claude stops the questions unanswered and waits for the owner's message. Answers `409` and presses nothing when the call is not the latest entry of a Claude agent, has a result, or its fresh dialog with Chat about this where the call puts it is not on the agent's screen.",
+          "Chooses Chat about this in the agent's waiting question dialog, or presses Escape in a dialog without that row: Claude stops the questions unanswered and waits for the owner's message. Answers `409` and presses nothing when the call is not the latest entry of a Claude agent, has a result, or its fresh dialog, with the rows below the options where the call puts them, is not on the agent's screen.",
       }),
     ),
     HttpApiEndpoint.post('seen', '/agents/:agent/seen', {
