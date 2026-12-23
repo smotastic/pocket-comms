@@ -8,6 +8,7 @@ import {
   InstanceSettingsOutbound,
   type StoredInstanceSettings,
 } from '../ports/instance-settings.outbound.port.js';
+import { MissionsInbound } from '../ports/missions.inbound.port.js';
 import { fakeLayer } from '../testing/fakes.js';
 
 const TOKEN = 'tool-token-for-tests-0000000000000000';
@@ -40,16 +41,23 @@ const run = (
   });
   return Effect.flatMap(AgentToolsInbound, (tools) => test(tools, tokens)).pipe(
     Effect.provide(
-      AgentToolsInbound.layer.pipe(Layer.provide(Layer.mergeAll(fakeLayer(), settings))),
+      AgentToolsInbound.layer.pipe(
+        Layer.provide(Layer.mergeAll(fakeLayer(), settings, Layer.mock(MissionsInbound, {}))),
+      ),
     ),
   );
 };
 
 describe('the agent tools use case (spec 073)', () => {
-  it.effect('offers the two tools', () =>
+  it.effect('offers its tools', () =>
     run((tools) =>
       Effect.sync(() => {
-        expect(tools.tools.map((tool) => tool.name)).toEqual(['list_planets', 'create_issue']);
+        expect(tools.tools.map((tool) => tool.name)).toEqual([
+          'list_planets',
+          'create_issue',
+          'list_issues',
+          'send_on_mission',
+        ]);
       }),
     ),
   );

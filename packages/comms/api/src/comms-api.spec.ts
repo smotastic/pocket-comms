@@ -60,6 +60,7 @@ import {
   PlanetExistsError,
   PlanetsInbound,
   MissionsInbound,
+  MissionsOutbound,
   AutopilotInbound,
   MissionNotFoundError,
   MissionRefusedError,
@@ -3720,10 +3721,23 @@ describe('the settings endpoints', () => {
   });
 });
 
-describe('the MCP server (spec 073)', () => {
+describe('the MCP server (specs 073 and 074)', () => {
   const TOOL_TOKEN = 'tool-token-for-the-api-tests-000000';
   const created: Array<{ readonly title: string; readonly body: string }> = [];
+  /** The issues sent on a mission, as `<planet>#<number> <lane>`. */
+  const sent: Array<string> = [];
   const toolTokens = new Map([['pocket-bridge', Redacted.make(TOOL_TOKEN)]]);
+
+  const fixTheHeader = {
+    number: 7,
+    title: 'Fix the header',
+    body: 'It overlaps.',
+    labels: ['mission:hop'],
+    updatedAt: 0,
+    url: 'http://gitea.test/owner/app/issues/7',
+    state: 'open' as const,
+    pull: false,
+  };
 
   /** The fake ports of the real agent tools: the planets `app` (on Gitea) and `notes` (no forge). */
   const ports = Layer.mergeAll(
@@ -3765,6 +3779,8 @@ describe('the MCP server (spec 073)', () => {
           user: 'smotastic',
         }),
       repositoryDescription: () => Effect.succeed(Option.some('Phone web app')),
+      openIssues: () => Effect.succeed([fixTheHeader]),
+      issue: () => Effect.succeed(fixTheHeader),
       createIssue: (_repository, issue) =>
         Effect.sync(() => {
           created.push(issue);
@@ -3774,6 +3790,21 @@ describe('the MCP server (spec 073)', () => {
           };
         }),
     }),
+    Layer.mock(MissionsInbound, {
+      send: (planet, number, lane) =>
+        Effect.sync(() => {
+          sent.push(`${planet}#${number} ${lane}`);
+          return {
+            id: 'm1',
+            planet,
+            issue: { number, title: fixTheHeader.title, url: fixTheHeader.url },
+            lane,
+            state: 'queued' as const,
+            sentAt: 0,
+          };
+        }),
+    }),
+    Layer.mock(MissionsOutbound, { load: Effect.succeed({ missions: [], seenAt: 0 }) }),
     Layer.succeed(InstanceSettingsOutbound, {
       home: '/home/me',
       current: Effect.sync(() => ({
@@ -3866,13 +3897,18 @@ describe('the MCP server (spec 073)', () => {
     },
   });
 
-  it('lists both tools and creates an issue on a test planet with a tool token', async () => {
+  it('lists the tools and creates an issue on a test planet with a tool token', async () => {
     created.length = 0;
     const call = callWith();
     const client = await connect(call, TOOL_TOKEN);
 
     const listed = await client.listTools();
-    expect(listed.tools.map((tool) => tool.name)).toEqual(['list_planets', 'create_issue']);
+    expect(listed.tools.map((tool) => tool.name)).toEqual([
+      'list_planets',
+      'create_issue',
+      'list_issues',
+      'send_on_mission',
+    ]);
 
     const planets = await client.callTool({ name: 'list_planets', arguments: {} });
     expect(planets.structuredContent).toEqual({
@@ -3896,6 +3932,54 @@ describe('the MCP server (spec 073)', () => {
     });
     expect(refused.isError).toBe(true);
     expect(created).toHaveLength(1);
+    await client.close();
+  });
+
+  it('lists the open issues of a planet', async () => {
+    const client = await connect(callWith(), TOOL_TOKEN);
+    const listed = await client.callTool({ name: 'list_issues', arguments: { planet: 'app' } });
+    expect(listed.structuredContent).toEqual({
+      issues: [
+        {
+          number: 7,
+          title: 'Fix the header',
+          url: 'http://gitea.test/owner/app/issues/7',
+          lane: 'hop',
+          mission: '',
+        },
+      ],
+    });
+    await client.close();
+  });
+
+  it('proposes a mission first, and sends it once the caller says the owner approved', async () => {
+    const client = await connect(callWith(), TOOL_TOKEN);
+    const request = {
+      name: 'send_on_mission',
+      arguments: { issues: [{ planet: 'app', number: 7, lane: 'hop' }] },
+    };
+
+    const listed = await client.listTools();
+    expect(listed.tools.find((tool) => tool.name === request.name)).toMatchObject({
+      annotations: { readOnlyHint: false },
+      _meta: { 'pocket/approval': 'required' },
+    });
+
+    const proposed = await client.callTool(request);
+    expect(proposed.structuredContent).toEqual({
+      proposal: {
+        tool: 'send_on_mission',
+        input: request.arguments,
+        summary: 'Send 1 issue on a mission:\n- app #7 "Fix the header": hop',
+      },
+    });
+    expect(sent).toEqual([]);
+
+    const answer = await client.callTool({ ...request, _meta: { 'pocket/approved': true } });
+    expect(answer.structuredContent).toEqual({
+      issues: [{ planet: 'app', number: 7, status: 'sent' }],
+    });
+    expect(sent).toEqual(['app#7 hop']);
     await client.close();
   });
 

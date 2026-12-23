@@ -407,8 +407,8 @@ export const server = ({ webDist, version, ...adapters }: ServerOptions) =>
       UsageInbound.layer,
       InstanceSettingsInbound.layer,
       AccessInbound.layer,
-      // The tools of the MCP server at `/mcp` (spec 073).
-      AgentToolsInbound.layer,
+      // The tools of the MCP server at `/mcp`, on the server's one mission loop.
+      AgentToolsInbound.layer.pipe(Layer.provide(MissionsInbound.layer)),
     ]),
     // The home listener (spec 070) shares these use cases; `main.ts` serves it beside the app.
     Layer.provideMerge(HomeListenerInbound.layer),

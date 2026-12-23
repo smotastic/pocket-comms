@@ -1,6 +1,6 @@
 # ADR 0034 — Outside agents reach the tools at `/mcp` with a tool token
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by ADR 0035: two more tools, `list_issues` and `send_on_mission`)
 - **Date:** 2026-12-19
 - **Related:** ADR 0029 (amended); ADR 0030; ADR 0028 of pocket-factory; ADR 0029 of pocket-bridge;
   issue #283; spec 073 (`pocket-comms/073-mcp-server-for-planets-and-issues` in the flight archive)
