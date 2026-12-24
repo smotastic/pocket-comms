@@ -388,7 +388,7 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     autopilotSettings: [] as Array<AutopilotSettingsView>,
     unregistered: [] as Array<string>,
     tasks: [] as Array<NewTask>,
-    implemented: [] as Array<[string, number, string, string?]>,
+    implemented: [] as Array<[string, number, string, (string | undefined)?, string?]>,
     closed: [] as Array<[string, number]>,
     closedAgents: [] as Array<[string, boolean]>,
     brainstormMessages: [] as Array<string>,
@@ -618,11 +618,13 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
       if (list instanceof RequestError) throw list;
       return list;
     },
-    implementIssue: async (planet, number, branch, additionalInformation) => {
+    implementIssue: async (planet, number, branch, additionalInformation, model) => {
       calls.implemented.push(
-        additionalInformation === undefined
-          ? [planet, number, branch]
-          : [planet, number, branch, additionalInformation],
+        model !== undefined
+          ? [planet, number, branch, additionalInformation, model]
+          : additionalInformation === undefined
+            ? [planet, number, branch]
+            : [planet, number, branch, additionalInformation],
       );
       if (state.implemented instanceof RequestError) throw state.implemented;
       return state.implemented;

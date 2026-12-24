@@ -2485,6 +2485,19 @@
             "maxLength": 80,
             "minLength": 1,
             "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A model of `GET /models` for Claude; none starts on the Settings default.",
+            "examples": ["sonnet"]
           }
         },
         "required": ["branch"],

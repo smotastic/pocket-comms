@@ -407,6 +407,34 @@ describe('IssuesInbound.implement', () => {
     }).pipe(Effect.provide(layer())),
   );
 
+  it.effect('starts Claude on the chosen model', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      state.issues.set('owner/app', [fakeIssue({ number: 8 })]);
+      state.modelDefaults = { claude: 'opus' };
+
+      yield* implement({ model: 'sonnet' });
+
+      expect(state.calls.find((call) => call.method === 'startAgent')?.params).toMatchObject({
+        kind: 'claude',
+        args: ['--model', 'sonnet'],
+      });
+    }).pipe(Effect.provide(layer())),
+  );
+
+  it.effect('creates and marks nothing for a model Claude does not offer', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      state.issues.set('owner/app', [fakeIssue({ number: 8 })]);
+
+      const error = yield* Effect.flip(implement({ model: 'openai/gpt-6-luna' }));
+
+      expect(error._tag === 'InvalidInputError' && error.issues[0]?.field).toBe('model');
+      expect(state.calls).toEqual([]);
+      expect(state.giteaCalls).toEqual(['issue owner/app 8']);
+    }).pipe(Effect.provide(layer())),
+  );
+
   it.effect('treats blank additional information as none', () =>
     Effect.gen(function* () {
       const state = yield* FakeState;

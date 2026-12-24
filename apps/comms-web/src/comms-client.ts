@@ -259,12 +259,16 @@ export interface CommsClient {
   readonly updateAutopilot: (settings: AutopilotSettingsView) => Promise<AutopilotView>;
   readonly createTask: (task: NewTask) => Promise<TaskCreatedView>;
   readonly issues: (planet: string) => Promise<IssueListView>;
-  /** `additionalInformation` goes into the agent's first prompt for this launch (spec 021). */
+  /**
+   * Starts Claude on the issue, on `model` when given. `additionalInformation` goes into its first
+   * prompt for this launch (spec 021).
+   */
   readonly implementIssue: (
     planet: string,
     number: number,
     branch: string,
     additionalInformation?: string,
+    model?: string,
   ) => Promise<IssueTaskCreatedView>;
   readonly closeIssue: (planet: string, number: number) => Promise<void>;
   /**
@@ -602,13 +606,14 @@ export const makeCommsClient = (baseUrl: string): CommsClient => {
       run((api) => api.autopilot.updateSettings({ payload: settings })),
     createTask: (task) => run((api) => api.tasks.create({ payload: task })),
     issues: (planet) => run((api) => api.issues.list({ params: { planet } })),
-    implementIssue: (planet, number, branch, additionalInformation) =>
+    implementIssue: (planet, number, branch, additionalInformation, model) =>
       run((api) =>
         api.issues.implement({
           params: { planet, number: String(number) },
           payload: {
             branch,
             ...(additionalInformation === undefined ? {} : { additionalInformation }),
+            ...(model === undefined ? {} : { model }),
           },
         }),
       ),

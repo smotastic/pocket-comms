@@ -19,6 +19,7 @@ import {
   type TaskCreatedView,
 } from './comms-client.js';
 import { withMarkNote } from './issue-groups.js';
+import { ModelPicker } from './ModelPicker.js';
 
 export interface ImplementIssueProps {
   readonly client: CommsClient;
@@ -37,6 +38,8 @@ const ImplementForm = ({
 }: Omit<ImplementIssueProps, 'issue' | 'onClose'> & { readonly issue: IssueView }) => {
   const [branch, setBranch] = useState(issue.branch);
   const [additionalInformation, setAdditionalInformation] = useState('');
+  // Default (empty) is the Settings default of Claude (spec 048).
+  const [model, setModel] = useState('');
   useReloadHold(additionalInformation !== '');
   const start = useMutation({
     mutationFn: () =>
@@ -45,13 +48,14 @@ const ImplementForm = ({
         issue.number,
         branch,
         additionalInformation.trim() === '' ? undefined : additionalInformation,
+        model === '' ? undefined : model,
       ),
     onSuccess: (created) => onStarted(withMarkNote(created)),
   });
   const issues = start.error instanceof RequestError ? start.error.issues : [];
   const messageOf = (field: string) => issues.find((each) => each.field === field)?.message;
   const others = issues.filter(
-    (each) => each.field !== 'branch' && each.field !== 'additionalInformation',
+    (each) => !['branch', 'additionalInformation', 'model'].includes(each.field),
   );
 
   return (
@@ -80,6 +84,13 @@ const ImplementForm = ({
         error={messageOf('branch')}
         required
       />
+      <ModelPicker
+        client={client}
+        kind="claude"
+        value={model}
+        onChange={setModel}
+        error={messageOf('model')}
+      />
       <TextArea
         label="Additional information"
         value={additionalInformation}
@@ -97,8 +108,8 @@ const ImplementForm = ({
 };
 
 /**
- * The Implement with Claude sheet (spec 006): the issue, its branch, the optional additional
- * information of spec 021, and the start. Nothing starts before the owner confirms the branch.
+ * The Implement with Claude sheet (spec 006): the issue, its branch, Claude's model, the optional
+ * additional information of spec 021, and the start. Nothing starts before the owner confirms the branch.
  */
 export const ImplementIssue = ({
   client,

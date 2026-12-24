@@ -1254,6 +1254,10 @@ export const ImplementIssueRequest = Schema.Struct({
       "Added to the agent's first prompt under `## Additional information`, for this launch only; it is sent trimmed, and blank text counts as none.",
     examples: ['Start with the domain tests.'],
   }),
+  model: optional(Schema.String.check(Schema.isMaxLength(200)), {
+    description: 'A model of `GET /models` for Claude; none starts on the Settings default.',
+    examples: ['sonnet'],
+  }),
 }).annotate({
   identifier: 'ImplementIssueRequest',
   description: 'Implement the issue with Claude in a new worktree on this branch.',

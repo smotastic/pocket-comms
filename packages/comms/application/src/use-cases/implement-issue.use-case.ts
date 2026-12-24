@@ -58,6 +58,7 @@ export const makeImplementIssue = Effect.gen(function* () {
         task: issueTask(issue, additionalInformation.success),
         branch: input.branch,
         agent: 'claude',
+        model: input.model,
       },
       issue.number,
     );

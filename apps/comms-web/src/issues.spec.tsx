@@ -224,6 +224,38 @@ describe('Implement with Claude', () => {
     ]);
   });
 
+  it('starts Claude on the model the owner chose, with the Settings default as Default', async () => {
+    const { calls, state } = open(listed(issue({ number: 8, branch: 'feat/8-issue' })));
+    state.modelSettings = {
+      ...state.modelSettings,
+      claude: { ...state.modelSettings.claude, default: 'opus' },
+    };
+
+    const sheet = await startSheet(8);
+    const picker = within(sheet).getByRole('combobox', { name: 'Model' });
+    expect(await within(picker).findByRole('option', { name: 'Default · Opus' })).toBeTruthy();
+    await userEvent.selectOptions(picker, 'sonnet');
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Start Claude' }));
+
+    expect(calls.implemented).toEqual([['pocket-comms', 8, 'feat/8-issue', undefined, 'sonnet']]);
+  });
+
+  it('shows a model the server refuses next to the field', async () => {
+    open(listed(issue({ number: 8 })), {
+      implemented: new RequestError('The request is invalid', 422, [
+        { field: 'model', message: 'Claude does not offer this model.' },
+      ]),
+    });
+
+    const sheet = await startSheet(8);
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Start Claude' }));
+
+    expect(await within(sheet).findByText('Claude does not offer this model.')).toBeTruthy();
+    expect(
+      within(sheet).getByRole('combobox', { name: 'Model' }).getAttribute('aria-invalid'),
+    ).toBe('true');
+  });
+
   it('starts every sheet with empty additional information', async () => {
     const { calls } = open(
       listed(
