@@ -28,6 +28,7 @@ export const issuesHandlers = HttpApiBuilder.group(
             number: Number(params.number),
             branch: payload.branch,
             additionalInformation: payload.additionalInformation,
+            model: payload.model,
           })
           .pipe(
             Effect.catchTags({

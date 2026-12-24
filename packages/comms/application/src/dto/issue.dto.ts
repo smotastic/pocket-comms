@@ -65,4 +65,6 @@ export interface ImplementIssueInput {
   readonly branch: string;
   /** Added to the agent's first prompt for this launch only (spec 021). */
   readonly additionalInformation?: string | undefined;
+  /** Claude's model (spec 048); none starts it on the Settings default. */
+  readonly model?: string | undefined;
 }

@@ -323,6 +323,24 @@ describe('the tasks requests', () => {
     });
   });
 
+  it('implements an issue on a model', async () => {
+    fetch.mockImplementation(async () =>
+      answer(201, { workspace: 'wK', branch: 'feat/8-x', path: '/w/feat-8-x' }),
+    );
+
+    await makeCommsClient('http://app').implementIssue(
+      'pocket-comms',
+      8,
+      'feat/8-x',
+      undefined,
+      'sonnet',
+    );
+
+    const [input, init] = fetch.mock.calls[0] ?? [];
+    const body = input instanceof Request ? await input.text() : init?.body;
+    expect(JSON.parse(String(body))).toEqual({ branch: 'feat/8-x', model: 'sonnet' });
+  });
+
   it('closes an issue', async () => {
     fetch.mockImplementation(async () => new Response(null, { status: 204 }));
 

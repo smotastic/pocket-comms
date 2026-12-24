@@ -1405,6 +1405,23 @@ describe('the issues API', () => {
     ]);
   });
 
+  it('passes the model on', async () => {
+    const asked: Array<ImplementIssueInput> = [];
+    const call = issues({
+      implement: (input) => Effect.sync(() => (asked.push(input), created)),
+    });
+
+    const response = await call(
+      '/api/v1/planets/pocket-comms/issues/8/implement',
+      json({ branch: 'feat/8-issue-list', model: 'sonnet' }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(asked).toEqual([
+      { planet: 'pocket-comms', number: 8, branch: 'feat/8-issue-list', model: 'sonnet' },
+    ]);
+  });
+
   it('says why a started issue was not marked in progress', async () => {
     const markNote = '#8 was not marked in progress: Gitea refused the token (403).';
     const call = issues({ implement: () => Effect.succeed({ ...created, markNote }) });
