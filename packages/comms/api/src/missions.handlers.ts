@@ -20,6 +20,14 @@ export const missionsHandlers = HttpApiBuilder.group(
       .handle('remove', ({ params }) =>
         missionsInbound.remove(params.mission).pipe(Effect.catchTags(kept)),
       )
+      .handle('reorder', ({ payload }) =>
+        missionsInbound.reorder(payload.missions).pipe(
+          Effect.catchTags({
+            MissionRefusedError: problems.missionQueueChanged,
+            MissionsStoreError: problems.missionsUnavailable,
+          }),
+        ),
+      )
       .handle('changeModel', ({ params, payload }) =>
         missionsInbound.changeModel(params.mission, payload.model).pipe(
           Effect.catchTags({

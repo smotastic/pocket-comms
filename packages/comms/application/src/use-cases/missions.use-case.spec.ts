@@ -783,6 +783,47 @@ describe('the mission log', () => {
   );
 });
 
+describe('reordering the mission queue', () => {
+  it.effect('keeps the chosen order and starts its first mission next', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      const service = yield* missions;
+      const first = yield* service.send('app', 7, 'hop');
+      yield* TestClock.adjust('1 second');
+      const second = yield* service.send('app', 8, 'hop');
+
+      yield* service.reorder([second.id, first.id]);
+      expect((yield* service.list).queue.map((each) => each.id)).toEqual([second.id, first.id]);
+
+      yield* service.advance;
+      const after = yield* service.list;
+      expect(after.running?.id).toBe(second.id);
+      expect(after.queue.map((each) => each.id)).toEqual([first.id]);
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+
+  it.effect('refuses an order of a mission queue that changed, and keeps the queue', () =>
+    Effect.gen(function* () {
+      const state = yield* FakeState;
+      ready(state);
+      const service = yield* missions;
+      const first = yield* service.send('app', 7, 'hop');
+      yield* TestClock.adjust('1 second');
+      const second = yield* service.send('app', 8, 'hop');
+      const before = state.missions;
+
+      expect(yield* service.reorder([second.id]).pipe(Effect.flip)).toEqual(
+        new MissionRefusedError({
+          reason: 'The mission queue changed in the meantime; look at it again.',
+        }),
+      );
+      expect(state.missions).toEqual(before);
+      expect((yield* service.list).queue[0]?.id).toBe(first.id);
+    }).pipe(Effect.scoped, Effect.provide(layer())),
+  );
+});
+
 describe('releasing and deploying a merged mission (spec 036)', () => {
   const block = (releases: string, migrations = '[]') =>
     `# app\n\n\`\`\`json mission-control\n{"verify":"make check","deploy":"pocket-cloud","releases":${releases},"migrations":${migrations}}\n\`\`\`\n`;

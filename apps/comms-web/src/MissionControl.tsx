@@ -331,6 +331,64 @@ const MissionModel = ({
   );
 };
 
+/**
+ * A queued mission's place in the mission queue, with the moves by one place. Both buttons wait
+ * for the queue to be read again, so the next move starts from the order the server has.
+ */
+const QueuePlace = ({
+  client,
+  mission,
+  queue,
+}: {
+  readonly client: CommsClient;
+  readonly mission: MissionView;
+  readonly queue: readonly MissionView[];
+}) => {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | undefined>(undefined);
+  const ids = queue.map((each) => each.id);
+  const place = ids.indexOf(mission.id);
+  if (place === -1 || ids.length < 2) return null;
+  const moveTo = (target: number) => {
+    const order = ids.filter((id) => id !== mission.id);
+    order.splice(target, 0, mission.id);
+    setBusy(true);
+    setFailure(undefined);
+    client
+      .reorderMissions(order)
+      .catch((error: unknown) =>
+        setFailure(error instanceof Error ? error.message : 'The mission was not moved.'),
+      )
+      .then(() => queryClient.invalidateQueries({ queryKey: missionsKey }))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Stack gap="xs">
+      <Text size="sm">{`Place ${place + 1} of ${ids.length} in the mission queue`}</Text>
+      <Inline gap="xs">
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={busy || place === 0}
+          onClick={() => moveTo(place - 1)}
+        >
+          Move up
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={busy || place === ids.length - 1}
+          onClick={() => moveTo(place + 1)}
+        >
+          Move down
+        </Button>
+      </Inline>
+      {failure === undefined ? null : <Alert>{failure}</Alert>}
+    </Stack>
+  );
+};
+
 /** A mission that needs the owner: why it waits, its main action and Details. */
 const NeedsYouCard = ({
   client,
@@ -444,6 +502,7 @@ const MissionSheet = ({
   client,
   mission,
   model,
+  queue,
   running,
   now,
   onClose,
@@ -452,6 +511,8 @@ const MissionSheet = ({
   readonly mission: MissionView;
   /** Its model in words (spec 072). */
   readonly model: string | undefined;
+  /** The mission queue, in which a queued mission can move. */
+  readonly queue: readonly MissionView[];
   /** It is the running mission, which Abort stops. */
   readonly running: boolean;
   readonly now: number;
@@ -507,6 +568,7 @@ const MissionSheet = ({
       {mission.outcome === undefined ? null : <Text size="sm">{mission.outcome}</Text>}
       {mission.reason === undefined ? null : <Text size="sm">{mission.reason}</Text>}
       <DeployFacts mission={mission} />
+      <QueuePlace key={`place-${mission.id}`} client={client} mission={mission} queue={queue} />
       {takesModel(mission) ? (
         <MissionModel key={mission.id} client={client} mission={mission} />
       ) : null}
@@ -708,6 +770,7 @@ export const MissionControl = ({
           client={client}
           mission={open}
           model={words(open)}
+          queue={data?.queue ?? []}
           running={open.id === data?.running?.id}
           now={now}
           onClose={() => onOpen(undefined)}

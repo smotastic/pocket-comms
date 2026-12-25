@@ -59,6 +59,7 @@ const StoredMission = Schema.Struct({
     'released',
   ]),
   sentAt: Schema.Number,
+  turn: optional(Schema.Number),
   startedAt: optional(Schema.Number),
   finishedAt: optional(Schema.Number),
   worktree: optional(

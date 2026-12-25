@@ -182,7 +182,7 @@ owner's confirmation approves the work.
 _Avoid_: interview, clarification, Q&A
 
 **Mission queue**:
-The missions waiting for their turn.
+The missions waiting for their turn, first in, first out until the owner reorders them.
 _Avoid_: countdown, backlog, queue (unqualified)
 
 **Mission bot**:

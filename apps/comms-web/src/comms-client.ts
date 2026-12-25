@@ -245,6 +245,8 @@ export interface CommsClient {
   /** Mission Control: the running mission, the mission queue and the mission log. */
   readonly missions: () => Promise<MissionsView>;
   readonly removeMission: (id: string) => Promise<void>;
+  /** Puts the mission queue in this order; it must name exactly the queued missions. */
+  readonly reorderMissions: (ids: readonly string[]) => Promise<void>;
   /** Sets a queued mission's model; an empty one is Default (spec 072). */
   readonly changeMissionModel: (id: string, model: string) => Promise<MissionView>;
   readonly abortMission: (id: string) => Promise<void>;
@@ -592,6 +594,8 @@ export const makeCommsClient = (baseUrl: string): CommsClient => {
     missions: () => run((api) => api.missions.list()),
     removeMission: (id) =>
       run((api) => api.missions.remove({ params: { mission: id } })).then(() => undefined),
+    reorderMissions: (ids) =>
+      run((api) => api.missions.reorder({ payload: { missions: ids } })).then(() => undefined),
     changeMissionModel: (id, model) =>
       run((api) => api.missions.changeModel({ params: { mission: id }, payload: { model } })),
     abortMission: (id) =>

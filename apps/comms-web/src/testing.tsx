@@ -561,6 +561,14 @@ export const fakeClient = (initial: Partial<FakeState> = {}) => {
     removeMission: async (id) => {
       calls.missionRequests.push(`remove ${id}`);
     },
+    reorderMissions: async (ids) => {
+      calls.missionRequests.push(`reorder ${ids.join(',')}`);
+      const queue = ids.flatMap((id) => state.missions.queue.filter((each) => each.id === id));
+      if (queue.length !== state.missions.queue.length) {
+        throw new RequestError('The mission queue changed.', 409);
+      }
+      state.missions = { ...state.missions, queue };
+    },
     changeMissionModel: async (id, model) => {
       calls.missionRequests.push(`model ${id} ${model}`);
       const failure = state.missionModelFailure;

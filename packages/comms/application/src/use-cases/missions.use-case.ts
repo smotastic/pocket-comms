@@ -32,6 +32,7 @@ import {
   newInLog,
   nextMission,
   pruneMissions,
+  reorderQueue,
   runningMission,
   sendRefusal,
   shippedIn,
@@ -923,6 +924,7 @@ export const makeMissions = Effect.gen(function* () {
           ...lead,
           state: 'queued',
           sentAt: now,
+          turn: undefined,
           finishedAt: undefined,
           reason: undefined,
           ciRun: undefined,
@@ -1083,6 +1085,20 @@ export const makeMissions = Effect.gen(function* () {
       ),
     );
     return viewOf(yield* store.load, changed);
+  });
+
+  /** Puts the mission queue in the order of `ids`, which must be exactly the queued missions. */
+  const reorder = Effect.fn('Missions.reorder')(function* (ids: ReadonlyArray<string>) {
+    yield* change((file) => {
+      const reordered = reorderQueue(file, ids);
+      return reordered === undefined
+        ? Effect.fail(
+            new MissionRefusedError({
+              reason: 'The mission queue changed in the meantime; look at it again.',
+            }),
+          )
+        : Effect.succeed([reordered, undefined] as const);
+    });
   });
 
   const remove = Effect.fn('Missions.remove')(function* (id: string) {
@@ -1639,6 +1655,7 @@ export const makeMissions = Effect.gen(function* () {
     send,
     list,
     remove,
+    reorder,
     changeModel,
     abort,
     resume,

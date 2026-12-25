@@ -113,6 +113,7 @@ describe('CommsApi', () => {
       '/api/v1/memory/todos/{id}/done',
       '/api/v1/memory/todos/{id}/investigate',
       '/api/v1/missions',
+      '/api/v1/missions/queue',
       '/api/v1/missions/seen',
       '/api/v1/missions/{mission}',
       '/api/v1/missions/{mission}/abort',

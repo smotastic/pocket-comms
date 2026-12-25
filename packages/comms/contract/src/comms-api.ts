@@ -922,6 +922,16 @@ export const MissionParam = Schema.String.check(Schema.isPattern(/^[0-9a-f-]{36}
   examples: ['3f2a1c9e-8b7d-4e6f-9a0b-1c2d3e4f5a6b'],
 });
 
+export const ReorderMissionsRequest = Schema.Struct({
+  missions: Schema.Array(MissionParam).annotate({
+    description: 'The ids of every queued mission, the one to start next first.',
+    examples: [['3f2a1c9e-8b7d-4e6f-9a0b-1c2d3e4f5a6b', '0b9f4c2e-5d2a-4c1e-9a52-3f7c1f0d1e6a']],
+  }),
+}).annotate({
+  identifier: 'ReorderMissionsRequest',
+  description: 'The order of the mission queue.',
+});
+
 const MissionStateSchema = Schema.Literals([
   'queued',
   'working',
@@ -1091,7 +1101,7 @@ export const Missions = Schema.Struct({
     ],
   }),
   queue: Schema.Array(Mission).annotate({
-    description: 'The mission queue, oldest first.',
+    description: 'The mission queue, the mission to start next first.',
     examples: [[]],
   }),
   log: Schema.Array(Mission).annotate({
@@ -4130,6 +4140,17 @@ const missions = HttpApiGroup.make('missions')
         summary: 'Remove a queued mission',
         description:
           'Takes a queued mission out of the mission queue; it leaves no trace in the log.',
+      }),
+    ),
+    HttpApiEndpoint.put('reorder', '/missions/queue', {
+      payload: ReorderMissionsRequest,
+      success: HttpApiSchema.NoContent,
+      error: [Problems.Conflict, Problems.Validation, Problems.ServiceUnavailable],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: 'Reorder the mission queue',
+        description:
+          'Puts the queued missions in the order given; missions sent later wait after them. An order that is not of exactly the queued missions, such as after one started, is 409.',
       }),
     ),
     HttpApiEndpoint.put('changeModel', '/missions/:mission/model', {

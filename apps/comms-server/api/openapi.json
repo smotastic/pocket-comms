@@ -4429,7 +4429,7 @@
             "type": "integer"
           },
           "queue": {
-            "description": "The mission queue, oldest first.",
+            "description": "The mission queue, the mission to start next first.",
             "examples": [[]],
             "items": {
               "$ref": "#/components/schemas/Mission_1"
@@ -5854,6 +5854,27 @@
           }
         },
         "required": ["name"],
+        "type": "object"
+      },
+      "ReorderMissionsRequest": {
+        "additionalProperties": false,
+        "description": "The order of the mission queue.",
+        "properties": {
+          "missions": {
+            "description": "The ids of every queued mission, the one to start next first.",
+            "examples": [
+              ["3f2a1c9e-8b7d-4e6f-9a0b-1c2d3e4f5a6b", "0b9f4c2e-5d2a-4c1e-9a52-3f7c1f0d1e6a"]
+            ],
+            "items": {
+              "description": "The mission's id.",
+              "examples": ["3f2a1c9e-8b7d-4e6f-9a0b-1c2d3e4f5a6b"],
+              "pattern": "^[0-9a-f-]{36}$",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["missions"],
         "type": "object"
       },
       "Screen": {
@@ -11316,6 +11337,71 @@
         },
         "security": [],
         "summary": "Read Mission Control",
+        "tags": ["Missions"]
+      }
+    },
+    "/api/v1/missions/queue": {
+      "put": {
+        "description": "Puts the queued missions in the order given; missions sent later wait after them. An order that is not of exactly the queued missions, such as after one started, is 409.",
+        "operationId": "missions.reorder",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderMissionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblemEncoded"
+                }
+              }
+            },
+            "description": "The caller may not use this service."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictProblemEncoded"
+                }
+              }
+            },
+            "description": "The request conflicts with the current state of the resource."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemEncoded"
+                }
+              }
+            },
+            "description": "The request is invalid. `errors` names every failed field."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblemEncoded"
+                }
+              }
+            },
+            "description": "A system the service depends on cannot be reached; try again later."
+          }
+        },
+        "security": [],
+        "summary": "Reorder the mission queue",
         "tags": ["Missions"]
       }
     },

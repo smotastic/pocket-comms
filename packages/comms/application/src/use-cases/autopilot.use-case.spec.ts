@@ -49,6 +49,7 @@ const fakeMissions = Layer.effect(
       deploy: () => unused,
       resumePlanet: () => unused,
       seen: () => unused,
+      reorder: () => unused,
       outcome: () => unused,
     });
   }),

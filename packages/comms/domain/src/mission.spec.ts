@@ -10,6 +10,7 @@ import {
   pausingDeploy,
   planetWaitsForOwner,
   releaseOutcomes,
+  reorderQueue,
   otherReleasesWords,
   liveTags,
   notLiveTags,
@@ -101,6 +102,47 @@ describe('the mission queue', () => {
     expect(nextMission(file(newer, mission({ id: 'r', state: 'held', finishedAt: 3 })))?.id).toBe(
       'b',
     );
+  });
+});
+
+describe('reordering the mission queue', () => {
+  const a = mission({ id: 'a', sentAt: 1 });
+  const b = mission({ id: 'b', sentAt: 2 });
+  const c = mission({ id: 'c', sentAt: 3 });
+  const running = mission({ id: 'r', state: 'working', sentAt: 0 });
+  const ids = (from: MissionsFile | undefined) =>
+    from === undefined ? undefined : missionQueue(from).map((each) => each.id);
+
+  it('puts the missions in the chosen order and starts the first of them next', () => {
+    const reordered = reorderQueue(file(a, b, c), ['c', 'a', 'b']);
+    expect(ids(reordered)).toEqual(['c', 'a', 'b']);
+    expect(reordered && nextMission(reordered)?.id).toBe('c');
+    expect(reordered && ids(reorderQueue(reordered, ['b', 'c', 'a']))).toEqual(['b', 'c', 'a']);
+  });
+
+  it('keeps when each mission was sent, and every other mission as it is', () => {
+    const reordered = reorderQueue(file(running, a, b), ['b', 'a']);
+    expect(reordered?.missions.map((each) => each.sentAt)).toEqual([0, 1, 2]);
+    expect(reordered?.missions[0]).toBe(running);
+  });
+
+  it('lets a mission sent afterwards wait last', () => {
+    const reordered = reorderQueue(file(a, b), ['b', 'a']);
+    const later = reordered && { ...reordered, missions: [c, ...reordered.missions] };
+    expect(ids(later)).toEqual(['b', 'a', 'c']);
+  });
+
+  it('orders missions sent at the same moment', () => {
+    const twin = mission({ id: 't', sentAt: 1 });
+    expect(ids(reorderQueue(file(a, twin), ['t', 'a']))).toEqual(['t', 'a']);
+  });
+
+  it('refuses an order that is not of exactly the queued missions', () => {
+    const queue = file(running, a, b);
+    expect(reorderQueue(queue, ['a'])).toBeUndefined();
+    expect(reorderQueue(queue, ['a', 'a'])).toBeUndefined();
+    expect(reorderQueue(queue, ['a', 'r'])).toBeUndefined();
+    expect(reorderQueue(queue, ['a', 'b', 'c'])).toBeUndefined();
   });
 });
 

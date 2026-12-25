@@ -236,6 +236,14 @@ export const problems = {
         detail: error.reason,
       }),
     ),
+  missionQueueChanged: (error: { readonly reason: string }) =>
+    Effect.fail(
+      conflictProblem({
+        slug: 'mission-queue-changed',
+        title: 'The mission queue changed',
+        detail: error.reason,
+      }),
+    ),
   missionNotFound: (error: { readonly id: string }) =>
     Effect.fail(
       notFoundProblem({

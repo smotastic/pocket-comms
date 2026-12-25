@@ -315,6 +315,7 @@ export {
   newInLog,
   nextMission,
   pruneMissions,
+  reorderQueue,
   RUNNING_STATES,
   runningMission,
   sendRefusal,

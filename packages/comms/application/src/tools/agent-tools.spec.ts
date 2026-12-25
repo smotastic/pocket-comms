@@ -32,7 +32,10 @@ const run = (
       /** The issues that went on a mission, in order, as `<planet>#<number> <lane>`. */
       readonly sent: Array<string>;
       /** What happens to a send before its mission is queued; nothing by default. */
-      before: (planet: string, number: number) => ReturnType<Send> | Effect.Effect<void>;
+      before: (
+        planet: string,
+        number: number,
+      ) => Effect.Effect<unknown, Effect.Error<ReturnType<Send>>>;
     },
   ) => Effect.Effect<void>,
 ) => {

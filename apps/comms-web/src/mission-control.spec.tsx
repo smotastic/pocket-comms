@@ -408,6 +408,74 @@ describe('Mission Control (spec 035)', () => {
     );
   });
 
+  it('moves a queued mission in the mission queue from its Details', async () => {
+    const fake = fakeClient({
+      missions: {
+        queue: [
+          mission({ id: 'a', issue: issue(1, 'Albums') }),
+          mission({ id: 'b', issue: issue(2, 'Badges') }),
+          mission({ id: 'c', issue: issue(3, 'Covers') }),
+        ],
+        log: [],
+        newCount: 0,
+      },
+    });
+    renderApp({ client: fake.client, path: '/missions' });
+    const queue = await screen.findByRole('list', { name: 'Mission queue' });
+    await userEvent.click(within(queue).getByRole('button', { name: 'Covers' }));
+    const sheet = screen.getByRole('dialog', { name: 'pocket-home #3' });
+    const button = (name: string) => within(sheet).getByRole<HTMLButtonElement>('button', { name });
+    expect(within(sheet).getByText('Place 3 of 3 in the mission queue')).toBeDefined();
+    expect(button('Move down').disabled).toBe(true);
+
+    await userEvent.click(button('Move up'));
+    expect(await within(sheet).findByText('Place 2 of 3 in the mission queue')).toBeDefined();
+    await waitFor(() => expect(button('Move up').disabled).toBe(false));
+    await userEvent.click(button('Move up'));
+    expect(await within(sheet).findByText('Place 1 of 3 in the mission queue')).toBeDefined();
+    expect(button('Move up').disabled).toBe(true);
+    await waitFor(() => expect(button('Move down').disabled).toBe(false));
+    await userEvent.click(button('Move down'));
+
+    await waitFor(() =>
+      expect(fake.calls.missionRequests).toEqual([
+        'reorder a,c,b',
+        'reorder c,a,b',
+        'reorder a,c,b',
+      ]),
+    );
+  });
+
+  it('says why a move was refused, and reads the mission queue again', async () => {
+    const [a, b] = [
+      mission({ id: 'a', issue: issue(1, 'Albums') }),
+      mission({ id: 'b', issue: issue(2, 'Badges') }),
+    ];
+    const c = mission({ id: 'c', issue: issue(3, 'Covers') });
+    const fake = fakeClient({ missions: { queue: [a, b], log: [], newCount: 0 } });
+    renderApp({ client: fake.client, path: '/missions' });
+    const queue = await screen.findByRole('list', { name: 'Mission queue' });
+    await userEvent.click(within(queue).getByRole('button', { name: 'Badges' }));
+    const sheet = screen.getByRole('dialog', { name: 'pocket-home #2' });
+
+    fake.state.missions = { queue: [a, b, c], log: [], newCount: 0 };
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Move up' }));
+
+    expect(await within(sheet).findByText('The mission queue changed.')).toBeDefined();
+    expect(await within(sheet).findByText('Place 2 of 3 in the mission queue')).toBeDefined();
+  });
+
+  it('offers no move to the only queued mission', async () => {
+    const fake = fakeClient({
+      missions: { queue: [mission({ id: 'a' })], log: [], newCount: 0 },
+    });
+    renderApp({ client: fake.client, path: '/missions' });
+    const queue = await screen.findByRole('list', { name: 'Mission queue' });
+    await userEvent.click(within(queue).getByRole('button', { name: 'Fix the header' }));
+    expect(screen.getByRole('dialog', { name: 'pocket-home #7' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Move up' })).toBeNull();
+  });
+
   it("shows each mission's model, and changes a queued one's in its Details (spec 072)", async () => {
     const fake = fakeClient({
       missions: {

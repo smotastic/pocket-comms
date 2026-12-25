@@ -186,6 +186,8 @@ export interface Mission {
   readonly lane: Lane;
   readonly state: MissionState;
   readonly sentAt: number;
+  /** Its place in the mission queue once the owner reordered it, on the scale of `sentAt`. */
+  readonly turn?: number | undefined;
   readonly startedAt?: number | undefined;
   readonly finishedAt?: number | undefined;
   readonly worktree?: MissionWorktree | undefined;
@@ -267,11 +269,48 @@ export const sendRefusal = (
 export const runningMission = (file: MissionsFile): Mission | undefined =>
   file.missions.find(isRunning);
 
-/** The queued missions, oldest first. */
-export const missionQueue = (file: MissionsFile): ReadonlyArray<Mission> =>
-  file.missions.filter((mission) => mission.state === 'queued').sort((a, b) => a.sentAt - b.sentAt);
+const turnOf = (mission: Mission): number => mission.turn ?? mission.sentAt;
 
-/** The mission whose turn it is: the oldest queued one, when none is running or lost. */
+/** The queued missions in the owner's order; without one, oldest first. */
+export const missionQueue = (file: MissionsFile): ReadonlyArray<Mission> =>
+  file.missions
+    .filter((mission) => mission.state === 'queued')
+    .sort((a, b) => turnOf(a) - turnOf(b));
+
+/**
+ * The file with its mission queue in the order of `ids`; none when `ids` are not exactly the
+ * queued missions. The turns are dealt out again, so a mission sent later still waits last.
+ */
+export const reorderQueue = (
+  file: MissionsFile,
+  ids: ReadonlyArray<string>,
+): MissionsFile | undefined => {
+  const queue = missionQueue(file);
+  const chosen = new Set(ids);
+  if (
+    ids.length !== queue.length ||
+    chosen.size !== ids.length ||
+    !queue.every((mission) => chosen.has(mission.id))
+  ) {
+    return undefined;
+  }
+  const turns = new Map<string, number>();
+  let last = -Infinity;
+  queue.forEach((mission, place) => {
+    // Missions sent at the same moment still need turns of their own.
+    last = Math.max(turnOf(mission), last + 1);
+    turns.set(ids[place] ?? mission.id, last);
+  });
+  return {
+    ...file,
+    missions: file.missions.map((mission) => {
+      const turn = turns.get(mission.id);
+      return turn === undefined ? mission : { ...mission, turn };
+    }),
+  };
+};
+
+/** The mission whose turn it is: the first queued one, when none is running or lost. */
 export const nextMission = (file: MissionsFile): Mission | undefined =>
   runningMission(file) === undefined ? missionQueue(file)[0] : undefined;
 

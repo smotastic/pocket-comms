@@ -38,6 +38,7 @@ const file: MissionsFile = {
       lane: 'full-flight',
       state: 'queued',
       sentAt: 4,
+      turn: 6,
     },
     {
       id: 'm3',

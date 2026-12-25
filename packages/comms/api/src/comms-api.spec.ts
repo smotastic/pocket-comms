@@ -1119,6 +1119,30 @@ describe('the tasks API', () => {
     expect((await put('0b9f4c2e-5d2a-4c1e-9a52-3f7c1f0d1e6a', 'haiku')).status).toBe(404);
   });
 
+  it('reorders the mission queue: 204, 409 when it changed and 422 for no ids', async () => {
+    const id = '3f2a1c9e-8b7d-4e6f-9a0b-1c2d3e4f5a6b';
+    const other = '0b9f4c2e-5d2a-4c1e-9a52-3f7c1f0d1e6a';
+    const orders: Array<ReadonlyArray<string>> = [];
+    const call = serveMissions({
+      reorder: (ids) =>
+        ids.length === 2
+          ? Effect.sync(() => void orders.push(ids))
+          : Effect.fail(new MissionRefusedError({ reason: 'The mission queue changed.' })),
+    });
+    const put = (missions: ReadonlyArray<string>) =>
+      call('/api/v1/missions/queue', { ...json({ missions }), method: 'PUT' });
+
+    expect((await put([other, id])).status).toBe(204);
+    expect(orders).toEqual([[other, id]]);
+    const changed = await put([id]);
+    expect(changed.status).toBe(409);
+    expect(await changed.json()).toMatchObject({
+      type: 'urn:pocket-comms:problem:mission-queue-changed',
+      detail: 'The mission queue changed.',
+    });
+    expect((await put(['not an id'])).status).toBe(422);
+  });
+
   it('names the failed master CI run of a mission that waits for the Deploy (spec 040)', async () => {
     const waiting = {
       id: '3f2a1c9e-8b7d-4e6f-9a0b-1c2d3e4f5a6b',

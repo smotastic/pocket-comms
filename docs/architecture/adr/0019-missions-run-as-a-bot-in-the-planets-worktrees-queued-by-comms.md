@@ -50,8 +50,9 @@ reads the pull requests they attach.
   label and comments on Gitea are records only. A mission's state follows facts the server reads:
   the agent's status in the multiplexer, the pull request it attached, and that pull request on
   Gitea. Nothing polls labels.
-- **One at a time, first in, first out.** A lost mission (its agent gone after a restart) pauses
-  the queue until the owner resumes or aborts it; nothing restarts on its own.
+- **One at a time, first in, first out until the owner reorders the queue.** A lost mission (its
+  agent gone after a restart) pauses the queue until the owner resumes or aborts it; nothing
+  restarts on its own.
 - **The owner answers in the cockpit.** Gitea comments are never forwarded to an agent.
 
 ## Consequences

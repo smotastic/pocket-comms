@@ -47,6 +47,13 @@ export class MissionsInbound extends Context.Service<
     /** Removes a queued mission; it leaves no trace in the mission log. */
     readonly remove: (id: string) => Effect.Effect<void, MissionNotFoundError | MissionsStoreError>;
     /**
+     * Puts the mission queue in the order of `ids`. Refused unless they are exactly the queued
+     * missions, such as after one started; of two orders of the same missions the last one wins.
+     */
+    readonly reorder: (
+      ids: ReadonlyArray<string>,
+    ) => Effect.Effect<void, MissionRefusedError | MissionsStoreError>;
+    /**
      * Sets a queued mission's model (spec 072); an empty one is Default. Refused once the mission
      * started, or for an owner's Deploy waiting in the mission queue.
      */
