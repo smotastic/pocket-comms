@@ -20,6 +20,7 @@ const data: MissionsView = {
   ],
   log: [
     mission({ id: 'd2', state: 'awaiting-deploy', finishedAt: 20 }),
+    mission({ id: 'with', state: 'awaiting-deploy', deployWith: 'd2', finishedAt: 25 }),
     mission({ id: 'done', state: 'deployed', finishedAt: 30 }),
     mission({ id: 'p1', state: 'failed', pausing: true, finishedAt: 10 }),
     mission({ id: 'old', state: 'failed', finishedAt: 5 }),

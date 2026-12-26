@@ -1,6 +1,6 @@
 import { Alert, List, ListRow, SectionHeader, Stack } from '@smotastic/pocket-design';
 import type { MissionView } from './comms-client.js';
-import { needsOwner, rowState, RUNNING_STATES, STATE_TONES } from './MissionControl.js';
+import { needsOwner, rowState, RUNNING_STATES, stateTone } from './MissionControl.js';
 
 /**
  * A planet's unfinished missions on its page (spec 069): the running one, its queued ones and
@@ -28,13 +28,13 @@ export const PlanetMissions = ({
             <ListRow
               key={mission.id}
               status={{
-                tone: STATE_TONES[mission.state],
+                tone: stateTone(mission),
                 pulse: RUNNING_STATES.has(mission.state),
               }}
               title={mission.issue.title}
               meta={[
                 { text: `#${mission.issue.number}` },
-                { text: rowState(mission), tone: STATE_TONES[mission.state] },
+                { text: rowState(mission), tone: stateTone(mission) },
                 ...(needsOwner(mission) ? [{ text: 'needs you', tone: 'warning' as const }] : []),
               ]}
               onClick={() => onOpen(mission)}
