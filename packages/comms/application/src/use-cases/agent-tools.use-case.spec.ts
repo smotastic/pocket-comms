@@ -4,11 +4,13 @@ import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
 import * as Stream from 'effect/Stream';
 import { AgentToolsInbound } from '../ports/agent-tools.inbound.port.js';
+import { AgentsInbound } from '../ports/agents.inbound.port.js';
 import {
   InstanceSettingsOutbound,
   type StoredInstanceSettings,
 } from '../ports/instance-settings.outbound.port.js';
 import { MissionsInbound } from '../ports/missions.inbound.port.js';
+import { PlanetsInbound } from '../ports/planets.inbound.port.js';
 import { fakeLayer } from '../testing/fakes.js';
 
 const TOKEN = 'tool-token-for-tests-0000000000000000';
@@ -42,7 +44,15 @@ const run = (
   return Effect.flatMap(AgentToolsInbound, (tools) => test(tools, tokens)).pipe(
     Effect.provide(
       AgentToolsInbound.layer.pipe(
-        Layer.provide(Layer.mergeAll(fakeLayer(), settings, Layer.mock(MissionsInbound, {}))),
+        Layer.provide(
+          Layer.mergeAll(
+            fakeLayer(),
+            settings,
+            Layer.mock(AgentsInbound, {}),
+            Layer.mock(MissionsInbound, {}),
+            Layer.mock(PlanetsInbound, {}),
+          ),
+        ),
       ),
     ),
   );
@@ -57,6 +67,7 @@ describe('the agent tools use case (spec 073)', () => {
           'create_issue',
           'list_issues',
           'send_on_mission',
+          'planet_status',
         ]);
       }),
     ),

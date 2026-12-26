@@ -5,6 +5,7 @@ import {
   isDeployFailure,
   isFinished,
   isRunning,
+  missionNeedsOwner,
   lastDeploy,
   unreleasedTags,
   pausingDeploy,
@@ -47,6 +48,23 @@ const mission = (overrides: Partial<Mission> = {}): Mission => ({
 });
 
 const file = (...missions: ReadonlyArray<Mission>): MissionsFile => ({ missions, seenAt: 0 });
+
+describe('missionNeedsOwner', () => {
+  it('names a mission that waits on the owner, for a deploy, or that pauses its planet', () => {
+    expect(missionNeedsOwner(mission({ state: 'waiting' }), false)).toBe(true);
+    expect(missionNeedsOwner(mission({ state: 'awaiting-deploy' }), false)).toBe(true);
+    expect(missionNeedsOwner(mission({ state: 'rolled-back' }), true)).toBe(true);
+  });
+
+  it('names no other mission, nor one that ships with the Deploy of another', () => {
+    expect(missionNeedsOwner(mission({ state: 'awaiting-deploy', deployWith: 'm0' }), false)).toBe(
+      false,
+    );
+    for (const state of ['queued', 'working', 'rolled-back', 'deployed', 'failed'] as const) {
+      expect(missionNeedsOwner(mission({ state }), false)).toBe(false);
+    }
+  });
+});
 
 describe('lanes', () => {
   it('names each lane with its label, and reads one lane back', () => {

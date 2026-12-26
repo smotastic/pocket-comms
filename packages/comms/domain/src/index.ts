@@ -283,6 +283,7 @@ export {
   awaitingDeploy,
   failureWords,
   isDeployFailure,
+  missionNeedsOwner,
   lastDeploy,
   unreleasedTags,
   shippedIn,

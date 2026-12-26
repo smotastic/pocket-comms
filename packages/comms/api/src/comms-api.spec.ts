@@ -3831,6 +3831,8 @@ describe('the MCP server (specs 073 and 074)', () => {
           };
         }),
     }),
+    Layer.mock(AgentsInbound, {}),
+    Layer.mock(PlanetsInbound, {}),
     Layer.mock(MissionsInbound, {
       send: (planet, number, lane) =>
         Effect.sync(() => {
@@ -3949,6 +3951,7 @@ describe('the MCP server (specs 073 and 074)', () => {
       'create_issue',
       'list_issues',
       'send_on_mission',
+      'planet_status',
     ]);
 
     const planets = await client.callTool({ name: 'list_planets', arguments: {} });

@@ -6,8 +6,17 @@ import * as Fiber from 'effect/Fiber';
 import * as Layer from 'effect/Layer';
 import { TestClock } from 'effect/testing';
 import type { Schema } from 'effect';
-import { MissionRefusedError } from '../errors.js';
+import type { AgentDto } from '../dto/agent.dto.js';
+import type { MissionDto } from '../dto/mission.dto.js';
+import type { PreflightDto } from '../dto/task.dto.js';
+import {
+  MissionRefusedError,
+  MultiplexerUnavailableError,
+  PlanetNotFoundError,
+} from '../errors.js';
+import { AgentsInbound } from '../ports/agents.inbound.port.js';
 import { MissionsInbound } from '../ports/missions.inbound.port.js';
+import { PlanetsInbound } from '../ports/planets.inbound.port.js';
 import { fakeIssue, FakeState, fakeLayer } from '../testing/fakes.js';
 import { makeAgentTools } from './agent-tools.js';
 
@@ -64,7 +73,16 @@ const run = (
       return tool === undefined ? Effect.die(`No tool ${name}`) : tool.call(input, approved);
     };
     yield* test(call, state, tools, missions);
-  }).pipe(Effect.provide(Layer.mergeAll(fakeLayer(), Layer.mock(MissionsInbound, { send }))));
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        fakeLayer(),
+        Layer.mock(MissionsInbound, { send }),
+        Layer.mock(AgentsInbound, {}),
+        Layer.mock(PlanetsInbound, {}),
+      ),
+    ),
+  );
 };
 
 describe('the agent tools (specs 073 and 074)', () => {
@@ -83,6 +101,7 @@ describe('the agent tools (specs 073 and 074)', () => {
           { name: 'create_issue', readOnly: false, destructive: false, needsApproval: false },
           { name: 'list_issues', readOnly: true, destructive: false, needsApproval: false },
           { name: 'send_on_mission', readOnly: false, destructive: false, needsApproval: true },
+          { name: 'planet_status', readOnly: true, destructive: false, needsApproval: false },
         ]);
       }),
     ),
@@ -419,5 +438,158 @@ describe('send_on_mission (spec 074)', () => {
         expect(missions.sent).toEqual(['app#7 hop', 'site#3 full-flight', 'app#8 hop']);
       }),
     ),
+  );
+});
+
+describe('planet_status', () => {
+  const mission = (number: number, more: Partial<MissionDto> = {}): MissionDto => ({
+    ...queued('app', number, 'hop'),
+    ...more,
+  });
+  const agent = (name: string | undefined, more: Partial<AgentDto> = {}): AgentDto => ({
+    ref: name ?? 'pane-9',
+    paneId: 'pane-9',
+    name,
+    kind: 'claude',
+    format: 'claude',
+    status: 'working',
+    title: 'Private title',
+    cwd: '/work/private',
+    workspace: 'w1',
+    planet: 'app',
+    worktree: 'feat/private',
+    changedAt: 1,
+    needsYou: false,
+    background: [],
+    ...more,
+  });
+  const check = {
+    check: 'ci-green' as const,
+    passed: false,
+    reason: 'The newest run on master failed.',
+  };
+  const preflight: PreflightDto = {
+    result: 'no-go',
+    checks: [check],
+    autonomy: { chosen: 'missions', effective: 'manual' },
+    deploy: { deploys: true, checks: [], apps: [] },
+    checkedAt: 1,
+  };
+  const status = (
+    planet: string,
+    overview: AgentsInbound['Service']['overview'] = Effect.succeed({
+      needsYou: [agent('asks', { status: 'blocked', needsYou: true })],
+      groups: [
+        { key: 'app', name: 'app', agents: [agent(undefined)] },
+        { key: 'site', name: 'site', agents: [agent('other', { planet: 'site' })] },
+      ],
+    }),
+  ) =>
+    Effect.gen(function* () {
+      const tools = yield* makeAgentTools;
+      const tool = tools.find(({ name }) => name === 'planet_status');
+      return yield* tool?.call({ planet }, false) ?? Effect.die('No tool planet_status');
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          fakeLayer(),
+          Layer.mock(AgentsInbound, { overview }),
+          Layer.mock(PlanetsInbound, {
+            preflight: (name) =>
+              name === 'app'
+                ? Effect.succeed(preflight)
+                : Effect.fail(new PlanetNotFoundError({ planet: name })),
+          }),
+          Layer.mock(MissionsInbound, {
+            list: Effect.succeed({
+              running: mission(1, {
+                state: 'deploying',
+                lane: 'full-flight',
+                versions: ['app-v1.2.0'],
+                outcome: 'Private outcome',
+              }),
+              queue: [mission(9, { planet: 'site' }), mission(2)],
+              log: [
+                mission(3, { state: 'rolled-back', finishedAt: 9, pausing: true }),
+                mission(4, { state: 'deployed', finishedAt: 8 }),
+                mission(5, { state: 'awaiting-deploy', finishedAt: 7 }),
+                mission(6, { state: 'awaiting-deploy', finishedAt: 6, deployWith: 'app-5' }),
+                mission(7, { planet: 'site', state: 'awaiting-deploy', finishedAt: 5 }),
+              ],
+              newCount: 0,
+            }),
+          }),
+        ),
+      ),
+    );
+
+  const missions = [
+    {
+      number: 1,
+      title: 'Issue 1',
+      lane: 'full-flight',
+      state: 'deploying',
+      needsOwner: false,
+      versions: ['app-v1.2.0'],
+    },
+    { number: 2, title: 'Issue 2', lane: 'hop', state: 'queued', needsOwner: false, versions: [] },
+    {
+      number: 5,
+      title: 'Issue 5',
+      lane: 'hop',
+      state: 'awaiting-deploy',
+      needsOwner: true,
+      versions: [],
+    },
+    {
+      number: 3,
+      title: 'Issue 3',
+      lane: 'hop',
+      state: 'rolled-back',
+      needsOwner: true,
+      versions: [],
+    },
+  ];
+  const rest = {
+    autonomy: { chosen: 'missions', effective: 'manual' },
+    preflight: { result: 'no-go', deploys: true, checks: [check] },
+  };
+
+  it.effect("gives one planet's missions, agents and preflight, and nothing private", () =>
+    Effect.gen(function* () {
+      expect(yield* status('app')).toEqual({
+        _tag: 'Result',
+        output: {
+          missions,
+          agents: [
+            { name: 'asks', status: 'blocked' },
+            { name: 'pane-9', status: 'working' },
+          ],
+          ...rest,
+        },
+        isError: false,
+      });
+    }),
+  );
+
+  it.effect('leaves the agents out when the multiplexer does not answer', () =>
+    Effect.gen(function* () {
+      const down = Effect.fail(new MultiplexerUnavailableError({ reason: 'Herdr is down.' }));
+      expect(yield* status('app', down)).toEqual({
+        _tag: 'Result',
+        output: { missions, ...rest },
+        isError: false,
+      });
+    }),
+  );
+
+  it.effect('refuses an unknown planet', () =>
+    Effect.gen(function* () {
+      expect(yield* status('nowhere')).toEqual({
+        _tag: 'Result',
+        output: 'There is no planet nowhere. Call list_planets for their names.',
+        isError: true,
+      });
+    }),
   );
 });

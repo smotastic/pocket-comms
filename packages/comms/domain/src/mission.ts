@@ -491,6 +491,18 @@ export const planetWaitsForOwner = (file: MissionsFile, planet: string): boolean
   );
 
 /**
+ * Whether a mission asks the owner to act: it waits on the owner or for its own Deploy, or it is
+ * the deploy failure that pauses its planet now (`pausing`).
+ */
+export const missionNeedsOwner = (
+  mission: Pick<Mission, 'state' | 'deployWith'>,
+  pausing: boolean,
+): boolean =>
+  mission.state === 'waiting' ||
+  (mission.state === 'awaiting-deploy' && mission.deployWith === undefined) ||
+  pausing;
+
+/**
  * Whether a finished mission is a failed release or deploy, which pauses its planet (spec 037,
  * requirement 6): rolled back, down, deploy lost, or failed with the releases it tried. An
  * agent's failure has no releases.

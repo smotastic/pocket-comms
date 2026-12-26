@@ -1,4 +1,4 @@
-import { isFinished, laneOfLabels, LANES } from '@pocket-comms/comms-domain';
+import { isFinished, laneOfLabels, LANES, missionNeedsOwner } from '@pocket-comms/comms-domain';
 import { defineMcpTool, ToolRefusal, type McpToolDefinition } from '@smotastic/pocket-agent';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
@@ -6,18 +6,21 @@ import * as Fiber from 'effect/Fiber';
 import * as Option from 'effect/Option';
 import * as Ref from 'effect/Ref';
 import * as Schema from 'effect/Schema';
+import type { MissionDto } from '../dto/mission.dto.js';
 import type { ForgeNotReachableError, ForgeUnavailableError } from '../errors.js';
+import { AgentsInbound } from '../ports/agents.inbound.port.js';
 import { ForgeOutbound } from '../ports/forge.outbound.port.js';
 import { MissionsInbound } from '../ports/missions.inbound.port.js';
 import { MissionsOutbound } from '../ports/missions.outbound.port.js';
+import { PlanetsInbound } from '../ports/planets.inbound.port.js';
 import { makeIssuePlanet } from '../use-cases/issue-planet.js';
 import { makePlanetRegistry } from '../use-cases/planet-registry.js';
 
 // The tools Pocket Comms offers an outside agent's server, such as pocket-bridge, over its MCP
 // server. They list the planets that can take an issue and a planet's open issues, create an issue
-// at once, without the brainstorm and without approval, as the owner decided, and send issues on
-// missions once the owner approved. They answer no issue text and no other data of Pocket Comms
-// (ADRs 0030 and 0035).
+// at once, without the brainstorm and without approval, as the owner decided, send issues on
+// missions once the owner approved, and read a planet's status. They answer no issue text, nothing
+// of an agent but its name and status, and no other data of Pocket Comms (ADRs 0030, 0035 and 0036).
 
 /** How many forges are asked for descriptions at the same time. */
 const DESCRIPTION_READS = 4;
@@ -32,6 +35,21 @@ const MAX_SENT_ISSUES = 10;
 const SEND_WAIT = '8 seconds';
 
 const refuse = (message: string) => Effect.fail(new ToolRefusal({ message }));
+
+const refuseUnknown = (planet: string) =>
+  refuse(`There is no planet ${planet}. Call list_planets for their names.`);
+
+const needsOwner = (mission: MissionDto) => missionNeedsOwner(mission, mission.pausing === true);
+
+/** What an outside agent's server reads of a mission; its outcome and output stay here. */
+const missionStatus = (mission: MissionDto) => ({
+  number: mission.issue.number,
+  title: mission.issue.title,
+  lane: mission.lane,
+  state: mission.state,
+  needsOwner: needsOwner(mission),
+  versions: mission.versions ?? [],
+});
 
 /** Why a forge request failed, as the outside agent reads it. */
 const forgeRefusals = {
@@ -84,8 +102,10 @@ type SendResult =
 
 export const makeAgentTools = Effect.gen(function* () {
   const forgeOutbound = yield* ForgeOutbound;
+  const agentsInbound = yield* AgentsInbound;
   const missionsInbound = yield* MissionsInbound;
   const missionsOutbound = yield* MissionsOutbound;
+  const planetsInbound = yield* PlanetsInbound;
   const issuePlanet = yield* makeIssuePlanet;
   const registry = yield* makePlanetRegistry;
 
@@ -93,9 +113,7 @@ export const makeAgentTools = Effect.gen(function* () {
   const repositoryOf = (planet: string) =>
     Effect.gen(function* () {
       const { repository, noForge } = yield* issuePlanet(planet).pipe(
-        Effect.catchTag('PlanetNotFoundError', () =>
-          refuse(`There is no planet ${planet}. Call list_planets for their names.`),
-        ),
+        Effect.catchTag('PlanetNotFoundError', () => refuseUnknown(planet)),
       );
       if (Option.isNone(repository)) {
         return yield* refuse(
@@ -151,6 +169,30 @@ export const makeAgentTools = Effect.gen(function* () {
       ),
     );
   };
+
+  /** The planet's missions that run, wait in the mission queue or need the owner, in that order. */
+  const missionsOf = (planet: string) =>
+    Effect.map(missionsInbound.list, ({ running, queue, log }) =>
+      [
+        ...(running === undefined ? [] : [running]),
+        ...queue,
+        // The log has the newest first; what waits longest comes first here.
+        ...log.filter(needsOwner).reverse(),
+      ]
+        .filter((mission) => mission.planet === planet)
+        .map(missionStatus),
+    );
+
+  /** The planet's agents by name and status; none at all when the multiplexer does not answer. */
+  const agentsOf = (planet: string) =>
+    agentsInbound.overview.pipe(
+      Effect.map(({ needsYou, groups }) => ({
+        agents: [...needsYou, ...groups.flatMap((group) => group.agents)]
+          .filter((agent) => agent.planet === planet)
+          .map(({ ref, status }) => ({ name: ref, status })),
+      })),
+      Effect.catchTag('MultiplexerUnavailableError', () => Effect.succeed({})),
+    );
 
   const tools: ReadonlyArray<McpToolDefinition> = [
     defineMcpTool({
@@ -274,6 +316,38 @@ export const makeAgentTools = Effect.gen(function* () {
                     note: 'The sending of an unconfirmed issue may still go on. Call list_issues in a moment: an issue that was sent has a mission.',
                   }
                 : {}),
+            },
+          };
+        }),
+    }),
+    defineMcpTool({
+      name: 'planet_status',
+      description:
+        'What happens on a planet now: `missions` that run, wait in the mission queue or need the owner, in that order, each with its state and released versions; `agents` by name and status, left out when they cannot be read; `autonomy`, the level the owner chose and the one in effect; and `preflight`, whether the planet is ready for missions, whether it deploys them, and each check with its reason.',
+      parameters: Schema.Struct({ planet: PlanetName }),
+      readOnly: true,
+      run: ({ planet }) =>
+        Effect.gen(function* () {
+          const [{ autonomy, result, checks, deploy }, missions, agents] = yield* Effect.all(
+            [
+              planetsInbound
+                .preflight(planet)
+                .pipe(Effect.catchTag('PlanetNotFoundError', () => refuseUnknown(planet))),
+              missionsOf(planet),
+              agentsOf(planet),
+            ],
+            { concurrency: 'unbounded' },
+          );
+          return {
+            output: {
+              missions,
+              ...agents,
+              autonomy: { chosen: autonomy.chosen, effective: autonomy.effective },
+              preflight: {
+                result,
+                deploys: deploy.deploys,
+                checks: checks.map(({ check, passed, reason }) => ({ check, passed, reason })),
+              },
             },
           };
         }),
