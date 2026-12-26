@@ -28,7 +28,7 @@ import { defaultLabel, modelLabel, ModelPicker } from './ModelPicker.js';
 import { useNow } from './live.js';
 import { ago, since } from './since.js';
 import { AutopilotChip } from './AutopilotChip.js';
-import { STATE_NAMES } from './mission-states.js';
+import { shipsWithAnother, STATE_NAMES, stateName } from './mission-states.js';
 
 export { STATE_NAMES } from './mission-states.js';
 
@@ -158,13 +158,15 @@ const Action = ({
 
 /**
  * The states and marks that ask the owner to act (issue 156): a deploy failure only while the
- * server says it pauses its planet (issue 162).
+ * server says it pauses its planet (issue 162), a merged mission only when its own Deploy waits.
  */
 export const needsOwner = (mission: MissionView): boolean =>
-  mission.state === 'waiting' || mission.state === 'awaiting-deploy' || mission.pausing === true;
+  mission.state === 'waiting' ||
+  (mission.state === 'awaiting-deploy' && !shipsWithAnother(mission)) ||
+  mission.pausing === true;
 
 /** The tone of a row's dot and of its state. */
-export const STATE_TONES: Readonly<Record<MissionView['state'], ListRowTone>> = {
+const STATE_TONES: Readonly<Record<MissionView['state'], ListRowTone>> = {
   queued: 'muted',
   working: 'accent',
   waiting: 'warning',
@@ -186,6 +188,10 @@ export const STATE_TONES: Readonly<Record<MissionView['state'], ListRowTone>> = 
   released: 'accent',
 };
 
+/** The tone of a mission's dot and state. */
+export const stateTone = (mission: MissionView): ListRowTone =>
+  shipsWithAnother(mission) ? 'accent' : STATE_TONES[mission.state];
+
 /** The states of a mission that runs, whose dot pulses. */
 export const RUNNING_STATES: ReadonlySet<MissionView['state']> = new Set([
   'working',
@@ -201,7 +207,7 @@ const shortName = (mission: MissionView): string =>
 /** The state of a row in words: its name, and the versions of a deployed mission. */
 export const rowState = (mission: MissionView): string => {
   const versions = mission.state === 'deployed' ? shippedVersions(mission) : undefined;
-  const name = STATE_NAMES[mission.state].toLowerCase();
+  const name = stateName(mission).toLowerCase();
   return versions === undefined ? name : `${name} ${versions}`;
 };
 
@@ -223,12 +229,12 @@ const MissionRow = ({
   readonly onOpen: () => void;
 }) => (
   <ListRow
-    status={{ tone: STATE_TONES[mission.state], pulse: RUNNING_STATES.has(mission.state) }}
+    status={{ tone: stateTone(mission), pulse: RUNNING_STATES.has(mission.state) }}
     title={mission.issue.title}
     trailing={since(rowTime(mission), now)}
     meta={[
       { text: shortName(mission) },
-      { text: rowState(mission), tone: STATE_TONES[mission.state] },
+      { text: rowState(mission), tone: stateTone(mission) },
       ...(model === undefined ? [] : [{ text: model }]),
       ...(mission.isNew === true ? [{ text: 'new', tone: 'accent' as const }] : []),
     ]}
@@ -243,25 +249,25 @@ const pausedUntil = (mission: MissionView): string =>
     ? 'the planet is paused.'
     : `the planet is paused until fix issue #${mission.fixIssue} is closed.`;
 
+/** Which Deploy ships a mission that has none of its own, in words. */
+const shipsWithWords = (mission: MissionView, missions: readonly MissionView[]): string => {
+  const lead = missions.find((each) => each.id === mission.deployWith);
+  const other = lead === undefined ? 'another mission' : shortName(lead);
+  return `It ships with the Deploy of ${other}. You do not need to do anything.`;
+};
+
 /** One sentence on why a mission waits for the owner. */
-const whyItWaits = (mission: MissionView, missions: readonly MissionView[]): string => {
+const whyItWaits = (mission: MissionView): string => {
   // The tags alone: the state already says how the release ended.
   const tags = mission.releases?.map((each) => each.tag) ?? mission.versions ?? [];
   const release = tags.length === 0 ? 'its release' : tags.join(', ');
   switch (mission.state) {
     case 'waiting':
       return 'Its agent asks you questions; the queue waits.';
-    case 'awaiting-deploy': {
-      if (mission.deployWith !== undefined) {
-        const lead = missions.find((each) => each.id === mission.deployWith);
-        return lead === undefined
-          ? 'It ships with the Deploy of another mission.'
-          : `It ships with the Deploy of ${shortName(lead)}.`;
-      }
+    case 'awaiting-deploy':
       return mission.reason === undefined
         ? 'A breaking change or migration waits for your Deploy.'
         : `${mission.reason} It waits for your Deploy.`;
-    }
     case 'down':
       return `The deploy of ${release} is down; ${pausedUntil(mission)}`;
     case 'deploy-lost':
@@ -393,14 +399,12 @@ const QueuePlace = ({
 const NeedsYouCard = ({
   client,
   mission,
-  missions,
   model,
   now,
   onOpen,
 }: {
   readonly client: CommsClient;
   readonly mission: MissionView;
-  readonly missions: readonly MissionView[];
   /** Its model in words (spec 072). */
   readonly model: string | undefined;
   readonly now: number;
@@ -420,11 +424,11 @@ const NeedsYouCard = ({
       </Inline>
       <Text>{mission.issue.title}</Text>
       <Text size="sm" tone="muted">
-        {whyItWaits(mission, missions)}
+        {whyItWaits(mission)}
       </Text>
       {failureCause(mission) === undefined ? null : <Text size="sm">{failureCause(mission)}</Text>}
       <Inline gap="xs">
-        {mission.state === 'awaiting-deploy' && mission.deployWith === undefined ? (
+        {mission.state === 'awaiting-deploy' && !shipsWithAnother(mission) ? (
           <Action
             label="Deploy"
             variant="primary"
@@ -484,10 +488,10 @@ const RunningCard = ({
       <Text>{mission.issue.title}</Text>
       <Inline gap="xs">
         <Badge
-          tone={STATE_TONES[mission.state]}
+          tone={stateTone(mission)}
           indicator={RUNNING_STATES.has(mission.state) ? 'pulse' : 'dot'}
         >
-          {STATE_NAMES[mission.state]}
+          {stateName(mission)}
         </Badge>
         <Button size="sm" variant="secondary" onClick={onOpen}>
           Details
@@ -501,6 +505,7 @@ const RunningCard = ({
 const MissionSheet = ({
   client,
   mission,
+  missions,
   model,
   queue,
   running,
@@ -509,6 +514,8 @@ const MissionSheet = ({
 }: {
   readonly client: CommsClient;
   readonly mission: MissionView;
+  /** Every mission, to name the one it ships with. */
+  readonly missions: readonly MissionView[];
   /** Its model in words (spec 072). */
   readonly model: string | undefined;
   /** The mission queue, in which a queued mission can move. */
@@ -536,7 +543,7 @@ const MissionSheet = ({
       <IssueLink mission={mission} />
       <Inline gap="xs">
         {needsOwner(mission) ? <Badge tone="danger">Needs you</Badge> : null}
-        <Tag>{STATE_NAMES[mission.state]}</Tag>
+        <Tag>{stateName(mission)}</Tag>
         <Tag>{laneName(mission)}</Tag>
         {model === undefined ? null : <Tag>{model}</Tag>}
         <AutopilotTag mission={mission} />
@@ -567,6 +574,9 @@ const MissionSheet = ({
       </Text>
       {mission.outcome === undefined ? null : <Text size="sm">{mission.outcome}</Text>}
       {mission.reason === undefined ? null : <Text size="sm">{mission.reason}</Text>}
+      {shipsWithAnother(mission) ? (
+        <Text size="sm">{shipsWithWords(mission, missions)}</Text>
+      ) : null}
       <DeployFacts mission={mission} />
       <QueuePlace key={`place-${mission.id}`} client={client} mission={mission} queue={queue} />
       {takesModel(mission) ? (
@@ -597,7 +607,7 @@ const MissionSheet = ({
         {running && mission.state !== 'releasing' && mission.state !== 'deploying' ? (
           <Action label="Abort" variant="danger" action={() => client.abortMission(mission.id)} />
         ) : null}
-        {mission.state === 'awaiting-deploy' && mission.deployWith === undefined ? (
+        {mission.state === 'awaiting-deploy' && !shipsWithAnother(mission) ? (
           <Action
             label="Deploy"
             variant="secondary"
@@ -691,7 +701,6 @@ export const MissionControl = ({
                         key={mission.id}
                         client={client}
                         mission={mission}
-                        missions={all}
                         model={words(mission)}
                         now={now}
                         onOpen={() => onOpen(mission.id)}
@@ -769,6 +778,7 @@ export const MissionControl = ({
         <MissionSheet
           client={client}
           mission={open}
+          missions={all}
           model={words(open)}
           queue={data?.queue ?? []}
           running={open.id === data?.running?.id}

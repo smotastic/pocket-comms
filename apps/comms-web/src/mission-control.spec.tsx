@@ -680,13 +680,20 @@ describe('Mission Control (spec 035)', () => {
     );
   });
 
-  it('deploys a waiting mission from its card, and names the Deploy another ships with', async () => {
+  it('deploys a waiting mission from its card; one that ships with its Deploy does not need the owner', async () => {
     const fake = fakeClient({
       missions: {
         queue: [],
         log: [
           mission({ id: 'w', state: 'awaiting-deploy', issue: issue(1, 'Waits') }),
-          mission({ id: 'x', state: 'awaiting-deploy', deployWith: 'w', issue: issue(2, 'With') }),
+          mission({
+            id: 'x',
+            state: 'awaiting-deploy',
+            deployWith: 'w',
+            finishedAt: Date.now(),
+            issue: issue(2, 'With'),
+            reason: 'It merged while an earlier change of pocket-home was not deployed yet.',
+          }),
         ],
         newCount: 0,
       },
@@ -697,10 +704,24 @@ describe('Mission Control (spec 035)', () => {
     expect(
       within(needs).getByText('A breaking change or migration waits for your Deploy.'),
     ).toBeDefined();
-    expect(within(needs).getByText('It ships with the Deploy of home #1.')).toBeDefined();
+    expect(within(needs).queryByText('With')).toBeNull();
     expect(within(needs).getAllByRole('button', { name: 'Deploy' })).toHaveLength(1);
     await userEvent.click(within(needs).getByRole('button', { name: 'Deploy' }));
     await waitFor(() => expect(fake.calls.missionRequests).toEqual(['deploy w']));
+
+    const log = screen.getByRole('list', { name: 'Mission log' });
+    const row = within(log).getByRole('button', { name: 'With' });
+    expect(within(row).getByText('merged, ships with another deploy')).toBeDefined();
+    await userEvent.click(row);
+    const sheet = screen.getByRole('dialog', { name: 'pocket-home #2' });
+    expect(within(sheet).queryByText('Needs you')).toBeNull();
+    expect(within(sheet).queryByText('Merged, waiting for you to deploy')).toBeNull();
+    expect(within(sheet).getByText('Merged, ships with another Deploy')).toBeDefined();
+    expect(
+      within(sheet).getByText(
+        'It ships with the Deploy of home #1. You do not need to do anything.',
+      ),
+    ).toBeDefined();
   });
 
   it('shows how each release of a mission with several releases ended (issue 144)', async () => {

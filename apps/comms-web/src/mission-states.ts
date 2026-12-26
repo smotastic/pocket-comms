@@ -26,3 +26,11 @@ export const STATE_NAMES: Readonly<Record<MissionView['state'], string>> = {
   // Spec 046.
   released: 'Merged, released elsewhere',
 };
+
+/** Whether a merged mission ships with the Deploy of another one, so its own waits for nothing. */
+export const shipsWithAnother = (mission: MissionView): boolean =>
+  mission.state === 'awaiting-deploy' && mission.deployWith !== undefined;
+
+/** What a mission's state is called on the screen. */
+export const stateName = (mission: MissionView): string =>
+  shipsWithAnother(mission) ? 'Merged, ships with another Deploy' : STATE_NAMES[mission.state];
