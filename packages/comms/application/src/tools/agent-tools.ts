@@ -1,10 +1,21 @@
-import { isFinished, laneOfLabels, LANES, missionNeedsOwner } from '@pocket-comms/comms-domain';
+import {
+  cutIssueBody,
+  isFinished,
+  isRunning,
+  issueChangeSummary,
+  issueHash,
+  laneOfLabels,
+  LANES,
+  missionNeedsOwner,
+  parseIssueEdit,
+} from '@pocket-comms/comms-domain';
 import { defineMcpTool, ToolRefusal, type McpToolDefinition } from '@smotastic/pocket-agent';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import * as Option from 'effect/Option';
 import * as Ref from 'effect/Ref';
+import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import type { MissionDto } from '../dto/mission.dto.js';
 import type { ForgeNotReachableError, ForgeUnavailableError } from '../errors.js';
@@ -19,8 +30,9 @@ import { makePlanetRegistry } from '../use-cases/planet-registry.js';
 // The tools Pocket Comms offers an outside agent's server, such as pocket-bridge, over its MCP
 // server. They list the planets that can take an issue and a planet's open issues, create an issue
 // at once, without the brainstorm and without approval, as the owner decided, send issues on
-// missions once the owner approved, and read a planet's status. They answer no issue text, nothing
-// of an agent but its name and status, and no other data of Pocket Comms (ADRs 0030, 0035 and 0036).
+// missions once the owner approved, and read a planet's status. They read an issue's text and change
+// it once the owner approved. They answer nothing of an agent but its name and status, and no other
+// data of Pocket Comms (ADRs 0030, 0035, 0036 and 0037).
 
 /** How many forges are asked for descriptions at the same time. */
 const DESCRIPTION_READS = 4;
@@ -67,11 +79,13 @@ const Title = Schema.String.check(
   Schema.makeFilter((title: string) => title.trim() !== '' || 'Give the issue a title.'),
 ).annotate({ description: "The issue's title: one short line." });
 
+const IssueNumber = Schema.Int.check(Schema.isGreaterThan(0)).annotate({
+  description: "The issue's number, as list_issues names it.",
+});
+
 const IssueToSend = Schema.Struct({
   planet: PlanetName,
-  number: Schema.Int.check(Schema.isGreaterThan(0)).annotate({
-    description: "The issue's number, as list_issues names it.",
-  }),
+  number: IssueNumber,
   lane: Schema.Literals(LANES).annotate({
     description:
       "The lane the owner named; when they named none, the issue's lane of list_issues; when it has none either, ask the owner first.",
@@ -94,6 +108,29 @@ const IssuesToSend = Schema.Array(IssueToSend)
     }),
   )
   .annotate({ description: `The issues, 1 to ${MAX_SENT_ISSUES}, in the order to send them.` });
+
+const IssueUpdate = Schema.Struct({
+  planet: PlanetName,
+  number: IssueNumber,
+  version: Schema.String.annotate({
+    description: 'The `version` read_issue answered for the text you change.',
+  }),
+  title: Schema.optional(
+    Schema.String.check(
+      Schema.makeFilter((title: string) => !/[\r\n]/u.test(title) || 'The title is one line.'),
+    ).annotate({ description: "The issue's whole new title; leave it out to keep the title." }),
+  ),
+  body: Schema.optional(
+    Schema.String.annotate({
+      description:
+        "The issue's whole new description in Markdown, with every part of the old one that stays; leave it out to keep the description.",
+    }),
+  ),
+});
+
+type IssueUpdate = (typeof IssueUpdate)['Type'];
+
+const RUNNING_WARNING = 'A mission on this issue is running. Its agent does not see this change.';
 
 /** What became of one issue of `send_on_mission`. */
 type SendResult =
@@ -123,19 +160,71 @@ export const makeAgentTools = Effect.gen(function* () {
       return repository.value;
     });
 
+  const refuseNoIssue = ({ planet, number }: Pick<IssueToSend, 'planet' | 'number'>) =>
+    refuse(`${planet} has no issue #${number}. Call list_issues for its issues.`);
+
+  /** The issue as its forge has it now, with its repository. */
+  const issueOf = (issue: Pick<IssueToSend, 'planet' | 'number'>) =>
+    Effect.gen(function* () {
+      const repository = yield* repositoryOf(issue.planet);
+      const current = yield* forgeOutbound
+        .issue(repository, issue.number)
+        .pipe(
+          Effect.catchTags({ ...forgeRefusals, IssueNotFoundError: () => refuseNoIssue(issue) }),
+        );
+      return { repository, current };
+    });
+
+  /** The issue as `issueOf` reads it; a pull request is refused. */
+  const textIssueOf = (issue: Pick<IssueToSend, 'planet' | 'number'>) =>
+    Effect.tap(issueOf(issue), ({ current }) =>
+      current.pull ? refuse(`${nameOf(issue)} is a pull request.`) : Effect.void,
+    );
+
+  /**
+   * A checked change of an open issue. The card and the approved call both make it, so what the
+   * owner approved is checked again against the issue as it is at that moment.
+   */
+  const issueChange = (update: IssueUpdate) =>
+    Effect.gen(function* () {
+      const name = nameOf(update);
+      const { repository, current } = yield* textIssueOf(update);
+      if (current.state === 'closed') return yield* refuse(`${name} is closed.`);
+      if (update.version !== issueHash(current.title, current.body)) {
+        return yield* refuse(
+          `The version is not the current one of ${name}. Call read_issue again and make the change on the text it answers.`,
+        );
+      }
+      if (update.body !== undefined && cutIssueBody(current.body).cut) {
+        return yield* refuse(
+          `The description of ${name} is too long to change here, so nothing of it is lost.`,
+        );
+      }
+      // A description that stays is not checked: a long one must not stop a new title.
+      const edit = parseIssueEdit({
+        title: update.title ?? current.title,
+        body: update.body ?? '',
+      });
+      if (Result.isFailure(edit)) {
+        return yield* refuse(edit.failure.issues.map((issue) => issue.message).join(' '));
+      }
+      const text = { title: edit.success.title, body: update.body ?? current.body };
+      const summary = issueChangeSummary(name, current, text);
+      if (summary === undefined) return yield* refuse(`This changes nothing of ${name}.`);
+      const { missions } = yield* missionsOutbound.load;
+      const running = missions.some(
+        (mission) =>
+          mission.planet === update.planet &&
+          mission.issue.number === update.number &&
+          isRunning(mission),
+      );
+      return { repository, url: current.url, text, summary, running };
+    });
+
   /** An issue's line on the approval card, with its title from the forge. */
   const cardLine = (issue: IssueToSend) =>
     Effect.gen(function* () {
-      const repository = yield* repositoryOf(issue.planet);
-      const { title } = yield* forgeOutbound.issue(repository, issue.number).pipe(
-        Effect.catchTags({
-          ...forgeRefusals,
-          IssueNotFoundError: () =>
-            refuse(
-              `${issue.planet} has no issue #${issue.number}. Call list_issues for its issues.`,
-            ),
-        }),
-      );
+      const { title } = (yield* issueOf(issue)).current;
       return `- ${nameOf(issue)} "${title}": ${issue.lane === 'hop' ? 'hop' : 'full flight'}`;
     });
 
@@ -350,6 +439,59 @@ export const makeAgentTools = Effect.gen(function* () {
               },
             },
           };
+        }),
+    }),
+    defineMcpTool({
+      name: 'read_issue',
+      description:
+        'One issue of a planet, open or closed, with its title, its description in `body`, its state, its link and the `version` of its text. Read an issue before you change it with update_issue.',
+      parameters: Schema.Struct({ planet: PlanetName, number: IssueNumber }),
+      readOnly: true,
+      run: (issue) =>
+        Effect.map(textIssueOf(issue), ({ current: { number, title, state, url, ...rest } }) => {
+          const { body, cut } = cutIssueBody(rest.body);
+          return {
+            output: {
+              number,
+              title,
+              body,
+              state,
+              url,
+              version: issueHash(title, rest.body),
+              ...(cut
+                ? {
+                    note: 'The description is cut because it is too long, so it cannot be changed here. The title can.',
+                  }
+                : {}),
+            },
+          };
+        }),
+    }),
+    defineMcpTool({
+      name: 'update_issue',
+      description:
+        'Changes the title, the description or both of one open issue once the owner approved. Find the issue with list_issues and read it with read_issue first. Send the whole new description and keep every part of it that the owner does not want to change. Labels and comments stay as they are.',
+      parameters: IssueUpdate,
+      approval: {
+        summary: (update) =>
+          Effect.map(issueChange(update), ({ summary, running }) =>
+            running ? `${summary}\n${RUNNING_WARNING}` : summary,
+          ),
+      },
+      run: (update) =>
+        Effect.gen(function* () {
+          const { planet, number } = update;
+          const { repository, url, text, running } = yield* issueChange(update);
+          yield* forgeOutbound.updateIssue(repository, number, text).pipe(
+            Effect.catchTags({
+              ...forgeRefusals,
+              IssueNotFoundError: () => refuseNoIssue(update),
+            }),
+          );
+          yield* Effect.logInfo('An outside agent changed an issue').pipe(
+            Effect.annotateLogs({ planet, issue: number }),
+          );
+          return { output: { number, url, ...(running ? { note: RUNNING_WARNING } : {}) } };
         }),
     }),
   ];

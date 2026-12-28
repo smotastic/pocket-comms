@@ -68,6 +68,8 @@ describe('the agent tools use case (spec 073)', () => {
           'list_issues',
           'send_on_mission',
           'planet_status',
+          'read_issue',
+          'update_issue',
         ]);
       }),
     ),

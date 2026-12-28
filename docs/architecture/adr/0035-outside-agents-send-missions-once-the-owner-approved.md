@@ -1,6 +1,6 @@
 # ADR 0035 — Outside agents read open issues and send missions once the owner approved
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by ADR 0037: `read_issue` answers an issue's text)
 - **Date:** 2026-12-23
 - **Related:** ADR 0034 (amended); ADR 0030; ADRs 0018 and 0019; ADR 0028 of pocket-factory; ADR
   0033 of pocket-bridge; issue #287; spec 074

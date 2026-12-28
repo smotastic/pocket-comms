@@ -3762,9 +3762,10 @@ describe('the settings endpoints', () => {
   });
 });
 
-describe('the MCP server (specs 073 and 074)', () => {
+describe('the MCP server (specs 073, 074 and 075)', () => {
   const TOOL_TOKEN = 'tool-token-for-the-api-tests-000000';
   const created: Array<{ readonly title: string; readonly body: string }> = [];
+  const updated: Array<{ readonly title: string; readonly body: string }> = [];
   /** The issues sent on a mission, as `<planet>#<number> <lane>`. */
   const sent: Array<string> = [];
   const toolTokens = new Map([['pocket-bridge', Redacted.make(TOOL_TOKEN)]]);
@@ -3822,6 +3823,10 @@ describe('the MCP server (specs 073 and 074)', () => {
       repositoryDescription: () => Effect.succeed(Option.some('Phone web app')),
       openIssues: () => Effect.succeed([fixTheHeader]),
       issue: () => Effect.succeed(fixTheHeader),
+      updateIssue: (_repository, _number, text) =>
+        Effect.sync(() => {
+          updated.push(text);
+        }),
       createIssue: (_repository, issue) =>
         Effect.sync(() => {
           created.push(issue);
@@ -3952,6 +3957,8 @@ describe('the MCP server (specs 073 and 074)', () => {
       'list_issues',
       'send_on_mission',
       'planet_status',
+      'read_issue',
+      'update_issue',
     ]);
 
     const planets = await client.callTool({ name: 'list_planets', arguments: {} });
@@ -4024,6 +4031,42 @@ describe('the MCP server (specs 073 and 074)', () => {
       issues: [{ planet: 'app', number: 7, status: 'sent' }],
     });
     expect(sent).toEqual(['app#7 hop']);
+    await client.close();
+  });
+
+  it('reads an issue, proposes its change, and makes it once the owner approved', async () => {
+    updated.length = 0;
+    const client = await connect(callWith(), TOOL_TOKEN);
+    const read = await client.callTool({
+      name: 'read_issue',
+      arguments: { planet: 'app', number: 7 },
+    });
+    expect(read.structuredContent).toMatchObject({ number: 7, title: 'Fix the header' });
+    const { version } = read.structuredContent as { readonly version: string };
+    const request = {
+      name: 'update_issue',
+      arguments: { planet: 'app', number: 7, version, title: 'Fix the footer' },
+    };
+
+    const listed = await client.listTools();
+    expect(listed.tools.find((tool) => tool.name === request.name)).toMatchObject({
+      annotations: { readOnlyHint: false },
+      _meta: { 'pocket/approval': 'required' },
+    });
+
+    const proposed = await client.callTool(request);
+    expect(proposed.structuredContent).toEqual({
+      proposal: {
+        tool: 'update_issue',
+        input: request.arguments,
+        summary: 'Change app #7 "Fix the header":\nNew title: "Fix the footer"',
+      },
+    });
+    expect(updated).toEqual([]);
+
+    const answer = await client.callTool({ ...request, _meta: { 'pocket/approved': true } });
+    expect(answer.structuredContent).toEqual({ number: 7, url: fixTheHeader.url });
+    expect(updated).toEqual([{ title: 'Fix the footer', body: fixTheHeader.body }]);
     await client.close();
   });
 

@@ -102,6 +102,8 @@ describe('the agent tools (specs 073 and 074)', () => {
           { name: 'list_issues', readOnly: true, destructive: false, needsApproval: false },
           { name: 'send_on_mission', readOnly: false, destructive: false, needsApproval: true },
           { name: 'planet_status', readOnly: true, destructive: false, needsApproval: false },
+          { name: 'read_issue', readOnly: true, destructive: false, needsApproval: false },
+          { name: 'update_issue', readOnly: false, destructive: false, needsApproval: true },
         ]);
       }),
     ),
@@ -591,5 +593,259 @@ describe('planet_status', () => {
         isError: true,
       });
     }),
+  );
+});
+
+describe('read_issue and update_issue (spec 075)', () => {
+  const BODY = 'Why: speed.\n\n- one\n- two\n';
+  const issue = { planet: 'app', number: 7 };
+  const withIssue = (state: FakeState['Service']) => {
+    state.issues.set('owner/app', [
+      fakeIssue({ number: 7, title: 'Fix the header', body: BODY, labels: ['bug'] }),
+      fakeIssue({ number: 8, state: 'closed' }),
+      fakeIssue({ number: 9, pull: true }),
+      fakeIssue({ number: 10, body: 'x'.repeat(20_001) }),
+    ]);
+  };
+  const stored = (state: FakeState['Service'], number = 7) =>
+    state.issues.get('owner/app')?.find((found) => found.number === number);
+  type Call = Parameters<Parameters<typeof run>[0]>[0];
+  const versionOf = (call: Call, number = 7) =>
+    Effect.map(call('read_issue', { planet: 'app', number }), (answer) => {
+      const output = answer._tag === 'Result' ? answer.output : undefined;
+      return (output as { readonly version: string }).version;
+    });
+  const onMission = (state: Mission['state'], planet = 'app'): Mission => ({
+    id: 'm1',
+    planet,
+    repository: { forge: 'gitea', host: 'gitea', owner: 'owner', name: 'app' },
+    issue: { number: 7, title: 'Fix the header', url: '' },
+    lane: 'hop',
+    state,
+    sentAt: 1,
+  });
+
+  it.effect('reads an issue with its text, state, link and version', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        withIssue(state);
+        expect(yield* call('read_issue', issue)).toEqual({
+          _tag: 'Result',
+          output: {
+            number: 7,
+            title: 'Fix the header',
+            body: BODY,
+            state: 'open',
+            url: stored(state)?.url,
+            version: expect.stringMatching(/./u),
+          },
+          isError: false,
+        });
+        expect(yield* call('read_issue', { planet: 'app', number: 8 })).toMatchObject({
+          output: { state: 'closed' },
+        });
+      }),
+    ),
+  );
+
+  it.effect('cuts a description that is too long and says that it cannot be changed here', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        withIssue(state);
+        expect(yield* call('read_issue', { planet: 'app', number: 10 })).toMatchObject({
+          output: { body: 'x'.repeat(20_000), note: expect.stringContaining('cannot be changed') },
+        });
+      }),
+    ),
+  );
+
+  it.effect('refuses to read what is no issue it can reach, and says why', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        withIssue(state);
+        const cases: ReadonlyArray<readonly [Schema.Json, string]> = [
+          [{ planet: 'nowhere', number: 7 }, 'There is no planet nowhere.'],
+          [{ planet: 'notes', number: 7 }, 'notes has no forge Pocket Comms can reach.'],
+          [{ planet: 'app', number: 99 }, 'app has no issue #99.'],
+          [{ planet: 'app', number: 9 }, 'app #9 is a pull request.'],
+        ];
+        for (const [input, reason] of cases) {
+          expect(yield* call('read_issue', input)).toEqual({
+            _tag: 'Result',
+            output: expect.stringContaining(reason),
+            isError: true,
+          });
+        }
+        state.giteaFailure = 'Gitea is down.';
+        expect(yield* call('read_issue', issue)).toMatchObject({
+          output: 'The forge cannot be reached: Gitea is down.',
+          isError: true,
+        });
+      }),
+    ),
+  );
+
+  it.effect('proposes the change with only its changed lines, and writes nothing', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        withIssue(state);
+        const input = {
+          ...issue,
+          version: yield* versionOf(call),
+          title: 'Fix the footer',
+          body: 'Why: speed.\n\n- one\n- three\n',
+        };
+        expect(yield* call('update_issue', input)).toEqual({
+          _tag: 'Proposal',
+          proposal: {
+            tool: 'update_issue',
+            input,
+            summary: [
+              'Change app #7 "Fix the header":',
+              'New title: "Fix the footer"',
+              'Description:',
+              '- - two',
+              '+ - three',
+            ].join('\n'),
+          },
+        });
+        expect(stored(state)).toMatchObject({ title: 'Fix the header', body: BODY });
+      }),
+    ),
+  );
+
+  it.effect('changes the title and the description once the owner approved, and no label', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        withIssue(state);
+        const version = yield* versionOf(call);
+        const input = { ...issue, version, title: ' Fix the footer ', body: 'New.' };
+        expect(yield* call('update_issue', input, true)).toEqual({
+          _tag: 'Result',
+          output: { number: 7, url: stored(state)?.url },
+          isError: false,
+        });
+        expect(stored(state)).toMatchObject({
+          title: 'Fix the footer',
+          body: 'New.',
+          labels: ['bug'],
+        });
+      }),
+    ),
+  );
+
+  it.effect('keeps the part that is not given, also a description that is too long', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        withIssue(state);
+        const version = yield* versionOf(call);
+        yield* call('update_issue', { ...issue, version, body: 'New.' }, true);
+        expect(stored(state)).toMatchObject({ title: 'Fix the header', body: 'New.' });
+
+        const long = { planet: 'app', number: 10, version: yield* versionOf(call, 10) };
+        yield* call('update_issue', { ...long, title: 'Shorter' }, true);
+        expect(stored(state, 10)).toMatchObject({ title: 'Shorter', body: 'x'.repeat(20_001) });
+      }),
+    ),
+  );
+
+  it.effect('writes nothing when the issue changed after the Proposal', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        withIssue(state);
+        const input = { ...issue, version: yield* versionOf(call), title: 'Fix the footer' };
+        expect(yield* call('update_issue', input)).toMatchObject({ _tag: 'Proposal' });
+        state.issues.set('owner/app', [fakeIssue({ number: 7, title: 'By hand', body: BODY })]);
+        expect(yield* call('update_issue', input, true)).toEqual({
+          _tag: 'Result',
+          output: expect.stringContaining('Call read_issue again'),
+          isError: true,
+        });
+        expect(stored(state)).toMatchObject({ title: 'By hand' });
+      }),
+    ),
+  );
+
+  it.effect('refuses a wrong change with its reason, with and without the approval', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        withIssue(state);
+        const good = { ...issue, version: yield* versionOf(call), title: 'Fix the footer' };
+        const cases: ReadonlyArray<readonly [Schema.Json, string]> = [
+          [{ ...good, planet: 'nowhere' }, 'There is no planet nowhere.'],
+          [{ ...good, planet: 'notes' }, 'notes has no forge Pocket Comms can reach.'],
+          [{ ...good, number: 99 }, 'app has no issue #99.'],
+          [{ ...good, number: 9 }, 'app #9 is a pull request.'],
+          [{ ...good, number: 8, version: yield* versionOf(call, 8) }, 'app #8 is closed.'],
+          [{ ...good, version: '00000000' }, 'Call read_issue again'],
+          [{ ...issue, version: good.version }, 'changes nothing'],
+          [{ ...good, title: 'Fix the header', body: BODY }, 'changes nothing'],
+          [{ ...good, title: '  ' }, 'Give the issue a title.'],
+          [{ ...good, title: 'One\n+ two' }, 'one line'],
+          [{ ...good, title: 'x'.repeat(256) }, 'longer than 255'],
+          [{ ...good, body: 'x'.repeat(20_001) }, 'longer than 20000'],
+          [
+            { planet: 'app', number: 10, version: yield* versionOf(call, 10), body: 'New.' },
+            'too long to change here',
+          ],
+        ];
+        for (const approved of [false, true]) {
+          for (const [input, reason] of cases) {
+            expect(yield* call('update_issue', input, approved)).toEqual({
+              _tag: 'Result',
+              output: expect.stringContaining(reason),
+              isError: true,
+            });
+          }
+        }
+        state.giteaFailure = 'Gitea is down.';
+        expect(yield* call('update_issue', good)).toMatchObject({
+          output: 'The forge cannot be reached: Gitea is down.',
+          isError: true,
+        });
+        expect(state.giteaCalls.filter((made) => made.startsWith('updateIssue'))).toEqual([]);
+      }),
+    ),
+  );
+
+  it.effect('answers a failed write as a tool error with its reason', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        withIssue(state);
+        const input = { ...issue, version: yield* versionOf(call), title: 'Fix the footer' };
+        state.giteaUpdateFailure = 'Gitea is down.';
+        expect(yield* call('update_issue', input, true)).toEqual({
+          _tag: 'Result',
+          output: 'The forge cannot be reached: Gitea is down.',
+          isError: true,
+        });
+        expect(stored(state)).toMatchObject({ title: 'Fix the header' });
+      }),
+    ),
+  );
+
+  it.effect('warns when a mission on the issue is running, and not when it only waits', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        withIssue(state);
+        const input = { ...issue, version: yield* versionOf(call), title: 'Fix the footer' };
+        const warning = 'A mission on this issue is running. Its agent does not see this change.';
+        state.missions = {
+          seenAt: 0,
+          missions: [onMission('queued'), onMission('working', 'site')],
+        };
+        expect(yield* call('update_issue', input)).toMatchObject({
+          proposal: { summary: expect.not.stringContaining(warning) },
+        });
+        state.missions = { seenAt: 0, missions: [onMission('working')] };
+        expect(yield* call('update_issue', input)).toMatchObject({
+          proposal: { summary: expect.stringMatching(new RegExp(`\\n${warning}$`, 'u')) },
+        });
+        expect(yield* call('update_issue', input, true)).toMatchObject({
+          output: { number: 7, note: warning },
+          isError: false,
+        });
+      }),
+    ),
   );
 });

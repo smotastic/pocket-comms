@@ -281,6 +281,8 @@ export class FakeState extends Context.Service<
     >;
     /** Why only marking an issue in progress fails, when it does. */
     giteaMarkFailure: string | undefined;
+    /** Why only changing an issue's text fails, when it does. */
+    giteaUpdateFailure: string | undefined;
     /** The names of the images the fake Gitea refuses to attach. */
     readonly giteaRefusedImages: Set<string>;
     /** The repository descriptions on every forge, by `<owner>/<name>` (spec 073). */
@@ -1094,14 +1096,20 @@ const gitea = (state: FakeState['Service']) => {
         }),
       ),
     updateIssue: ({ owner, name }, number, { title, body }) =>
-      request(`updateIssue ${owner}/${name} ${number} ${JSON.stringify({ title, body })}`, () => {
-        const issues = state.issues.get(`${owner}/${name}`) ?? [];
-        const index = issues.findIndex((issue) => issue.number === number);
-        const found = issues[index];
-        if (found === undefined) return Effect.fail(new IssueNotFoundError({ number }));
-        issues[index] = { ...found, title, body };
-        return Effect.void;
-      }),
+      request<void, IssueNotFoundError | ForgeUnavailableError>(
+        `updateIssue ${owner}/${name} ${number} ${JSON.stringify({ title, body })}`,
+        () => {
+          if (state.giteaUpdateFailure !== undefined) {
+            return Effect.fail(new ForgeUnavailableError({ reason: state.giteaUpdateFailure }));
+          }
+          const issues = state.issues.get(`${owner}/${name}`) ?? [];
+          const index = issues.findIndex((issue) => issue.number === number);
+          const found = issues[index];
+          if (found === undefined) return Effect.fail(new IssueNotFoundError({ number }));
+          issues[index] = { ...found, title, body };
+          return Effect.void;
+        },
+      ),
     pullRequestOf: (address) =>
       Effect.sync((): PullRequestAddress => {
         if (!URL.canParse(address)) return { _tag: 'NotAPullRequest' };
@@ -1473,6 +1481,7 @@ export const fakeLayer = () => {
         giteaFailure: undefined,
         giteaRepositories: new Map(),
         giteaMarkFailure: undefined,
+        giteaUpdateFailure: undefined,
         giteaRefusedImages: new Set(),
         descriptions: new Map(),
         giteaCalls: [],

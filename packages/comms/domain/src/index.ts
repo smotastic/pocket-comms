@@ -158,6 +158,7 @@ export {
   type CurrentIssue,
   type IssueSource,
 } from './current-work.js';
+export { changedLines, issueChangeSummary } from './issue-change.js';
 export {
   baseChanged,
   brainstormImages,
