@@ -334,7 +334,15 @@ const PlanetList = ({
             {/* Mounted only while open, so a collapsed planet forgets an open question. */}
             {expanded !== planet ? null : (
               <Stack gap="md">
-                <LinkButton href={`/planets/${encodeURIComponent(planet)}`}>Planet page</LinkButton>
+                {/* Above the issues, so a long list never pushes New task out of reach. */}
+                <Inline gap="sm">
+                  <LinkButton size="sm" href={`/planets/${encodeURIComponent(planet)}`}>
+                    Planet page
+                  </LinkButton>
+                  <Button size="sm" variant="secondary" onClick={() => setCreating(planet)}>
+                    New task
+                  </Button>
+                </Inline>
                 {notice?.planet !== planet ? null : (
                   <div role="status">
                     <Text size="sm">{notice.text}</Text>
@@ -359,11 +367,6 @@ const PlanetList = ({
                     }}
                   />
                 )}
-                <Inline gap="md">
-                  <Button size="sm" variant="secondary" onClick={() => setCreating(planet)}>
-                    New task
-                  </Button>
-                </Inline>
               </Stack>
             )}
           </Disclosure>
