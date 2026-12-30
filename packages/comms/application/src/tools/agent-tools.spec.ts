@@ -1,6 +1,11 @@
 import { describe, expect, it } from '@effect/vitest';
 import type { McpToolAnswer, McpToolDefinition } from '@smotastic/pocket-agent';
-import type { Lane, Mission } from '@pocket-comms/comms-domain';
+import {
+  issueTask,
+  MAX_ADDITIONAL_INFORMATION,
+  type Lane,
+  type Mission,
+} from '@pocket-comms/comms-domain';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import * as Layer from 'effect/Layer';
@@ -15,9 +20,10 @@ import {
   PlanetNotFoundError,
 } from '../errors.js';
 import { AgentsInbound } from '../ports/agents.inbound.port.js';
+import { IssuesInbound } from '../ports/issues.inbound.port.js';
 import { MissionsInbound } from '../ports/missions.inbound.port.js';
 import { PlanetsInbound } from '../ports/planets.inbound.port.js';
-import { fakeIssue, FakeState, fakeLayer } from '../testing/fakes.js';
+import { fakeAgent, fakeIssue, FakeState, fakeLayer } from '../testing/fakes.js';
 import { makeAgentTools } from './agent-tools.js';
 
 type Send = MissionsInbound['Service']['send'];
@@ -76,7 +82,7 @@ const run = (
   }).pipe(
     Effect.provide(
       Layer.mergeAll(
-        fakeLayer(),
+        IssuesInbound.layer.pipe(Layer.provideMerge(fakeLayer())),
         Layer.mock(MissionsInbound, { send }),
         Layer.mock(AgentsInbound, {}),
         Layer.mock(PlanetsInbound, {}),
@@ -104,6 +110,7 @@ describe('the agent tools (specs 073 and 074)', () => {
           { name: 'planet_status', readOnly: true, destructive: false, needsApproval: false },
           { name: 'read_issue', readOnly: true, destructive: false, needsApproval: false },
           { name: 'update_issue', readOnly: false, destructive: false, needsApproval: true },
+          { name: 'start_issue', readOnly: false, destructive: false, needsApproval: true },
         ]);
       }),
     ),
@@ -502,6 +509,7 @@ describe('planet_status', () => {
                 ? Effect.succeed(preflight)
                 : Effect.fail(new PlanetNotFoundError({ planet: name })),
           }),
+          Layer.mock(IssuesInbound, {}),
           Layer.mock(MissionsInbound, {
             list: Effect.succeed({
               running: mission(1, {
@@ -845,6 +853,293 @@ describe('read_issue and update_issue (spec 075)', () => {
           output: { number: 7, note: warning },
           isError: false,
         });
+      }),
+    ),
+  );
+});
+
+describe('start_issue (spec 076)', () => {
+  const header = fakeIssue({ number: 7, title: 'Fix the header', body: 'It overlaps.' });
+  const start = { planet: 'app', number: 7 };
+  const folder = '/worktrees/fix-7-fix-the-header';
+  const pane = `w-${folder}:p1`;
+  const started = {
+    status: 'started',
+    planet: 'app',
+    number: 7,
+    branch: 'fix/7-fix-the-header',
+    agent: 'fix-7-fix-the-header',
+  };
+  const paramsOf = (state: FakeState['Service'], method: string) =>
+    state.calls.filter((call) => call.method === method).map((call) => call.params);
+  /** Nothing of a start happened: no worktree, no agent, no label. */
+  const expectNothingStarted = (state: FakeState['Service']) => {
+    expect(paramsOf(state, 'openWorktree')).toEqual([]);
+    expect(paramsOf(state, 'startAgent')).toEqual([]);
+    expect(state.giteaCalls.filter((call) => call.startsWith('markInProgress'))).toEqual([]);
+  };
+
+  it.effect('proposes the start with the title, branch, model and notes, and starts nothing', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        state.issues.set('owner/app', [header]);
+        const input = { ...start, notes: 'Use the kit.\nKeep it small.', model: 'sonnet' };
+        expect(yield* call('start_issue', input)).toEqual({
+          _tag: 'Proposal',
+          proposal: {
+            tool: 'start_issue',
+            input,
+            summary: [
+              'Start app #7 "Fix the header" now, without a mission:',
+              'Branch: fix/7-fix-the-header',
+              'Agent: Claude on sonnet',
+              'Notes:',
+              'Use the kit.',
+              'Keep it small.',
+            ].join('\n'),
+          },
+        });
+        expect(yield* call('start_issue', start)).toMatchObject({
+          proposal: { summary: expect.stringMatching(/Agent: Claude on its own default model$/u) },
+        });
+        state.modelDefaults = { claude: 'opus' };
+        expect(yield* call('start_issue', start)).toMatchObject({
+          proposal: { summary: expect.stringMatching(/Agent: Claude on opus$/u) },
+        });
+        expectNothingStarted(state);
+      }),
+    ),
+  );
+
+  it.effect('starts the issue in a new worktree once the owner approved, without a mission', () =>
+    run((call, state, _tools, missions) =>
+      Effect.gen(function* () {
+        state.issues.set('owner/app', [header]);
+        state.modelDefaults = { claude: 'opus' };
+        expect(yield* call('start_issue', start, true)).toEqual({
+          _tag: 'Result',
+          output: started,
+          isError: false,
+        });
+        expect(paramsOf(state, 'openWorktree')).toMatchObject([{ path: folder }]);
+        expect(paramsOf(state, 'startAgent')).toMatchObject([
+          { kind: 'claude', args: ['--model', 'opus'] },
+        ]);
+        expect(paramsOf(state, 'prompt')).toEqual([issueTask(header)]);
+        expect(state.issues.get('owner/app')?.[0]?.labels).toEqual(['status/in-progress']);
+        expect(missions.sent).toEqual([]);
+        expect(state.missions.missions).toEqual([]);
+      }),
+    ),
+  );
+
+  it.effect('gives the agent the notes and the chosen model', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        state.issues.set('owner/app', [header]);
+        const input = { ...start, notes: ' Use the kit.\n', model: 'sonnet' };
+        expect(yield* call('start_issue', input, true)).toMatchObject({ output: started });
+        expect(paramsOf(state, 'startAgent')).toMatchObject([{ args: ['--model', 'sonnet'] }]);
+        expect(paramsOf(state, 'prompt')).toEqual([issueTask(header, 'Use the kit.')]);
+      }),
+    ),
+  );
+
+  it.effect('starts or queues an issue that create_issue just made', () =>
+    run((call, _state, _tools, missions) =>
+      Effect.gen(function* () {
+        for (const title of ['Add albums', 'Move the docs']) {
+          yield* call('create_issue', { planet: 'app', title, body: '' });
+        }
+        expect(yield* call('start_issue', { planet: 'app', number: 1 }, true)).toMatchObject({
+          output: { status: 'started', branch: 'feat/1-add-albums' },
+        });
+        const queue = { issues: [{ planet: 'app', number: 2, lane: 'hop' }] };
+        expect(yield* call('send_on_mission', queue, true)).toMatchObject({
+          output: { issues: [{ number: 2, status: 'sent' }] },
+        });
+        expect(missions.sent).toEqual(['app#2 hop']);
+      }),
+    ),
+  );
+
+  it.effect('refuses what cannot start, with and without the approval, and starts nothing', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        state.issues.set('owner/app', [
+          header,
+          fakeIssue({ number: 8, state: 'closed' }),
+          fakeIssue({ number: 9, pull: true }),
+          fakeIssue({ number: 10, title: 'Add albums' }),
+          fakeIssue({ number: 11, title: 'Add songs' }),
+          fakeIssue({ number: 12, title: 'Add lists' }),
+        ]);
+        state.worktrees.set('app', [
+          { path: '/work/app', branch: 'master' },
+          { path: '/worktrees/old', branch: 'feat/10-old-name' },
+        ]);
+        state.missions = {
+          seenAt: 0,
+          missions: [
+            {
+              id: 'm1',
+              planet: 'app',
+              repository: { forge: 'gitea', host: 'gitea', owner: 'owner', name: 'app' },
+              issue: { number: 11, title: 'Add songs', url: '' },
+              lane: 'hop',
+              state: 'queued',
+              sentAt: 1,
+            },
+          ],
+        };
+        state.branches.add('app:feat/12-add-lists');
+        const cases: ReadonlyArray<readonly [Schema.Json, string]> = [
+          [{ ...start, planet: 'nowhere' }, 'There is no planet nowhere.'],
+          [{ ...start, planet: 'notes' }, 'notes has no forge Pocket Comms can reach.'],
+          [{ ...start, number: 99 }, 'app has no issue #99.'],
+          [{ ...start, number: 8 }, '#8 is closed.'],
+          [{ ...start, number: 9 }, '#9 is a pull request, not an issue.'],
+          [{ ...start, number: 10 }, 'on the branch feat/10-old-name'],
+          [{ ...start, number: 11 }, '#11 is on a mission already (queued).'],
+          [{ ...start, number: 12 }, 'The branch feat/12-add-lists exists already'],
+          [{ ...start, model: 'gpt' }, 'gpt'],
+          [{ ...start, notes: 'a'.repeat(MAX_ADDITIONAL_INFORMATION + 1) }, 'longer than 4000'],
+        ];
+        for (const [input, reason] of cases) {
+          for (const approved of [false, true]) {
+            expect(yield* call('start_issue', input, approved)).toEqual({
+              _tag: 'Result',
+              output: expect.stringContaining(reason),
+              isError: true,
+            });
+          }
+        }
+        state.giteaFailure = 'Gitea is down.';
+        for (const approved of [false, true]) {
+          expect(yield* call('start_issue', start, approved)).toMatchObject({
+            output: 'The forge cannot be reached: Gitea is down.',
+            isError: true,
+          });
+        }
+        expectNothingStarted(state);
+      }),
+    ),
+  );
+
+  it.effect('says that a started issue was not marked in progress', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        state.issues.set('owner/app', [header]);
+        state.giteaMarkFailure = 'Gitea refused the token (403).';
+        expect(yield* call('start_issue', start, true)).toMatchObject({
+          output: {
+            ...started,
+            note: '#7 was not marked in progress: Gitea refused the token (403).',
+          },
+          isError: false,
+        });
+      }),
+    ),
+  );
+
+  it.effect('is incomplete when the agent waits for an answer before its first prompt', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        state.issues.set('owner/app', [header]);
+        state.started = { status: 'blocked', ready: false };
+        expect(yield* call('start_issue', start, true)).toMatchObject({
+          output: {
+            ...started,
+            status: 'incomplete',
+            note: expect.stringContaining('The agent waits for an answer'),
+          },
+          isError: false,
+        });
+      }),
+    ),
+  );
+
+  it.effect('is incomplete, without an agent, when the agent does not start', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        state.issues.set('owner/app', [header]);
+        state.rejects.set(pane, 'pane_busy');
+        expect(yield* call('start_issue', start, true)).toEqual({
+          _tag: 'Result',
+          output: {
+            status: 'incomplete',
+            planet: 'app',
+            number: 7,
+            branch: 'fix/7-fix-the-header',
+            note: 'The agent did not start: Herdr said pane_busy.',
+          },
+          isError: false,
+        });
+      }),
+    ),
+  );
+
+  it.effect('is incomplete when the new worktree cannot be opened', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        state.issues.set('owner/app', [header]);
+        state.available = false;
+        expect(yield* call('start_issue', start, true)).toEqual({
+          _tag: 'Result',
+          output: {
+            status: 'incomplete',
+            planet: 'app',
+            number: 7,
+            branch: 'fix/7-fix-the-header',
+            note: 'The worktree is there, but no agent started: connect ENOENT herdr.sock',
+          },
+          isError: false,
+        });
+        expect(state.worktrees.get('app')).toContainEqual({
+          path: folder,
+          branch: 'fix/7-fix-the-header',
+        });
+      }),
+    ),
+  );
+
+  it.effect('is unconfirmed when the start breaks', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        state.issues.set('owner/app', [header]);
+        state.worktrees.set = () => {
+          throw new Error('A broken start');
+        };
+        expect(yield* call('start_issue', start, true)).toMatchObject({
+          output: { status: 'unconfirmed', note: expect.stringContaining('planet_status') },
+          isError: false,
+        });
+      }),
+    ),
+  );
+
+  it.effect('answers after 8 seconds and goes on with the start', () =>
+    run((call, state) =>
+      Effect.gen(function* () {
+        state.issues.set('owner/app', [header]);
+        state.started = { status: 'working', ready: false };
+        const answer = yield* Effect.forkChild(call('start_issue', start, true));
+        yield* TestClock.adjust('8 seconds');
+        expect(yield* Fiber.join(answer)).toEqual({
+          _tag: 'Result',
+          output: {
+            status: 'unconfirmed',
+            planet: 'app',
+            number: 7,
+            note: expect.stringContaining('planet_status'),
+          },
+          isError: false,
+        });
+        expect(paramsOf(state, 'prompt')).toEqual([]);
+
+        state.agents = [fakeAgent({ paneId: pane, status: 'idle' })];
+        yield* TestClock.adjust('1 second');
+        expect(paramsOf(state, 'prompt')).toEqual([issueTask(header)]);
       }),
     ),
   );

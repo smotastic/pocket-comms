@@ -409,7 +409,12 @@ export const server = ({ webDist, version, ...adapters }: ServerOptions) =>
       AccessInbound.layer,
       // The tools of the MCP server at `/mcp`, on the server's one mission loop.
       AgentToolsInbound.layer.pipe(
-        Layer.provide([AgentsInbound.layer, MissionsInbound.layer, PlanetsInbound.layer]),
+        Layer.provide([
+          AgentsInbound.layer,
+          IssuesInbound.layer,
+          MissionsInbound.layer,
+          PlanetsInbound.layer,
+        ]),
       ),
     ]),
     // The home listener (spec 070) shares these use cases; `main.ts` serves it beside the app.

@@ -306,8 +306,8 @@ _Avoid_: device token, API key, pairing code
 **MCP server**:
 The tools Pocket Comms offers an outside agent's server, such as pocket-bridge, at `/mcp` over the
 Model Context Protocol: `list_planets`, `create_issue`, `list_issues`, `read_issue`, `planet_status`
-and, once the owner approved, `send_on_mission` and `update_issue` (specs 073, 074 and 075, ADRs 0034
-to 0037).
+and, once the owner approved, `send_on_mission`, `start_issue` and `update_issue` (specs 073 to 076,
+ADRs 0034 to 0038).
 _Avoid_: tool API, agent endpoint, plugin
 
 **Tool token**:

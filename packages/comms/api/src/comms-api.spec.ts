@@ -61,6 +61,8 @@ import {
   PlanetsInbound,
   MissionsInbound,
   MissionsOutbound,
+  ModelSettingsOutbound,
+  PiModelsOutbound,
   AutopilotInbound,
   MissionNotFoundError,
   MissionRefusedError,
@@ -3762,12 +3764,14 @@ describe('the settings endpoints', () => {
   });
 });
 
-describe('the MCP server (specs 073, 074 and 075)', () => {
+describe('the MCP server (specs 073 to 076)', () => {
   const TOOL_TOKEN = 'tool-token-for-the-api-tests-000000';
   const created: Array<{ readonly title: string; readonly body: string }> = [];
   const updated: Array<{ readonly title: string; readonly body: string }> = [];
   /** The issues sent on a mission, as `<planet>#<number> <lane>`. */
   const sent: Array<string> = [];
+  /** What was started directly in a worktree. */
+  const implemented: Array<unknown> = [];
   const toolTokens = new Map([['pocket-bridge', Redacted.make(TOOL_TOKEN)]]);
 
   const fixTheHeader = {
@@ -3806,6 +3810,8 @@ describe('the MCP server (specs 073, 074 and 075)', () => {
       ]),
       originUrl: (planet) =>
         Effect.succeed(planet.name === 'app' ? Option.some('gitea:owner/app.git') : Option.none()),
+      worktrees: () => Effect.succeed([{ path: '/work/app', branch: 'master' }]),
+      branchExists: () => Effect.succeed(false),
     }),
     Layer.mock(ForgeOutbound, {
       repositoryOf: () =>
@@ -3837,6 +3843,26 @@ describe('the MCP server (specs 073, 074 and 075)', () => {
         }),
     }),
     Layer.mock(AgentsInbound, {}),
+    Layer.mock(ModelSettingsOutbound, { load: Effect.succeed({}) }),
+    Layer.mock(PiModelsOutbound, {}),
+    Layer.mock(IssuesInbound, {
+      implement: (input) =>
+        Effect.sync(() => {
+          implemented.push(input);
+          return {
+            workspace: 'w1',
+            branch: input.branch,
+            path: '/worktrees/fix-7-fix-the-header',
+            agent: {
+              ref: 'fix-7-fix-the-header',
+              started: true,
+              prompted: true,
+              note: undefined,
+            },
+            markNote: undefined,
+          };
+        }),
+    }),
     Layer.mock(PlanetsInbound, {}),
     Layer.mock(MissionsInbound, {
       send: (planet, number, lane) =>
@@ -3959,6 +3985,7 @@ describe('the MCP server (specs 073, 074 and 075)', () => {
       'planet_status',
       'read_issue',
       'update_issue',
+      'start_issue',
     ]);
 
     const planets = await client.callTool({ name: 'list_planets', arguments: {} });
@@ -4067,6 +4094,49 @@ describe('the MCP server (specs 073, 074 and 075)', () => {
     const answer = await client.callTool({ ...request, _meta: { 'pocket/approved': true } });
     expect(answer.structuredContent).toEqual({ number: 7, url: fixTheHeader.url });
     expect(updated).toEqual([{ title: 'Fix the footer', body: fixTheHeader.body }]);
+    await client.close();
+  });
+
+  it('proposes a direct start, and starts the issue once the owner approved', async () => {
+    const client = await connect(callWith(), TOOL_TOKEN);
+    const request = {
+      name: 'start_issue',
+      arguments: { planet: 'app', number: 7, notes: 'Use the kit.', model: 'opus' },
+    };
+
+    const listed = await client.listTools();
+    expect(listed.tools.find((tool) => tool.name === request.name)).toMatchObject({
+      annotations: { readOnlyHint: false },
+      _meta: { 'pocket/approval': 'required' },
+    });
+
+    const proposed = await client.callTool(request);
+    expect(proposed.structuredContent).toMatchObject({
+      proposal: {
+        tool: 'start_issue',
+        summary: expect.stringContaining('Start app #7 "Fix the header" now'),
+      },
+    });
+    expect(implemented).toEqual([]);
+
+    const answer = await client.callTool({ ...request, _meta: { 'pocket/approved': true } });
+    expect(answer.structuredContent).toEqual({
+      status: 'started',
+      planet: 'app',
+      number: 7,
+      branch: 'fix/7-fix-the-header',
+      agent: 'fix-7-fix-the-header',
+    });
+    expect(implemented).toEqual([
+      {
+        planet: 'app',
+        number: 7,
+        branch: 'fix/7-fix-the-header',
+        additionalInformation: 'Use the kit.',
+        model: 'opus',
+      },
+    ]);
+    expect(sent).not.toContain('app#7 full-flight');
     await client.close();
   });
 

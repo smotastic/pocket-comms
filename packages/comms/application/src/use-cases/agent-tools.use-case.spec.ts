@@ -9,6 +9,7 @@ import {
   InstanceSettingsOutbound,
   type StoredInstanceSettings,
 } from '../ports/instance-settings.outbound.port.js';
+import { IssuesInbound } from '../ports/issues.inbound.port.js';
 import { MissionsInbound } from '../ports/missions.inbound.port.js';
 import { PlanetsInbound } from '../ports/planets.inbound.port.js';
 import { fakeLayer } from '../testing/fakes.js';
@@ -49,6 +50,7 @@ const run = (
             fakeLayer(),
             settings,
             Layer.mock(AgentsInbound, {}),
+            Layer.mock(IssuesInbound, {}),
             Layer.mock(MissionsInbound, {}),
             Layer.mock(PlanetsInbound, {}),
           ),
@@ -70,6 +72,7 @@ describe('the agent tools use case (spec 073)', () => {
           'planet_status',
           'read_issue',
           'update_issue',
+          'start_issue',
         ]);
       }),
     ),

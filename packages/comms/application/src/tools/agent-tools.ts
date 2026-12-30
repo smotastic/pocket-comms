@@ -1,13 +1,19 @@
 import {
+  CLAUDE_MODELS,
   cutIssueBody,
   isFinished,
   isRunning,
+  issueBranch,
   issueChangeSummary,
   issueHash,
   laneOfLabels,
   LANES,
   missionNeedsOwner,
+  parseAdditionalInformation,
   parseIssueEdit,
+  sendRefusal,
+  workOnIssues,
+  type InvalidInputError,
 } from '@pocket-comms/comms-domain';
 import { defineMcpTool, ToolRefusal, type McpToolDefinition } from '@smotastic/pocket-agent';
 import * as Cause from 'effect/Cause';
@@ -18,21 +24,29 @@ import * as Ref from 'effect/Ref';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import type { MissionDto } from '../dto/mission.dto.js';
-import type { ForgeNotReachableError, ForgeUnavailableError } from '../errors.js';
+import type {
+  ForgeNotReachableError,
+  ForgeUnavailableError,
+  RepositoryGitError,
+} from '../errors.js';
 import { AgentsInbound } from '../ports/agents.inbound.port.js';
 import { ForgeOutbound } from '../ports/forge.outbound.port.js';
+import { IssuesInbound } from '../ports/issues.inbound.port.js';
 import { MissionsInbound } from '../ports/missions.inbound.port.js';
 import { MissionsOutbound } from '../ports/missions.outbound.port.js';
 import { PlanetsInbound } from '../ports/planets.inbound.port.js';
+import { RepositoriesOutbound } from '../ports/repositories.outbound.port.js';
 import { makeIssuePlanet } from '../use-cases/issue-planet.js';
+import { makeModelChoices } from '../use-cases/model-choices.js';
 import { makePlanetRegistry } from '../use-cases/planet-registry.js';
 
 // The tools Pocket Comms offers an outside agent's server, such as pocket-bridge, over its MCP
 // server. They list the planets that can take an issue and a planet's open issues, create an issue
 // at once, without the brainstorm and without approval, as the owner decided, send issues on
 // missions once the owner approved, and read a planet's status. They read an issue's text and change
-// it once the owner approved. They answer nothing of an agent but its name and status, and no other
-// data of Pocket Comms (ADRs 0030, 0035, 0036 and 0037).
+// it once the owner approved, and start an issue in a new worktree, without a mission, once the owner
+// approved. They answer nothing of an agent but its name, branch and status, and no other data of
+// Pocket Comms (ADRs 0030, 0035, 0036, 0037 and 0038).
 
 /** How many forges are asked for descriptions at the same time. */
 const DESCRIPTION_READS = 4;
@@ -43,8 +57,8 @@ const ISSUE_READS = 4;
 /** The most issues one `send_on_mission` takes. */
 const MAX_SENT_ISSUES = 10;
 
-/** How long `send_on_mission` waits for its sends; pocket-bridge stops waiting after 10 seconds. */
-const SEND_WAIT = '8 seconds';
+/** How long a tool waits for its sends or its start; pocket-bridge stops waiting after 10 seconds. */
+const ANSWER_WAIT = '8 seconds';
 
 const refuse = (message: string) => Effect.fail(new ToolRefusal({ message }));
 
@@ -70,6 +84,11 @@ const forgeRefusals = {
   ForgeUnavailableError: (error: ForgeUnavailableError) =>
     refuse(`The forge cannot be reached: ${error.reason}`),
 };
+
+const refuseInvalid = (error: InvalidInputError) =>
+  refuse(error.issues.map((issue) => issue.message).join(' '));
+
+const refuseGit = (error: RepositoryGitError) => refuse(`git failed: ${error.reason}`);
 
 const PlanetName = Schema.String.annotate({
   description: 'The name of a planet, as list_planets names it.',
@@ -132,6 +151,37 @@ type IssueUpdate = (typeof IssueUpdate)['Type'];
 
 const RUNNING_WARNING = 'A mission on this issue is running. Its agent does not see this change.';
 
+const IssueStart = Schema.Struct({
+  planet: PlanetName,
+  number: IssueNumber,
+  notes: Schema.optional(
+    Schema.String.annotate({
+      description:
+        "What the owner adds to the issue for this start only; it goes into the agent's first prompt. Leave it out when the owner added nothing.",
+    }),
+  ),
+  model: Schema.optional(
+    Schema.String.annotate({
+      description: `Claude's model, only when the owner named one: ${CLAUDE_MODELS.map(({ id }) => id).join(', ')}. Leave it out for the owner's default.`,
+    }),
+  ),
+});
+
+type IssueStart = (typeof IssueStart)['Type'];
+
+const UNCONFIRMED_START =
+  "The start may still go on, so do not start the issue again now. Call planet_status in a moment: the agent's name holds the issue's number. When no agent shows after two minutes, the start failed: call start_issue again, which says why it cannot start.";
+
+/** What became of a start: `incomplete` has a worktree, but its agent may not have the issue. */
+type StartResult =
+  | {
+      readonly status: 'started' | 'incomplete';
+      readonly branch: string;
+      readonly agent?: string;
+      readonly note?: string;
+    }
+  | { readonly status: 'unconfirmed'; readonly note: string };
+
 /** What became of one issue of `send_on_mission`. */
 type SendResult =
   | { readonly status: 'sent' | 'unconfirmed' }
@@ -140,39 +190,45 @@ type SendResult =
 export const makeAgentTools = Effect.gen(function* () {
   const forgeOutbound = yield* ForgeOutbound;
   const agentsInbound = yield* AgentsInbound;
+  const issuesInbound = yield* IssuesInbound;
   const missionsInbound = yield* MissionsInbound;
   const missionsOutbound = yield* MissionsOutbound;
   const planetsInbound = yield* PlanetsInbound;
+  const repositoriesOutbound = yield* RepositoriesOutbound;
   const issuePlanet = yield* makeIssuePlanet;
+  const { startModel } = yield* makeModelChoices;
   const registry = yield* makePlanetRegistry;
 
-  /** The planet's forge repository; a refusal says why there is none. */
-  const repositoryOf = (planet: string) =>
+  /** The planet with its forge repository; a refusal says why there is none. */
+  const forgePlanetOf = (name: string) =>
     Effect.gen(function* () {
-      const { repository, noForge } = yield* issuePlanet(planet).pipe(
-        Effect.catchTag('PlanetNotFoundError', () => refuseUnknown(planet)),
+      const { planet, repository, noForge } = yield* issuePlanet(name).pipe(
+        Effect.catchTag('PlanetNotFoundError', () => refuseUnknown(name)),
       );
       if (Option.isNone(repository)) {
         return yield* refuse(
-          `${planet} has no forge Pocket Comms can reach. ${noForge ?? ''}`.trim(),
+          `${name} has no forge Pocket Comms can reach. ${noForge ?? ''}`.trim(),
         );
       }
-      return repository.value;
+      return { planet, repository: repository.value };
     });
+
+  const repositoryOf = (planet: string) =>
+    Effect.map(forgePlanetOf(planet), ({ repository }) => repository);
 
   const refuseNoIssue = ({ planet, number }: Pick<IssueToSend, 'planet' | 'number'>) =>
     refuse(`${planet} has no issue #${number}. Call list_issues for its issues.`);
 
-  /** The issue as its forge has it now, with its repository. */
+  /** The issue as its forge has it now, with its planet and repository. */
   const issueOf = (issue: Pick<IssueToSend, 'planet' | 'number'>) =>
     Effect.gen(function* () {
-      const repository = yield* repositoryOf(issue.planet);
+      const { planet, repository } = yield* forgePlanetOf(issue.planet);
       const current = yield* forgeOutbound
         .issue(repository, issue.number)
         .pipe(
           Effect.catchTags({ ...forgeRefusals, IssueNotFoundError: () => refuseNoIssue(issue) }),
         );
-      return { repository, current };
+      return { planet, repository, current };
     });
 
   /** The issue as `issueOf` reads it; a pull request is refused. */
@@ -219,6 +275,80 @@ export const makeAgentTools = Effect.gen(function* () {
           isRunning(mission),
       );
       return { repository, url: current.url, text, summary, running };
+    });
+
+  /**
+   * A checked start of an issue in a new worktree, with the card's text. The card and the approved
+   * call both make it, so what the owner approved is checked again at that moment.
+   */
+  const issueStart = (start: IssueStart) =>
+    Effect.gen(function* () {
+      const name = nameOf(start);
+      const notes = yield* Effect.fromResult(parseAdditionalInformation(start.notes));
+      const model = yield* startModel('claude', start.model);
+      const { planet, current } = yield* issueOf(start);
+      const refusal = sendRefusal(yield* missionsOutbound.load, planet.name, current);
+      if (refusal !== undefined) return yield* refuse(refusal);
+      const worktrees = yield* repositoriesOutbound.worktrees(planet);
+      const [work] = workOnIssues(worktrees, []).get(current.number) ?? [];
+      if (work !== undefined) {
+        return yield* refuse(
+          `${name} has a worktree already, on the branch ${work.branch}. The owner can go on there in Pocket Comms.`,
+        );
+      }
+      const branch = issueBranch(current);
+      if (yield* repositoriesOutbound.branchExists(planet, branch)) {
+        return yield* refuse(
+          `The branch ${branch} exists already, so ${name} cannot start on it. The owner can start it on another branch in Pocket Comms.`,
+        );
+      }
+      const summary = [
+        `Start ${name} "${current.title}" now, without a mission:`,
+        `Branch: ${branch}`,
+        `Agent: Claude on ${model ?? 'its own default model'}`,
+        ...(notes === undefined ? [] : ['Notes:', notes]),
+      ].join('\n');
+      return { branch, summary };
+    }).pipe(Effect.catchTags({ InvalidInputError: refuseInvalid, RepositoryGitError: refuseGit }));
+
+  /** Starts one issue as the app does, after every check of the card. */
+  const startOne = (start: IssueStart) =>
+    Effect.gen(function* () {
+      const { planet, number, notes, model } = start;
+      const { branch } = yield* issueStart(start);
+      // The multiplexer is asked only once the worktree is there, so its failure leaves one.
+      const withoutAgent = (reason: string) =>
+        Effect.succeed<StartResult>({
+          status: 'incomplete',
+          branch,
+          note: `The worktree is there, but no agent started: ${reason}`,
+        });
+      return yield* issuesInbound
+        .implement({ planet, number, branch, additionalInformation: notes, model })
+        .pipe(
+          Effect.map(({ agent, markNote, ...created }): StartResult => {
+            const note = [agent?.note, markNote].filter((each) => each !== undefined).join(' ');
+            return {
+              status: agent?.prompted === true ? 'started' : 'incomplete',
+              branch: created.branch,
+              ...(agent?.started === true ? { agent: agent.ref } : {}),
+              ...(note === '' ? {} : { note }),
+            };
+          }),
+          Effect.catchTags({
+            ...forgeRefusals,
+            PlanetNotFoundError: () => refuseUnknown(planet),
+            NoForgeError: (error) =>
+              refuse(error.reason ?? `${planet} has no forge Pocket Comms can reach.`),
+            IssueNotFoundError: () => refuseNoIssue(start),
+            IssueClosedError: () => refuse(`${nameOf(start)} is closed.`),
+            BranchExistsError: () => refuse(`The branch ${branch} exists already.`),
+            InvalidInputError: refuseInvalid,
+            RepositoryGitError: refuseGit,
+            MultiplexerUnavailableError: (error) => withoutAgent(error.reason),
+            MultiplexerRejectedError: (error) => withoutAgent(error.message),
+          }),
+        );
     });
 
   /** An issue's line on the approval card, with its title from the forge. */
@@ -315,7 +445,7 @@ export const makeAgentTools = Effect.gen(function* () {
     defineMcpTool({
       name: 'create_issue',
       description:
-        "Creates an issue on a planet's forge at once and answers its number and link. Call list_planets first for the planet's name.",
+        "Creates an issue on a planet's forge at once and answers its number and link. Call list_planets first for the planet's name. When the owner wants work on it to begin, they choose: start_issue starts it now in a new worktree, send_on_mission queues it for a mission.",
       parameters: Schema.Struct({
         planet: PlanetName,
         title: Title,
@@ -367,7 +497,7 @@ export const makeAgentTools = Effect.gen(function* () {
     }),
     defineMcpTool({
       name: 'send_on_mission',
-      description: `Sends issues on missions once the owner approved: an agent then carries out each issue on its own, on a full flight or a hop. Takes 1 to ${MAX_SENT_ISSUES} issues of one or more planets in one call. Call list_issues first for the numbers. The answer says for each issue whether it was sent, not sent and why, or is unconfirmed.`,
+      description: `Sends issues on missions once the owner approved: an agent then carries out each issue on its own, on a full flight or a hop, when its turn in the mission queue comes. To queue an issue means this tool; start_issue starts one at once without a mission. Takes 1 to ${MAX_SENT_ISSUES} issues of one or more planets in one call. Call list_issues first for the numbers. The answer says for each issue whether it was sent, not sent and why, or is unconfirmed.`,
       parameters: Schema.Struct({ issues: IssuesToSend }),
       approval: {
         summary: ({ issues }) =>
@@ -390,7 +520,7 @@ export const makeAgentTools = Effect.gen(function* () {
               ),
             { discard: true },
           ).pipe(Effect.forkDetach);
-          yield* Fiber.join(sending).pipe(Effect.timeoutOption(SEND_WAIT));
+          yield* Fiber.join(sending).pipe(Effect.timeoutOption(ANSWER_WAIT));
           const done = yield* Ref.get(results);
           const answered = issues.map(({ planet, number }, at) => ({
             planet,
@@ -492,6 +622,35 @@ export const makeAgentTools = Effect.gen(function* () {
             Effect.annotateLogs({ planet, issue: number }),
           );
           return { output: { number, url, ...(running ? { note: RUNNING_WARNING } : {}) } };
+        }),
+    }),
+    defineMcpTool({
+      name: 'start_issue',
+      description:
+        "Starts one open issue now in a new worktree, without a mission, once the owner approved: a Claude agent gets the issue as its first prompt and the owner follows its work. For work that waits in the mission queue and runs on its own, use send_on_mission; when it is not clear which of the two the owner wants, ask. Call list_issues first for the number, or use the one create_issue answered. The answer's `status` is `started`, `incomplete` when the worktree is there but the agent may not have the issue, or `unconfirmed`.",
+      parameters: IssueStart,
+      approval: { summary: (start) => Effect.map(issueStart(start), ({ summary }) => summary) },
+      run: (start) =>
+        Effect.gen(function* () {
+          const { planet, number } = start;
+          const log = (status: string) =>
+            Effect.logInfo('An outside agent asked to start an issue').pipe(
+              Effect.annotateLogs({ planet, issue: number, status }),
+            );
+          const unconfirmed: StartResult = { status: 'unconfirmed', note: UNCONFIRMED_START };
+          // Detached, so neither the wait's end nor a caller that hangs up stops a start halfway.
+          const starting = yield* startOne(start).pipe(
+            // A broken start may have made its worktree, so nobody can say that it did not.
+            Effect.catchDefect((defect) =>
+              Effect.logError('A start of an issue broke', defect).pipe(Effect.as(unconfirmed)),
+            ),
+            Effect.tap((result) => log(result.status)),
+            Effect.tapError((refusal) => log(`refused: ${refusal.message}`)),
+            Effect.forkDetach,
+          );
+          const ended = yield* Fiber.join(starting).pipe(Effect.timeoutOption(ANSWER_WAIT));
+          const { status, ...rest } = Option.getOrElse(ended, () => unconfirmed);
+          return { output: { status, planet, number, ...rest } };
         }),
     }),
   ];
