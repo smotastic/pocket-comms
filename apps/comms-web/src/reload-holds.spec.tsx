@@ -79,4 +79,17 @@ describe('a reload onto a new version', () => {
 
     await waitFor(() => expect(updates.holds()).toBe(1));
   });
+
+  it('waits while a new token is shown, since it is shown only once', async () => {
+    const updates = fakeUpdateController();
+    renderApp({ client: fakeClient().client, path: '/settings', updates: updates.controller });
+    await userEvent.type(await screen.findByLabelText('Name of the new buddy token'), 'm5-desk');
+    await userEvent.click(screen.getByRole('button', { name: 'Make a buddy token' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Buddy token m5-desk' });
+    expect(updates.holds()).toBe(1);
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(updates.holds()).toBe(0));
+  });
 });

@@ -16,8 +16,6 @@ import {
   RequestError,
   type CommsClient,
   type BuddyTokensView,
-  type MadeBuddyTokenView,
-  type MadeToolTokenView,
   type ToolTokensView,
   type MissionBotTokensView,
   type InstanceSettingsChangeView,
@@ -35,6 +33,7 @@ import {
   toolTokensKey,
   toolTokensQuery,
 } from './comms-queries.js';
+import { NewTokenSheet } from './NewTokenSheet.js';
 
 // The instance's settings on the Settings screen (ADR 0028): one section per group. A plain
 // setting is edited in its group's form; a secret is never shown, only whether it is set, and can
@@ -339,11 +338,11 @@ const PocketBuddies = ({ client }: { readonly client: CommsClient }) => {
   const listener = useQuery(homeListenerQuery(client));
   const tokens = useQuery(buddyTokensQuery(client));
   const [name, setName] = useState('');
-  const [made, setMade] = useState<MadeBuddyTokenView | undefined>(undefined);
   const make = useMutation({
     mutationFn: (next: string) => client.makeBuddyToken(next),
-    onSuccess: (answer) => {
-      setMade(answer);
+    // The answer holds the token: forget it as soon as the sheet no longer shows it.
+    gcTime: 0,
+    onSuccess: () => {
       setName('');
       void queryClient.invalidateQueries({ queryKey: buddyTokensKey });
     },
@@ -385,11 +384,13 @@ const PocketBuddies = ({ client }: { readonly client: CommsClient }) => {
         />
       </Form>
       {make.error === null ? null : <Alert>{reasonOf(make.error)}</Alert>}
-      {made === undefined ? null : (
-        <Stack gap="xs">
-          <Alert tone="info">Copy this token to the pocket buddy now. It is not shown again.</Alert>
-          <Input label={`Buddy token ${made.name}, shown once`} readOnly value={made.token} />
-        </Stack>
+      {make.data === undefined ? null : (
+        <NewTokenSheet
+          title={`Buddy token ${make.data.name}`}
+          token={make.data.token}
+          hint="Copy this token to the pocket buddy now. It is not shown again."
+          onClose={() => make.reset()}
+        />
       )}
     </Stack>
   );
@@ -435,11 +436,11 @@ const ToolTokens = ({ client }: { readonly client: CommsClient }) => {
   const queryClient = useQueryClient();
   const tokens = useQuery(toolTokensQuery(client));
   const [name, setName] = useState('');
-  const [made, setMade] = useState<MadeToolTokenView | undefined>(undefined);
   const make = useMutation({
     mutationFn: (next: string) => client.makeToolToken(next),
-    onSuccess: (answer) => {
-      setMade(answer);
+    // The answer holds the token: forget it as soon as the sheet no longer shows it.
+    gcTime: 0,
+    onSuccess: () => {
       setName('');
       void queryClient.invalidateQueries({ queryKey: toolTokensKey });
     },
@@ -476,13 +477,13 @@ const ToolTokens = ({ client }: { readonly client: CommsClient }) => {
         />
       </Form>
       {make.error === null ? null : <Alert>{reasonOf(make.error)}</Alert>}
-      {made === undefined ? null : (
-        <Stack gap="xs">
-          <Alert tone="info">
-            Copy this token to the server that calls Pocket Comms now. It is not shown again.
-          </Alert>
-          <Input label={`Tool token ${made.name}, shown once`} readOnly value={made.token} />
-        </Stack>
+      {make.data === undefined ? null : (
+        <NewTokenSheet
+          title={`Tool token ${make.data.name}`}
+          token={make.data.token}
+          hint="Copy this token to the server that calls Pocket Comms now. It is not shown again."
+          onClose={() => make.reset()}
+        />
       )}
     </Stack>
   );

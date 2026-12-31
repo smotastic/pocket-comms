@@ -1,14 +1,31 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RequestError } from './comms-client.js';
 import { fakeClient, renderApp } from './testing.js';
 
 const open = () => {
   const fake = fakeClient();
-  renderApp({ client: fake.client, path: '/settings' });
-  return fake;
+  const { router, queryClient } = renderApp({ client: fake.client, path: '/settings' });
+  return { ...fake, router, queryClient };
 };
+
+const NEW_TOKENS = [
+  {
+    kind: 'buddy token',
+    title: 'Buddy token m5-desk',
+    name: 'm5-desk',
+    secret: 'new-buddy-secret',
+    hint: 'Copy this token to the pocket buddy now. It is not shown again.',
+  },
+  {
+    kind: 'tool token',
+    title: 'Tool token other-agent',
+    name: 'other-agent',
+    secret: 'new-tool-secret',
+    hint: 'Copy this token to the server that calls Pocket Comms now. It is not shown again.',
+  },
+] as const;
 
 describe("Settings' instance settings", () => {
   it('shows each group with its values and defaults, and a secret only by its status', async () => {
@@ -158,7 +175,7 @@ describe("Settings' instance settings", () => {
     await waitFor(() => expect(fake.calls.removedBotTokens).toEqual(['localhost']));
   });
 
-  it('shows the home listener and makes a buddy token shown once, then revokes one (spec 070)', async () => {
+  it('shows the home listener and makes a buddy token, then revokes one', async () => {
     const fake = open();
     const user = userEvent.setup();
 
@@ -171,9 +188,7 @@ describe("Settings' instance settings", () => {
     await user.type(screen.getByLabelText('Name of the new buddy token'), 'm5-desk');
     await user.click(screen.getByRole('button', { name: 'Make a buddy token' }));
     await waitFor(() => expect(fake.calls.madeBuddyTokens).toEqual(['m5-desk']));
-    expect(
-      ((await screen.findByLabelText('Buddy token m5-desk, shown once')) as HTMLInputElement).value,
-    ).toBe('new-buddy-secret');
+    await user.click(await screen.findByRole('button', { name: 'Close' }));
     expect(await screen.findByText('Buddy token m5-desk: Set')).toBeDefined();
 
     await user.click(screen.getByRole('button', { name: 'Revoke the buddy token m5-stopwatch' }));
@@ -181,7 +196,7 @@ describe("Settings' instance settings", () => {
     await waitFor(() => expect(screen.queryByText('Buddy token m5-stopwatch: Set')).toBeNull());
   });
 
-  it('makes a tool token shown once, then revokes one', async () => {
+  it('makes a tool token, then revokes one', async () => {
     const fake = open();
     const user = userEvent.setup();
 
@@ -190,15 +205,7 @@ describe("Settings' instance settings", () => {
     await user.type(screen.getByLabelText('Name of the new tool token'), 'other-agent');
     await user.click(screen.getByRole('button', { name: 'Make a tool token' }));
     await waitFor(() => expect(fake.calls.madeToolTokens).toEqual(['other-agent']));
-    expect(
-      ((await screen.findByLabelText('Tool token other-agent, shown once')) as HTMLInputElement)
-        .value,
-    ).toBe('new-tool-secret');
-    expect(
-      screen.getByText(
-        'Copy this token to the server that calls Pocket Comms now. It is not shown again.',
-      ),
-    ).toBeDefined();
+    await user.click(await screen.findByRole('button', { name: 'Close' }));
     expect(await screen.findByText('Tool token other-agent: Set')).toBeDefined();
 
     await user.click(screen.getByRole('button', { name: 'Revoke the tool token pocket-bridge' }));
@@ -220,6 +227,111 @@ describe("Settings' instance settings", () => {
     renderApp({ client: fake.client, path: '/settings' });
     expect(
       await screen.findByText('Home listener: off. Set its port to let pocket buddies deliver.'),
+    ).toBeDefined();
+  });
+});
+
+describe.each(NEW_TOKENS)('a new $kind', ({ kind, title, name, secret, hint }) => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const make = async () => {
+    const app = open();
+    // Also gives the page a clipboard, which jsdom has not.
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText(`Name of the new ${kind}`), name);
+    await user.click(screen.getByRole('button', { name: `Make a ${kind}` }));
+    const dialog = await screen.findByRole('dialog', { name: title });
+    return { ...app, user, dialog };
+  };
+
+  const cachedAnswers = (queryClient: ReturnType<typeof open>['queryClient']) =>
+    JSON.stringify(
+      queryClient
+        .getMutationCache()
+        .getAll()
+        .map((mutation) => mutation.state.data ?? null),
+    );
+
+  it('is shown in a dialog that says where to copy it', async () => {
+    const { dialog, queryClient } = await make();
+
+    expect(within(dialog).getByLabelText(`${title}, shown once`)).toHaveProperty('value', secret);
+    expect(within(dialog).getByText(hint)).toBeDefined();
+    expect(cachedAnswers(queryClient)).toContain(secret);
+  });
+
+  it('is copied, and stays until the owner closes the dialog', async () => {
+    const { dialog, user } = await make();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Copy' }));
+
+    expect(await within(dialog).findByText('Copied')).toBeDefined();
+    expect(await navigator.clipboard.readText()).toBe(secret);
+    expect(within(dialog).getByDisplayValue(secret)).toBeDefined();
+  });
+
+  it.each([
+    [
+      'Close',
+      (user: ReturnType<typeof userEvent.setup>) =>
+        user.click(screen.getByRole('button', { name: 'Close' })),
+    ],
+    ['Escape', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+  ])('is hidden and forgotten on %s', async (_, close) => {
+    const { user, queryClient } = await make();
+
+    await close(user);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByDisplayValue(secret)).toBeNull();
+    expect(await screen.findByText(`${title}: Set`)).toBeDefined();
+    await waitFor(() => expect(cachedAnswers(queryClient)).not.toContain(secret));
+  });
+
+  it('leaves no mutation behind that knows it, once copied and closed', async () => {
+    const { dialog, user, queryClient } = await make();
+    await user.click(within(dialog).getByRole('button', { name: 'Copy' }));
+    await within(dialog).findByText('Copied');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+
+    // The copy's function holds the token too, not only the make's answer.
+    await waitFor(() => expect(queryClient.getMutationCache().getAll()).toEqual([]));
+  });
+
+  it('is hidden and forgotten when the owner leaves Settings', async () => {
+    const { router, queryClient } = await make();
+
+    await act(() => router.navigate({ to: '/' }));
+    await waitFor(() => expect(screen.queryByDisplayValue(secret)).toBeNull());
+    await waitFor(() => expect(cachedAnswers(queryClient)).not.toContain(secret));
+
+    await act(() => router.navigate({ to: '/settings' }));
+    expect(await screen.findByText(`${title}: Set`)).toBeDefined();
+    expect(screen.queryByDisplayValue(secret)).toBeNull();
+  });
+
+  it('says when the browser refuses the copy, and stays', async () => {
+    const { dialog, user } = await make();
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+
+    await user.click(within(dialog).getByRole('button', { name: 'Copy' }));
+
+    expect(
+      await within(dialog).findByText('The browser did not copy the token. Select it and copy it.'),
+    ).toBeDefined();
+    expect(within(dialog).queryByText('Copied')).toBeNull();
+    expect(within(dialog).getByDisplayValue(secret)).toBeDefined();
+  });
+
+  it('says so when the browser has no clipboard', async () => {
+    const { dialog, user } = await make();
+    vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue(undefined as unknown as Clipboard);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Copy' }));
+
+    expect(
+      await within(dialog).findByText('The browser did not copy the token. Select it and copy it.'),
     ).toBeDefined();
   });
 });
