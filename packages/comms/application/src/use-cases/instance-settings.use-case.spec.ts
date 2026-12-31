@@ -2,18 +2,21 @@ import { describe, expect, it } from '@effect/vitest';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
+import * as Result from 'effect/Result';
 import * as Stream from 'effect/Stream';
 import type { InstanceSettingsChange } from '../ports/instance-settings.outbound.port.js';
 import {
   InstanceSettingsOutbound,
   type StoredInstanceSettings,
 } from '../ports/instance-settings.outbound.port.js';
+import { InstanceSettingsStoreError } from '../errors.js';
 import { InstanceSettingsInbound } from '../ports/instance-settings.inbound.port.js';
 import { ServerLifecycleOutbound } from '../ports/server-lifecycle.outbound.port.js';
 
 const setup = (
   initial: Partial<StoredInstanceSettings> = {},
   canRestart = true,
+  failingSaves = 0,
 ): {
   readonly layer: Layer.Layer<InstanceSettingsInbound>;
   readonly saved: Array<InstanceSettingsChange>;
@@ -32,14 +35,21 @@ const setup = (
     problem: undefined,
     ...initial,
   };
+  let failuresLeft = failingSaves;
   const saved: Array<InstanceSettingsChange> = [];
   const restarts: Array<true> = [];
   const outbound = Layer.succeed(InstanceSettingsOutbound, {
     home: '/home/me',
     current: Effect.sync(() => stored),
     changes: Stream.empty,
-    save: (change) =>
-      Effect.sync(() => {
+    save: Effect.fnUntraced(function* (change: InstanceSettingsChange) {
+      // The real store writes a file here, so another request can run in between.
+      yield* Effect.yieldNow;
+      if (failuresLeft > 0) {
+        failuresLeft -= 1;
+        return yield* new InstanceSettingsStoreError({ reason: 'The disk is full.' });
+      }
+      return yield* Effect.sync(() => {
         saved.push(change);
         const values: Record<string, string> = { ...stored.values };
         for (const [key, value] of Object.entries(change.values ?? {})) {
@@ -76,7 +86,8 @@ const setup = (
           problem: undefined,
         };
         return stored;
-      }),
+      });
+    }),
   });
   const lifecycle = Layer.succeed(ServerLifecycleOutbound, {
     port: 4410,
@@ -350,6 +361,60 @@ describe('InstanceSettingsInbound', () => {
         const listed = yield* (yield* InstanceSettingsInbound).revokeToolToken('bridge');
         expect(saved[0]?.toolTokens).toEqual({ bridge: null });
         expect(listed.names).toEqual([]);
+      }).pipe(Effect.provide(layer));
+    });
+  });
+
+  describe.each([
+    { kind: 'buddy', make: 'makeBuddyToken', list: 'buddyTokens' },
+    { kind: 'tool', make: 'makeToolToken', list: 'toolTokens' },
+  ] as const)('two requests for a $kind token at once', ({ make, list }) => {
+    it.effect('gives one name to one request only and keeps the token it answered', () => {
+      const { layer, saved } = setup();
+      return Effect.gen(function* () {
+        const inbound = yield* InstanceSettingsInbound;
+        const results = yield* Effect.all(
+          [Effect.result(inbound[make]('m5')), Effect.result(inbound[make]('m5'))],
+          { concurrency: 'unbounded' },
+        );
+        const made = results.filter(Result.isSuccess).map((result) => result.success);
+        const refused = results.filter(Result.isFailure).map((result) => result.failure);
+        expect(made).toHaveLength(1);
+        expect(refused).toMatchObject([
+          {
+            _tag: 'InvalidInputError',
+            issues: [{ field: 'name', message: 'This name is in use: revoke its token first.' }],
+          },
+        ]);
+        expect(saved).toHaveLength(1);
+        const kept = saved[0]?.[list]?.['m5'];
+        expect(kept === null || kept === undefined ? undefined : Redacted.value(kept)).toBe(
+          made[0]?.token,
+        );
+      }).pipe(Effect.provide(layer));
+    });
+
+    it.effect('gives each of two names its token', () => {
+      const { layer } = setup();
+      return Effect.gen(function* () {
+        const inbound = yield* InstanceSettingsInbound;
+        yield* Effect.all([inbound[make]('a'), inbound[make]('b')], { concurrency: 'unbounded' });
+        expect(yield* inbound[list]).toEqual({
+          names: [
+            { name: 'a', status: 'set' },
+            { name: 'b', status: 'set' },
+          ],
+        });
+      }).pipe(Effect.provide(layer));
+    });
+
+    it.effect('makes the token after a save that failed', () => {
+      const { layer } = setup({}, true, 1);
+      return Effect.gen(function* () {
+        const inbound = yield* InstanceSettingsInbound;
+        const failed = yield* inbound[make]('m5').pipe(Effect.flip);
+        expect(failed._tag).toBe('InstanceSettingsStoreError');
+        expect((yield* inbound[make]('m5')).name).toBe('m5');
       }).pipe(Effect.provide(layer));
     });
   });

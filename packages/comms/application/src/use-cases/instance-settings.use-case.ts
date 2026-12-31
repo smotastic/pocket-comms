@@ -15,6 +15,7 @@ import {
 import * as Effect from 'effect/Effect';
 import * as Redacted from 'effect/Redacted';
 import * as Result from 'effect/Result';
+import * as Semaphore from 'effect/Semaphore';
 import type {
   BuddyTokensDto,
   InstanceSettingDto,
@@ -64,6 +65,8 @@ export const makeInstanceSettings = Effect.gen(function* () {
   const instanceSettingsOutbound = yield* InstanceSettingsOutbound;
   const serverLifecycleOutbound = yield* ServerLifecycleOutbound;
   const atStart = restartFingerprint(yield* instanceSettingsOutbound.current);
+  // Held from the name check to the save, so two requests at once never make one name twice.
+  const makingToken = yield* Semaphore.make(1);
 
   const viewOf = (stored: StoredInstanceSettings): InstanceSettingsDto => ({
     settings: INSTANCE_SETTINGS.map((setting): InstanceSettingDto => {
@@ -213,15 +216,19 @@ export const makeInstanceSettings = Effect.gen(function* () {
   const makeBuddyToken = (rawName: string) =>
     Effect.gen(function* () {
       const name = yield* Effect.fromResult(validateBuddyTokenName(rawName));
-      const current = yield* instanceSettingsOutbound.current;
-      if (name in current.buddyTokens || current.unreadableBuddyTokens.includes(name)) {
-        return yield* new InvalidInputError({
-          issues: [issue('name', 'This name is in use: revoke its token first.')],
-        });
-      }
-      const token = newToken();
-      yield* instanceSettingsOutbound.save({ buddyTokens: { [name]: Redacted.make(token) } });
-      return { name, token };
+      return yield* makingToken.withPermits(1)(
+        Effect.gen(function* () {
+          const current = yield* instanceSettingsOutbound.current;
+          if (name in current.buddyTokens || current.unreadableBuddyTokens.includes(name)) {
+            return yield* new InvalidInputError({
+              issues: [issue('name', 'This name is in use: revoke its token first.')],
+            });
+          }
+          const token = newToken();
+          yield* instanceSettingsOutbound.save({ buddyTokens: { [name]: Redacted.make(token) } });
+          return { name, token };
+        }),
+      );
     }).pipe(Effect.withSpan('InstanceSettings.makeBuddyToken'));
 
   const revokeBuddyToken = (rawName: string) =>
@@ -247,15 +254,19 @@ export const makeInstanceSettings = Effect.gen(function* () {
   const makeToolToken = (rawName: string) =>
     Effect.gen(function* () {
       const name = yield* Effect.fromResult(validateToolTokenName(rawName));
-      const current = yield* instanceSettingsOutbound.current;
-      if (name in current.toolTokens || current.unreadableToolTokens.includes(name)) {
-        return yield* new InvalidInputError({
-          issues: [issue('name', 'This name is in use: revoke its token first.')],
-        });
-      }
-      const token = newToken();
-      yield* instanceSettingsOutbound.save({ toolTokens: { [name]: Redacted.make(token) } });
-      return { name, token };
+      return yield* makingToken.withPermits(1)(
+        Effect.gen(function* () {
+          const current = yield* instanceSettingsOutbound.current;
+          if (name in current.toolTokens || current.unreadableToolTokens.includes(name)) {
+            return yield* new InvalidInputError({
+              issues: [issue('name', 'This name is in use: revoke its token first.')],
+            });
+          }
+          const token = newToken();
+          yield* instanceSettingsOutbound.save({ toolTokens: { [name]: Redacted.make(token) } });
+          return { name, token };
+        }),
+      );
     }).pipe(Effect.withSpan('InstanceSettings.makeToolToken'));
 
   const revokeToolToken = (rawName: string) =>
