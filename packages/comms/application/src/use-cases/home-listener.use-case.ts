@@ -2,6 +2,7 @@ import {
   MAX_VOICE_MESSAGE_BYTES,
   sameToken,
   validateVoiceMessageId,
+  validateVoiceMessageWav,
 } from '@pocket-comms/comms-domain';
 import * as Effect from 'effect/Effect';
 import * as Redacted from 'effect/Redacted';
@@ -67,7 +68,16 @@ export const makeHomeListener = Effect.gen(function* () {
       return yield* lock.withPermits(1)(
         Effect.gen(function* () {
           if (yield* delivered.has(id)) return DELIVERED;
-          const { text } = yield* speech.transcribe(bytes).pipe(
+          // The speech service answers a broken WAV like an outage, which the pocket buddy
+          // would retry forever.
+          const wav = yield* Effect.fromResult(validateVoiceMessageWav(bytes)).pipe(
+            Effect.tapError(({ issues }) =>
+              Effect.logWarning(
+                `The home listener refused a voice message: ${issues.map(({ message }) => message).join(' ')}`,
+              ),
+            ),
+          );
+          const { text } = yield* speech.transcribe(wav).pipe(
             Effect.catchTags({
               TranscriberNotSetUp: () => tryAgain('The speech service is not set up.'),
               TranscriberUnavailable: ({ reason }) => tryAgain(reason),

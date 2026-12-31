@@ -8,6 +8,7 @@ import {
 import { TranscriberNotSetUp, TranscriberUnavailable } from '@smotastic/pocket-agent';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import * as Logger from 'effect/Logger';
 import * as Option from 'effect/Option';
 import * as Redacted from 'effect/Redacted';
 import * as Stream from 'effect/Stream';
@@ -32,7 +33,27 @@ import {
 import { SpeechInbound } from '../ports/speech.inbound.port.js';
 
 const ID = '0b6e2f4a-9c1d-4e8b-a7f3-2d5c6b1a9e00';
-const WAV = Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x41, 0x56, 0x45]);
+
+/** A WAV as the pocket buddy records it; `promised` is the size its header gives the sound. */
+const wavOf = (sound: ReadonlyArray<number>, promised = sound.length) => {
+  const bytes = new Uint8Array(44 + sound.length);
+  const view = new DataView(bytes.buffer);
+  bytes.set(new TextEncoder().encode('RIFF'), 0);
+  view.setUint32(4, 36 + promised, true);
+  bytes.set(new TextEncoder().encode('WAVEfmt '), 8);
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 16_000, true);
+  view.setUint32(28, 32_000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  bytes.set(new TextEncoder().encode('data'), 36);
+  view.setUint32(40, promised, true);
+  bytes.set(sound, 44);
+  return bytes;
+};
+const WAV = wavOf([1, 2, 3, 4]);
 
 interface World {
   values: StoredInstanceSettings['values'];
@@ -310,6 +331,52 @@ describe('HomeListenerInbound.deliver (spec 070)', () => {
       const error = yield* deliver('good-token', ID, WAV).pipe(Effect.flip);
       expect(error._tag).toBe('TryAgainLaterError');
       expect(w.delivered.size).toBe(0);
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+
+  it.effect.each([
+    ['an empty body', new Uint8Array()],
+    ['only the start of a WAV', WAV.slice(0, 12)],
+    ['a WAV without sound', wavOf([])],
+    ['WebM', Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3, 4])],
+  ] as const)('refuses %s before hearing it, and remembers nothing', ([, bytes]) => {
+    const w = world();
+    return Effect.gen(function* () {
+      const error = yield* deliver('good-token', ID, bytes).pipe(Effect.flip);
+      expect(error).toBeInstanceOf(InvalidInputError);
+      expect(error).toMatchObject({ issues: [{ field: 'file' }] });
+      expect(w.heard).toEqual([]);
+      expect(w.sent).toEqual([]);
+      expect(w.delivered.size).toBe(0);
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+
+  it.effect('says in the log why it refused a voice message', () => {
+    const w = world();
+    const logged: Array<unknown> = [];
+    const logger = Logger.make(({ message }) => void logged.push(message));
+    return Effect.gen(function* () {
+      yield* deliver('good-token', ID, wavOf([])).pipe(Effect.flip);
+      expect(logged.flat()).toEqual([
+        'The home listener refused a voice message: The WAV holds no sound.',
+      ]);
+    }).pipe(Effect.provide([layerOf(w), Logger.layer([logger])]));
+  });
+
+  it.effect('transcribes a WAV that is cut short', () => {
+    const w = world();
+    const cut = wavOf([1, 2, 3, 4], 32_000);
+    return Effect.gen(function* () {
+      expect(yield* deliver('good-token', ID, cut)).toEqual({ delivered: true });
+      expect(w.heard).toEqual([cut]);
+    }).pipe(Effect.provide(layerOf(w)));
+  });
+
+  it.effect('answers a delivered id as delivered, even with an unusable WAV', () => {
+    const w = world();
+    w.delivered.add(ID);
+    return Effect.gen(function* () {
+      expect(yield* deliver('good-token', ID, wavOf([]))).toEqual({ delivered: true });
     }).pipe(Effect.provide(layerOf(w)));
   });
 

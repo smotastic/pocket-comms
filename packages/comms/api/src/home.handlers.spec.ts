@@ -6,7 +6,7 @@ import {
   TryAgainLaterError,
   VoiceMessageTooLargeError,
 } from '@pocket-comms/comms-application';
-import { MAX_VOICE_MESSAGE_BYTES } from '@pocket-comms/comms-domain';
+import { InvalidInputError, MAX_VOICE_MESSAGE_BYTES } from '@pocket-comms/comms-domain';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { HttpRouter, HttpServer } from 'effect/http';
@@ -87,6 +87,28 @@ describe('the home listener (spec 070)', () => {
       put(new Uint8Array(MAX_VOICE_MESSAGE_BYTES + 1)),
     );
     expect(response.status).toBe(413);
+  });
+
+  it('answers 422 without Retry-After for a voice message that is not a usable WAV', async () => {
+    const issues = [{ field: 'file', message: 'The WAV holds no sound.' }];
+    const call = serve(() => Effect.fail(new InvalidInputError({ issues })));
+    const response = await call(`/home/v1/voice-messages/${ID}`, put(WAV));
+    expect(response.status).toBe(422);
+    expect(response.headers.get('content-type')).toContain('application/problem+json');
+    expect(response.headers.get('retry-after')).toBeNull();
+    expect(await response.json()).toMatchObject({ errors: issues });
+  });
+
+  it('hands an empty body to the use case, which refuses it', async () => {
+    const got: Array<number> = [];
+    const call = serve((_token, _id, bytes) =>
+      Effect.sync(() => got.push(bytes.length)).pipe(
+        Effect.andThen(Effect.fail(new InvalidInputError({ issues: [] }))),
+      ),
+    );
+    const response = await call(`/home/v1/voice-messages/${ID}`, put(new Uint8Array()));
+    expect(response.status).toBe(422);
+    expect(got).toEqual([0]);
   });
 
   it('answers 503 with Retry-After when it cannot deliver now', async () => {

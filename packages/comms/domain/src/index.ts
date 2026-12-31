@@ -531,6 +531,7 @@ export {
   sameToken,
   validateBuddyTokenName,
   validateVoiceMessageId,
+  validateVoiceMessageWav,
 } from './pocket-buddy.js';
 export { TOOL_TOKEN_PREFIX, toolTokenNameOf, validateToolTokenName } from './tool-token.js';
 export {

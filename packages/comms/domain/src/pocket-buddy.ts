@@ -39,6 +39,52 @@ export const validateVoiceMessageId = (raw: string): Result.Result<string, Inval
 /** 2 minutes of 16 kHz 16-bit mono WAV, with room for its header. */
 export const MAX_VOICE_MESSAGE_BYTES = 16_000 * 2 * 120 + 64 * 1024;
 
+const SAMPLE_RATE = 16_000;
+const SAMPLE_BYTES = 2;
+const PCM = 1;
+
+/** Whether the format part at `at` says 16 kHz 16-bit mono PCM. */
+const isVoiceFormat = (view: DataView, at: number) =>
+  view.getUint16(at, true) === PCM &&
+  view.getUint16(at + 2, true) === 1 &&
+  view.getUint32(at + 4, true) === SAMPLE_RATE &&
+  view.getUint32(at + 8, true) === SAMPLE_RATE * SAMPLE_BYTES &&
+  view.getUint16(at + 12, true) === SAMPLE_BYTES &&
+  view.getUint16(at + 14, true) === SAMPLE_BYTES * 8;
+
+/**
+ * Checks that a voice message is a WAV the speech service can read: 16 kHz 16-bit mono PCM with
+ * at least one sample. One that is cut short passes, so the words that arrived are kept.
+ */
+export const validateVoiceMessageWav = (
+  bytes: Uint8Array,
+): Result.Result<Uint8Array, InvalidInputError> => {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const nameAt = (at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
+  if (nameAt(0) !== 'RIFF' || nameAt(8) !== 'WAVE') {
+    return fail('file', 'The voice message is not a WAV.');
+  }
+  let formatAt: number | undefined;
+  let at = 12;
+  while (at + 8 <= bytes.length) {
+    const name = nameAt(at);
+    const size = view.getUint32(at + 4, true);
+    const start = at + 8;
+    if (name === 'fmt ' && size >= 16 && start + 16 <= bytes.length) formatAt = start;
+    if (name === 'data' && formatAt !== undefined) {
+      if (!isVoiceFormat(view, formatAt)) {
+        return fail('file', 'The WAV is not 16 kHz 16-bit mono PCM.');
+      }
+      return Math.min(size, bytes.length - start) >= SAMPLE_BYTES
+        ? Result.succeed(bytes)
+        : fail('file', 'The WAV holds no sound.');
+    }
+    // A part of odd size has one more byte, so the next one starts at an even place.
+    at = start + size + (size % 2);
+  }
+  return fail('file', 'The WAV is broken: it has no complete format and data parts.');
+};
+
 /** The issue of a home listener port equal to the main port; none otherwise. */
 export const homeListenerPortIssue = (
   homePort: string | undefined,

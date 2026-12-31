@@ -4793,7 +4793,7 @@ const home = HttpApiGroup.make('home')
       OpenApi.annotations({
         summary: 'Deliver a voice message',
         description:
-          'The home listener only (ADR 0032). Makes the transcription and sends it to the brainstorm, once per id: a delivered id is answered `201` again without sending it twice. `401` without a valid buddy token; `403` on the main server, which lets in only the owner. `413` for a voice message over 2 minutes; do not send it again. `503` with `Retry-After` when the speech service or the brainstorm cannot take it now; send it again later.',
+          'The home listener only (ADR 0032). Makes the transcription and sends it to the brainstorm, once per id: a delivered id is answered `201` again without sending it twice. `401` without a valid buddy token; `403` on the main server, which lets in only the owner. `413` for a voice message over 2 minutes, and `422` for one that is not a 16 kHz 16-bit mono WAV with sound; do not send it again. `503` with `Retry-After` when the speech service or the brainstorm cannot take it now; send it again later.',
       }),
     ),
   )
